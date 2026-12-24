@@ -5,14 +5,13 @@ import page from '../assets/score-view.html';
 import type { ScoreViewProps } from './ScoreView';
 
 /** For trying the screens in a browser. */
-export function ScoreView({ message, onMessage }: ScoreViewProps) {
+export function ScoreView({ onMessage }: ScoreViewProps) {
     const frame = useRef<HTMLIFrameElement>(null);
     useEffect(() => {
         const receive = (event: MessageEvent<FromView>) => {
             const target = frame.current?.contentWindow;
             if (!target || event.source !== target) return;
-            if (event.data.type === 'ready') target.postMessage(message, '*');
-            onMessage(event.data);
+            onMessage(event.data, message => target.postMessage(message, '*'));
         };
         window.addEventListener('message', receive);
         return () => window.removeEventListener('message', receive);

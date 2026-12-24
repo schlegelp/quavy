@@ -7,10 +7,10 @@
 <style>/*STYLE*/</style>
 </head>
 <body>
+<p id="message" role="status">Loading…</p>
 <main id="stage" aria-label="Score. Tap to play or pause.">
   <div id="score"></div>
   <div id="cursor" hidden></div>
-  <p id="message" role="status">Loading…</p>
 </main>
 <div id="progress"><div></div></div>
 <footer id="bar">
@@ -26,6 +26,7 @@
   </div>
   <div class="row">
     <button id="loop" disabled>Loop</button>
+    <button id="correct">Correct</button>
     <select id="layout" aria-label="Layout">
       <option value="auto">Layout: auto</option>
       <option value="ribbon">Ribbon</option>
@@ -36,6 +37,56 @@
     <label><input type="checkbox" id="countin"> Count-in</label>
   </div>
 </footer>
+<section id="editor">
+  <header>
+    <button id="e-close" aria-label="Back">‹</button>
+    <output id="e-title"></output>
+    <button id="e-problems"></button>
+    <button id="e-undo" aria-label="Undo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="e-redo" aria-label="Redo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l5 5-5 5M20 10H10a6 6 0 0 0 0 12h3"/></svg></button>
+  </header>
+  <div id="e-photo">
+    <canvas aria-label="Photo of this bar. Tap a note to select it."></canvas>
+    <p id="e-photo-note" role="status"></p>
+    <button id="e-wide" aria-pressed="false">Whole line</button>
+  </div>
+  <p id="e-problem" role="status"><span></span><button id="e-fine">It’s right</button></p>
+  <div id="e-stage" aria-label="Notes of this bar. Tap a note to select it.">
+    <div id="e-sheet"><div id="e-score"></div><div id="e-mark" hidden></div></div>
+  </div>
+  <div id="e-tools">
+    <div class="tools" id="e-note-tools">
+      <div class="keys">
+        <button id="e-prev" aria-label="Previous note">←</button><button id="e-next" aria-label="Next note">→</button>
+        <button id="e-up" aria-label="Higher">▲</button><button id="e-down" aria-label="Lower">▼</button>
+        <button class="music" data-alter="-1" aria-label="Flat">&#xE260;</button><button class="music" data-alter="0" aria-label="Natural">&#xE261;</button><button class="music" data-alter="1" aria-label="Sharp">&#xE262;</button>
+      </div>
+      <div class="keys">
+        <button class="music" data-kind="whole" aria-label="Whole note">&#xECA2;</button><button class="music" data-kind="half" aria-label="Half note">&#xECA3;</button><button class="music" data-kind="quarter" aria-label="Quarter note">&#xECA5;</button><button class="music" data-kind="eighth" aria-label="Eighth note">&#xECA7;</button><button class="music" data-kind="16th" aria-label="16th note">&#xECA9;</button><button class="music" data-kind="32nd" aria-label="32nd note">&#xECAB;</button>
+        <button id="e-dot" aria-label="Dotted">•</button><button id="e-triplet" aria-label="Triplet">3</button>
+      </div>
+      <div class="keys words">
+        <button id="e-rest">Rest</button><button id="e-tie">Tie</button><button id="e-chord" aria-label="Add a note to the chord">+ Chord</button><button id="e-add" aria-label="Add a note after this one">+ Note</button><button id="e-delete">Delete</button>
+      </div>
+    </div>
+    <div class="tools" id="e-bar-tools" hidden>
+      <div class="keys words" id="e-clefs"></div>
+      <div class="keys words">
+        <span class="stepper"><button id="e-flatter" aria-label="One more flat">−</button><output id="e-key"></output><button id="e-sharper" aria-label="One more sharp">+</button></span>
+        <select id="e-time" aria-label="Time signature"></select>
+        <label><input type="checkbox" id="e-repeat-start"> Repeat from</label>
+        <label><input type="checkbox" id="e-repeat-end"> Repeat to</label>
+      </div>
+      <div class="keys words">
+        <input type="range" id="e-seek" min="0" value="0" step="1" aria-label="Go to bar">
+        <button id="e-insert">+ Bar after</button><button id="e-remove">Delete bar</button>
+      </div>
+    </div>
+    <div class="keys words">
+      <button id="e-back" aria-label="Previous bar">‹ Bar</button><button id="e-listen">Listen</button><button id="e-signs" aria-pressed="false">Clef, key…</button><button id="e-forward" aria-label="Next bar">Bar ›</button>
+    </div>
+  </div>
+</section>
 <script id="alphatab">/*ALPHATAB*/</script>
 <script id="soundfont" type="text/plain">/*SOUNDFONT*/</script>
 <script id="font" type="text/plain">/*FONT*/</script>

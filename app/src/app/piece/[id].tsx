@@ -1,8 +1,8 @@
 import { defaultSettings, type FromView, type ToView } from '@clefcatch/score-view/messages';
 import { useKeepAwake } from 'expo-keep-awake';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../Button';
@@ -18,9 +18,13 @@ export default function Player() {
     const insets = useSafeAreaInsets();
     const [xml, setXml] = useState<string | null>(null);
     const [problem, setProblem] = useState('');
+    // While another screen is on top, the score view is closed. It opens again with any corrections.
+    const isFocused = useIsFocused();
+    const startAt = useRef(0);
     useKeepAwake();
 
     useEffect(() => {
+        if (!isFocused) return;
         let current = true;
         loadLibrary()
             .then(() => readScore(id))
@@ -34,14 +38,18 @@ export default function Player() {
             );
         return () => {
             current = false;
+            setXml(null);
         };
-    }, [id]);
+    }, [id, isFocused]);
 
-    const onMessage = (message: FromView) => {
-        if (message.type === 'settings') changePiece(id, { settings: message.settings });
-        else if (message.type === 'close') goBack();
+    const onMessage = (message: FromView, reply: (message: ToView) => void) => {
+        if (message.type === 'ready') reply({ type: 'open', xml: xml!, settings: piece?.settings ?? defaultSettings, at: startAt.current });
+        else if (message.type === 'settings') changePiece(id, { settings: message.settings });
+        else if (message.type === 'correct') {
+            startAt.current = message.shown;
+            router.push({ pathname: '/correct/[id]', params: { id, bar: String(message.bar) } });
+        } else if (message.type === 'close') goBack();
     };
-    const message: ToView | null = xml === null ? null : { type: 'open', xml, settings: piece?.settings ?? defaultSettings };
 
     return (
         <View
@@ -51,7 +59,7 @@ export default function Player() {
             ]}
         >
             <StatusBar hidden />
-            {message && <ScoreView message={message} onMessage={onMessage} />}
+            {xml !== null && <ScoreView onMessage={onMessage} />}
             {!!problem && (
                 <View style={styles.problem}>
                     <Text style={styles.text}>{problem}</Text>

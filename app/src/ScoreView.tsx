@@ -8,9 +8,8 @@ import page from '../assets/score-view.html';
 import { colours } from './theme';
 
 export interface ScoreViewProps {
-    /** What to show. The score view asks for it as soon as it is ready. */
-    message: ToView;
-    onMessage(message: FromView): void;
+    /** Called for each message. The first one is "ready"; reply to it with what to show. */
+    onMessage(message: FromView, reply: (message: ToView) => void): void;
 }
 
 let html: Promise<string> | null = null;
@@ -26,7 +25,7 @@ function loadPage(): Promise<string> {
     return html;
 }
 
-export function ScoreView({ message, onMessage }: ScoreViewProps) {
+export function ScoreView({ onMessage }: ScoreViewProps) {
     const view = useRef<WebView<object>>(null);
     const [content, setContent] = useState<string | null>(null);
     const [failure, setFailure] = useState<Error | null>(null);
@@ -56,8 +55,7 @@ export function ScoreView({ message, onMessage }: ScoreViewProps) {
             webviewDebuggingEnabled={__DEV__}
             onMessage={event => {
                 const received = JSON.parse(event.nativeEvent.data) as FromView;
-                if (received.type === 'ready') view.current?.injectJavaScript(`receive(${JSON.stringify(message)});true;`);
-                onMessage(received);
+                onMessage(received, message => view.current?.injectJavaScript(`receive(${JSON.stringify(message)});true;`));
             }}
             onRenderProcessGone={() => setRun(n => n + 1)}
             onContentProcessDidTerminate={() => setRun(n => n + 1)}

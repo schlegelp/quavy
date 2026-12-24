@@ -25,6 +25,7 @@ export default function Layout() {
             >
                 <Stack.Screen name="index" options={{ title: 'Clefcatch' }} />
                 <Stack.Screen name="piece/[id]" options={{ headerShown: false }} />
+                <Stack.Screen name="correct/[id]" options={{ headerShown: false, gestureEnabled: false }} />
                 <Stack.Screen name="scan" options={{ title: 'Scan sheet music' }} />
                 <Stack.Screen name="details/[id]" options={{ title: 'Details' }} />
             </Stack>

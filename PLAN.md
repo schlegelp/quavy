@@ -146,7 +146,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 
 | Part | State |
 |---|---|
-| Android app with the engine inside | Built. Works on a virtual Pixel; not yet tried on a real phone |
+| Android app with the engine inside | Built. Works on a real Pixel |
 | Camera and choosing existing photos | Built |
 | Turning photos upright | Built. Right on all 30 test photos. It assumes the usual direction, so an upside-down photo has to be turned by hand |
 | Several pages become one piece | Built. Right on all 6 two-page songs tested |
@@ -157,7 +157,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 | PDF import | Not yet |
 | iPhone | Not yet |
 
-A two-page song took 23 seconds and 620 MB on the virtual phone, which runs on the Mac's fast processor. A real phone will be slower. The result had the same 32 bars as on the Mac.
+On a real Pixel, two pages took 56 seconds and 518 MB of memory, so about half a minute per page. On a virtual Pixel, a two-page song gave the same 32 bars as on the Mac.
 
 **Twenty new photos** (three books, evening light, curled pages) tested the settings on material they were not chosen on:
 
@@ -166,7 +166,24 @@ A two-page song took 23 seconds and 620 MB on the virtual phone, which runs on t
 - In 412 of 434 bars the note lengths add up. Half of the 22 flagged bars were read correctly: beams there cross between the hands.
 - Wrong pitches were not counted.
 
-Next: measure speed and memory on a real phone, then start on the correction screen.
+### Milestone 4: status on 24 December 2026
+
+The first version of the correction screen is built. It shows one bar at a time: the photo on top, the notes below. Tapping a note in either place selects it.
+
+| Part | State |
+|---|---|
+| Pitch, sharps and flats, length, dots, triplets, rests, ties | Built |
+| Adding and deleting notes, chords and bars | Built |
+| Clef and key | Built. Changing one also corrects the notes that follow from it |
+| Time signature and repeat signs | Built |
+| Marking bars that don't add up | Built. The user can confirm that a bar is right |
+| Undo, listening to a bar, going back to the first version | Built |
+| Adding a second voice, moving notes to the other hand, slurs, dynamics, lyrics | Not yet |
+| Joining or splitting wrongly read lines of music | Not yet. Such pages are better photographed again |
+
+- **The bar check** flags 4 of the 434 bars from the twenty new photos, and all four are real mistakes. The simpler check used before flagged 22. It finds wrong lengths only, not wrong pitches.
+- **Testing:** 53 automatic tests, and random button presses on nine scores in two browser engines. On a virtual Pixel, correcting, saving and going back were tried by hand.
+- **Still open:** this milestone is done when a typical page can be fixed faster than typing it in. That needs a trial by a real user.
 
 For test images that we may keep in the repository, [scan-bench](https://github.com/fermata-music/scan-bench) looks suitable: public-domain scans with checked transcriptions.
 
@@ -184,7 +201,7 @@ Tested on 24 December 2026 with homr 1.0.0 on a Mac, using ten phone photos of p
 - **Print showing through from the back of the page** was read as extra staves. Turning faint marks white fixed this, but the setting is delicate: slightly weaker or stronger settings each broke at least one page. It was also chosen using these same photos, so it needs testing on new ones.
 - **Notes:** after preparation, a comparison by eye found about 15 wrong or missing notes, plus some missing ties. They were all in bars where the page curls towards the spine. Flattening the page is therefore the next thing to try.
 - **Bar-length check:** checking each hand separately caught two of the damaged bars, but it also flagged two correct bars where notes cross between the staves. It cannot find wrong pitches.
-- **Still open:** speed and memory use on real phones, and older or denser prints.
+- **Still open:** older or denser prints.
 
 The preparation script is in [prototypes/recognition](prototypes/recognition/).
 

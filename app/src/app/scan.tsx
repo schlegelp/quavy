@@ -59,7 +59,7 @@ export default function Scan() {
         try {
             const { musicXml, ...scan } = await engine!.read(photos);
             const name = title.trim() || `Scan of ${new Date().toLocaleDateString()}`;
-            const piece = await addScan(musicXml, name, photos.map(p => p.uri), { photos: photos.length, ...scan });
+            const piece = await addScan(musicXml, name, photos.map(p => p.uri), { photos: photos.length, turns: photos.map(p => p.turns), ...scan });
             router.replace({ pathname: '/piece/[id]', params: { id: piece.id } });
         } catch (error) {
             setProgress(null);

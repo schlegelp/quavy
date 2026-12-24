@@ -111,11 +111,11 @@ export function playingOrder(bars: BarInfo[]): number[] {
 }
 
 /** What is in force at some point: clefs, key, time signature, units and tempo. */
-type State = Map<string, Element>;
+export type State = Map<string, Element>;
 
 const stateOrder = ['divisions', 'key', 'time', 'staves', 'clef'];
 
-function updateState(state: State, measure: Element) {
+export function updateState(state: State, measure: Element) {
     for (const el of all(measure, 'attributes').flatMap(a => [...a.children])) {
         if (stateOrder.includes(el.tagName)) state.set(`${el.tagName}#${el.getAttribute('number') ?? ''}`, el);
     }
@@ -127,7 +127,7 @@ function updateState(state: State, measure: Element) {
 const xml = (el: Element) => new XMLSerializer().serializeToString(el);
 
 /** After a jump, repeats the clef, key and so on wherever they differ from the bar before. */
-function restore(measure: Element, wanted: State, current: State) {
+export function restore(measure: Element, wanted: State, current: State) {
     const doc = measure.ownerDocument;
     const changed = [...wanted].filter(([key, el]) => {
         const now = current.get(key);

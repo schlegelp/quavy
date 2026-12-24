@@ -1,0 +1,284 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { Correction, type Place } from '../src/correct';
+import { readMusicXml } from '../src/musicxml';
+
+/** Notes are written as "C4/2": pitch, then length in eighths. "#" and "b" follow the step, "r" is a rest, "+" joins a chord. */
+function voice(text: string, number: number, staff: number) {
+    const types: Record<string, string> = { 1: 'eighth', 2: 'quarter', 3: 'quarter', 4: 'half', 6: 'half', 8: 'whole' };
+    return text
+        .split(' ')
+        .map(n => {
+            const [, chord, step, alter, octave, length] = /^(\+?)([A-Gr])([#b]?)(\d?)\/(\d)$/.exec(n)!;
+            const pitch = `<pitch><step>${step}</step>${alter ? `<alter>${alter === '#' ? 1 : -1}</alter>` : ''}<octave>${octave}</octave></pitch>`;
+            return `<note>${chord && '<chord/>'}${step === 'r' ? '<rest/>' : pitch}<duration>${length}</duration><voice>${number}</voice><type>${types[length]}</type>${length === '3' || length === '6' ? '<dot/>' : ''}<staff>${staff}</staff></note>`;
+        })
+        .join('');
+}
+const backup = '<backup><duration>8</duration></backup>';
+const bar = (upper: string, lower = 'C3/8', extra = '') => `<measure>${extra}${voice(upper, 1, 1)}${backup}${voice(lower, 5, 2)}</measure>`;
+const header = (fifths = 0) =>
+    `<attributes><divisions>2</divisions><key><fifths>${fifths}</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves>` +
+    '<clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>';
+const score = (...bars: string[]) => new Correction(`<score-partwise><part-list/><part id="P1">${bars.join('')}</part></score-partwise>`);
+const at = (event: number, note = 0, voice = 0): Place => ({ part: 0, voice, event, note });
+
+const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
+/** The notes of one hand: pitch and start in eighths. */
+const hand = (c: Correction, b: number, staff = 1) =>
+    c
+        .notes(b)
+        .filter(n => n.staff === staff)
+        .map(n => `${n.midi === null ? 'r' : names[n.midi % 12] + (Math.floor(n.midi / 12) - 1)}@${n.start / 48}`)
+        .join(' ');
+const signs = (c: Correction, b: number) =>
+    [...new DOMParser().parseFromString(c.toXml(), 'application/xml').getElementsByTagName('measure')[b].getElementsByTagName('note')].map(
+        n => n.getElementsByTagName('accidental')[0]?.textContent ?? '-'
+    );
+
+describe('pitch', () => {
+    it('moves by lines and follows the key', () => {
+        const c = score(bar('E4/4 E4/4', undefined, header(1)));
+        c.movePitch(0, at(0), 1);
+        expect(hand(c, 0)).toBe('F#4@0 E4@4');
+        expect(signs(c, 0)[0]).toBe('-');
+    });
+    it('follows an earlier sharp in the bar, in the same octave only', () => {
+        const c = score(bar('C#4/2 D4/2 D5/4', undefined, header()));
+        c.movePitch(0, at(1), -1);
+        c.movePitch(0, at(2), -1);
+        expect(hand(c, 0)).toBe('C#4@0 C#4@2 C5@4');
+        expect(signs(c, 0).slice(0, 3)).toEqual(['sharp', '-', '-']);
+    });
+    it('applies a new sharp until the end of the bar', () => {
+        const c = score(bar('F4/2 G4/2 F4/2 F5/2', undefined, header()), bar('F4/8'));
+        c.setAlter(0, at(0), 1);
+        expect(hand(c, 0)).toBe('F#4@0 G4@2 F#4@4 F5@6');
+        expect(hand(c, 1)).toBe('F4@0');
+        expect(signs(c, 0).slice(0, 4)).toEqual(['sharp', '-', '-', '-']);
+    });
+    it('stops at a note with its own sign', () => {
+        const c = score(bar('F4/2 F#4/2 F4/4', undefined, header()));
+        c.setAlter(0, at(2), 1);
+        c.setAlter(0, at(1), 0);
+        expect(hand(c, 0)).toBe('F4@0 F4@2 F4@4');
+        expect(signs(c, 0).slice(0, 3)).toEqual(['-', '-', '-']);
+    });
+    it('changes tied notes together', () => {
+        const c = score(bar('C4/4 A4/4', undefined, header()), bar('A4/8'), bar('A4/8'));
+        expect(c.toggleTie(0, at(1))).toBe(true);
+        expect(c.toggleTie(1, at(0))).toBe(true);
+        c.setAlter(1, at(0), -1);
+        expect([hand(c, 0), hand(c, 1), hand(c, 2)]).toEqual(['C4@0 G#4@4', 'G#4@0', 'G#4@0']);
+        expect(signs(c, 1)[0]).toBe('-');
+        c.toggleTie(0, at(1));
+        expect(c.describe(0, at(1))!.isTied).toBe(false);
+        expect(signs(c, 1)[0]).toBe('flat');
+    });
+    it('does not tie different notes', () => {
+        const c = score(bar('C4/4 D4/4', undefined, header()));
+        expect(c.toggleTie(0, at(0))).toBe(false);
+        expect(c.canUndo).toBe(false);
+    });
+});
+
+describe('length', () => {
+    it('moves later notes of the same voice only', () => {
+        const c = score(bar('C4/4 D4/2 E4/2', 'C3/4 D3/4', header()));
+        c.changeLength(0, at(0), { kind: 'quarter' });
+        expect(hand(c, 0)).toBe('C4@0 D4@2 E4@4');
+        expect(hand(c, 0, 2)).toBe('C3@0 D3@4');
+        expect(c.problems().get(0)).toBe('Right hand: 3 beats instead of 4');
+        c.changeLength(0, at(0), { dots: 1 });
+        expect(hand(c, 0)).toBe('C4@0 D4@3 E4@5');
+    });
+    it('turns a grace note into a normal one', () => {
+        const grace = '<note><grace/><pitch><step>G</step><octave>4</octave></pitch><voice>1</voice><type>eighth</type><staff>1</staff></note>';
+        const c = score(`<measure>${header()}${voice('A4/4', 1, 1)}${grace}${voice('F4/3', 1, 1)}${backup.replace('8', '7')}${voice('C3/8', 5, 2)}</measure>`, bar('C4/8'), bar('C4/8'));
+        c.insertBar(0);
+        c.deleteBar(1);
+        expect(c.describe(0, at(1))!.isGrace).toBe(true);
+        c.changeLength(0, at(1), { kind: 'eighth' });
+        expect(hand(c, 0)).toBe('A4@0 G4@4 F4@5');
+        expect(c.problems().size).toBe(0);
+    });
+    it('writes triplets', () => {
+        const c = score(bar('C4/1 D4/1 E4/1 r/1 C4/4', undefined, header()));
+        for (const i of [0, 1, 2]) c.changeLength(0, at(i), { isTriplet: true });
+        c.deleteNote(0, at(3));
+        expect(c.notes(0).filter(n => n.staff === 1).map(n => n.start)).toEqual([0, 32, 64, 96]);
+        c.changeLength(0, at(1), { isTriplet: false });
+        expect(c.describe(0, at(1))).toMatchObject({ kind: 'eighth', isTriplet: false });
+    });
+    it('beams short notes within a beat', () => {
+        const c = score(bar('C4/2 D4/2 E4/4', undefined, header()));
+        c.changeLength(0, at(0), { kind: 'eighth' });
+        c.addAfter(0, at(0));
+        const beams = [...c.toXml().matchAll(/<beam number="1">(\w+)/g)].map(m => m[1]);
+        expect(beams).toEqual(['begin', 'end']);
+    });
+});
+
+describe('adding and removing', () => {
+    it('deletes a note from a chord', () => {
+        const c = score(bar('C4/4 +E4/4 +G4/4 D4/4', undefined, header()));
+        expect(c.deleteNote(0, at(0))).toMatchObject(at(0));
+        expect(hand(c, 0)).toBe('E4@0 G4@0 D4@4');
+        expect(c.toXml().match(/<chord\/>/g)!.length).toBe(1);
+    });
+    it('closes the gap after a single note', () => {
+        const c = score(bar('C4/2 D4/2 E4/4', undefined, header()));
+        c.deleteNote(0, at(0));
+        expect(hand(c, 0)).toBe('D4@0 E4@2');
+    });
+    it('leaves a rest in an empty hand', () => {
+        const c = score(bar('C4/8', undefined, header()));
+        expect(c.deleteNote(0, at(0))).toMatchObject(at(0));
+        expect(hand(c, 0)).toBe('r@0');
+        expect(hand(c, 0, 2)).toBe('C3@0');
+        expect(c.problems().size).toBe(0);
+        c.toggleRest(0, at(0));
+        expect(hand(c, 0)).toBe('B4@0');
+    });
+    it('turns a chord into a rest and back', () => {
+        const c = score(bar('E4/4 C4/4 +E4/4', undefined, header()));
+        c.toggleRest(0, at(1, 1));
+        expect(hand(c, 0)).toBe('E4@0 r@4');
+        c.toggleRest(0, at(1));
+        expect(hand(c, 0)).toBe('E4@0 E4@4');
+    });
+    it('adds to a chord', () => {
+        const c = score(bar('C4/8', undefined, header()));
+        const added = c.addToChord(0, at(0))!;
+        expect(hand(c, 0)).toBe('C4@0 E4@0');
+        c.movePitch(0, added, 1);
+        expect(hand(c, 0)).toBe('C4@0 F4@0');
+    });
+    it('undoes and redoes', () => {
+        const c = score(bar('C4/8', undefined, header()));
+        const before = c.toXml();
+        c.addAfter(0, at(0));
+        const after = c.toXml();
+        c.undo();
+        expect(c.toXml()).toBe(before);
+        c.redo();
+        expect(c.toXml()).toBe(after);
+        expect(c.canRedo).toBe(false);
+    });
+});
+
+describe('bars', () => {
+    it('corrects the clef without moving notes on the page', () => {
+        const c = score(bar('C4/8', 'E4/4 F#4/4', header(-1)), bar('C4/8', 'B4/8'));
+        c.setClef(0, 0, 2, 'treble');
+        // E4 in the bass clef sits where C6 is in the treble clef.
+        expect([hand(c, 0, 2), hand(c, 1, 2)]).toEqual(['C6@0 D#6@4', 'G6@0']);
+        expect(c.signs(1).clefs).toEqual([['treble', 'treble']]);
+        c.setClef(0, 0, 2, 'bass');
+        expect(hand(c, 0, 2)).toBe('E4@0 F#4@4');
+    });
+    it('corrects a clef from a later bar on', () => {
+        const c = score(bar('C4/8', 'C3/8', header()), bar('C4/8', 'C3/8'), bar('C4/8', 'C3/8'));
+        c.setClef(1, 0, 2, 'treble');
+        expect([0, 1, 2].map(b => hand(c, b, 2))).toEqual(['C3@0', 'A4@0', 'A4@0']);
+        c.setClef(2, 0, 2, 'bass');
+        expect([0, 1, 2].map(b => hand(c, b, 2))).toEqual(['C3@0', 'A4@0', 'C3@0']);
+        c.setClef(1, 0, 2, 'bass');
+        expect([0, 1, 2].map(b => hand(c, b, 2))).toEqual(['C3@0', 'C3@0', 'C3@0']);
+        expect(c.toXml().match(/<clef/g)!.length).toBe(3);
+    });
+    it('corrects the key but keeps notes with their own sign', () => {
+        const c = score(bar('F4/2 B4/2 F4/4', undefined, header()), bar('F4/4 F#4/4'));
+        c.setKey(0, 2);
+        expect(hand(c, 0)).toBe('F#4@0 B4@2 F#4@4');
+        expect(hand(c, 1)).toBe('F#4@0 F#4@4');
+        expect(hand(c, 0, 2)).toBe('C#3@0');
+        expect(signs(c, 1).slice(0, 2)).toEqual(['-', '-']);
+    });
+    it('changes the time signature and the rests that fill a bar', () => {
+        const c = score(bar('C4/6', undefined, header()), `<measure>${voice('C4/6', 1, 1)}</measure>`);
+        c.setTime(0, 3, 4);
+        expect([...c.problems().values()]).toEqual(['Left hand: 4 beats instead of 3']);
+    });
+    it('keeps the key when the first bar is deleted', () => {
+        const c = score(bar('F#4/8', undefined, header(1)), bar('G4/8'));
+        c.deleteBar(0);
+        expect(c.count).toBe(1);
+        expect(c.signs(0)).toMatchObject({ fifths: 1, beats: 4, clefs: [['treble', 'bass']] });
+        expect(c.deleteBar(0)).toBe(false);
+    });
+    it('inserts an empty bar', () => {
+        const c = score(bar('C4/8', undefined, header()), bar('D4/8'));
+        c.insertBar(0);
+        expect([0, 1, 2].map(b => hand(c, b))).toEqual(['C4@0', 'r@0', 'D4@0']);
+        expect(c.problems().size).toBe(0);
+        expect(c.toXml()).toContain('<measure number="3">');
+    });
+    it('sets and removes repeat signs', () => {
+        const c = score(bar('C4/8', undefined, header()));
+        const before = c.toXml();
+        c.setRepeat(0, 'start', true);
+        c.setRepeat(0, 'end', true);
+        expect(c.signs(0)).toMatchObject({ repeatStart: true, repeatEnd: true });
+        c.setRepeat(0, 'start', false);
+        c.setRepeat(0, 'end', false);
+        expect(c.toXml()).toBe(before);
+    });
+});
+
+describe('finding problems', () => {
+    it('accepts notes that wander between the hands', () => {
+        const wander = `<measure>${header()}<forward><duration>4</duration></forward>${voice('C4/4', 1, 1)}${backup}${voice('C3/4', 5, 2)}</measure>`;
+        expect(score(wander, bar('C4/8')).problems().size).toBe(0);
+    });
+    it('accepts a voice that crosses to the other hand while that hand is busy', () => {
+        const crossing = `<measure>${header()}${voice('C4/4', 1, 1)}<forward><duration>2</duration></forward>${voice('C4/2', 1, 1)}${backup}${voice('C3/4', 5, 2)}${voice('E4/2', 5, 1)}${voice('C3/2', 5, 2)}</measure>`;
+        expect(score(crossing, bar('C4/8')).problems().size).toBe(0);
+    });
+    it('reports a hand that is too short or too long', () => {
+        const c = score(bar('C4/8', undefined, header()), bar('C4/8', 'C3/6'), bar('C4/8 C4/1'), bar('C4/8'));
+        expect([...c.problems()]).toEqual([
+            [1, 'Left hand: 3 beats instead of 4'],
+            [2, 'Right hand: 4½ beats instead of 4']
+        ]);
+        c.markChecked(1);
+        expect([...c.problems().keys()]).toEqual([2]);
+        c.movePitch(1, at(0), 1);
+        c.changeLength(1, at(0, 0, 1), { kind: 'half' });
+        expect([...c.problems().keys()]).toEqual([1, 2]);
+    });
+    it('accepts an upbeat', () => {
+        const upbeat = `<measure>${header()}${voice('C4/2', 1, 1)}<backup><duration>2</duration></backup>${voice('r/2', 5, 2)}</measure>`;
+        expect(score(upbeat, bar('C4/8')).problems().size).toBe(0);
+    });
+});
+
+describe('real scores', () => {
+    const examples = ['april', 'fur-elise', 'minuet', 'prelude-c'];
+    it.each(examples)('%s survives every kind of correction being undone', name => {
+        const c = new Correction(readMusicXml(readFileSync(`../app/assets/examples/${name}.mxl`)));
+        const before = c.toXml();
+        const content = () => Array.from({ length: c.count }, (_, b) => c.notes(b));
+        const notes = JSON.stringify(content());
+        expect(JSON.stringify(Array.from({ length: c.count }, (_, b) => new Correction(c.barXml(b)).notes(0).map(n => n.midi)))).toBe(
+            JSON.stringify(content().map(b => b.map(n => n.midi)))
+        );
+        let steps = 0;
+        for (let b = 0; b < Math.min(c.count, 12); b++) {
+            const [place] = c.notes(b);
+            c.movePitch(b, place, 1);
+            c.changeLength(b, place, { kind: '16th' });
+            c.addAfter(b, place);
+            c.toggleRest(b, place);
+            c.deleteNote(b, place);
+        }
+        c.setKey(1, 5);
+        c.setClef(1, 0, 1, 'bass');
+        c.insertBar(2);
+        c.deleteBar(0);
+        while (c.canUndo && steps++ < 200) c.undo();
+        expect(JSON.stringify(content())).toBe(notes);
+        expect(c.toXml()).toBe(before);
+    });
+});

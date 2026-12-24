@@ -17,7 +17,7 @@ body {
   background: #d9480f; opacity: .55; will-change: transform; pointer-events: none;
 }
 #message {
-  position: absolute; inset: 0; margin: 0; padding: 24px; display: grid; place-content: center;
+  position: absolute; z-index: 2; inset: 0; margin: 0; padding: 24px; display: grid; place-content: center;
   text-align: center; background: #fffdf8;
 }
 #message:empty { display: none; }
@@ -25,7 +25,7 @@ body {
 #progress { height: 3px; background: #ece7db; }
 #progress div { height: 100%; background: #d9480f; transform-origin: 0 0; transform: scaleX(0); }
 #bar {
-  position: absolute; z-index: 1; left: 0; right: 0; bottom: 0;
+  position: absolute; z-index: 3; left: 0; right: 0; bottom: 0;
   padding: 8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
   display: flex; flex-wrap: wrap; gap: 8px 16px; background: #f6f1e6;
 }
@@ -48,3 +48,50 @@ label { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
 #seek { flex: 1; min-width: 0; margin: 0; height: 32px; accent-color: #d9480f; }
 #loop { padding: 0 12px; }
 #loop.on { border-color: #d9480f; color: #b03a0b; font-weight: 600; }
+
+#correct { padding: 0 12px; }
+body:not(.player) > :is(#stage, #progress, #bar), body:not(.correcting) > #editor { display: none; }
+
+/* Correction screen */
+@font-face { font-family: Music; src: url("data:font/woff2;base64,/*FONT*/") format("woff2"); }
+[hidden] { display: none !important; }
+#editor {
+  flex: 1; min-height: 0; display: grid; gap: 6px;
+  grid-template: "head" auto "photo" minmax(110px, 3fr) "problem" auto "stage" minmax(150px, 4fr) "tools" auto / minmax(0, 1fr);
+}
+#editor.without-photo { grid-template: "head" auto "problem" auto "stage" minmax(0, 1fr) "tools" auto / minmax(0, 1fr); }
+#editor header { grid-area: head; position: relative; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: #f6f1e6; }
+#e-title { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#e-problems { padding: 0 10px; border-color: #d9480f; color: #b03a0b; white-space: nowrap; }
+#e-undo, #e-redo { display: grid; place-content: center; }
+#e-photo { grid-area: photo; position: relative; min-height: 0; background: #e2dac8; }
+#e-photo canvas { position: absolute; width: 100%; height: 100%; }
+#e-photo-note { position: absolute; inset: 0; margin: 0; padding: 16px; display: grid; place-content: center; text-align: center; color: #6b6455; pointer-events: none; }
+#e-wide { position: absolute; right: 6px; bottom: 6px; padding: 0 10px; opacity: .92; }
+#e-problem { grid-area: problem; margin: 0; padding: 0 10px; min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #b03a0b; }
+#e-problem button { padding: 0 12px; color: #1c1c1e; }
+#e-stage { grid-area: stage; min-height: 0; overflow: auto; display: grid; }
+#e-sheet { position: relative; margin: auto; }
+/* alphaTab draws only into something with a width; the real one is set after drawing. */
+#e-score { position: absolute; top: 0; left: 0; width: 300px; transform-origin: 0 0; }
+#e-mark { position: absolute; border-radius: 8px; border: 2px solid #d9480f; background: rgba(217, 72, 15, .14); pointer-events: none; }
+#e-tools { grid-area: tools; display: grid; gap: 6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: #f6f1e6; }
+.tools { display: grid; gap: 6px; }
+.keys { display: flex; align-items: center; gap: 5px; }
+.keys button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; }
+.keys.words button { flex: 1 1 auto; padding: 0 6px; }
+.keys .stepper button { flex: none; width: 40px; }
+.keys select { flex: none; padding: 0 4px; }
+.keys label { font-size: 13px; line-height: 1.1; min-height: 44px; }
+#e-seek { flex: 1; min-width: 60px; accent-color: #d9480f; }
+.music { font: 24px/1 Music; }
+.music[data-kind] { font-size: 21px; padding-top: 12px !important; }
+#editor .on, #editor [aria-pressed="true"] { border-color: #d9480f; background: #fbe9df; color: #b03a0b; }
+@media (orientation: landscape) and (max-height: 600px) {
+  #editor { grid-template: "head head" auto "photo stage" minmax(0, 1fr) "problem problem" auto "tools tools" auto / 1fr 1fr; gap: 4px; }
+  #editor.without-photo { grid-template: "head" auto "stage" minmax(0, 1fr) "problem" auto "tools" auto / minmax(0, 1fr); }
+  #editor header { padding: 2px 8px; }
+  #e-problem { min-height: 0; }
+  #e-tools { grid-template-columns: 1fr 1fr; padding-top: 4px; }
+  .tools { display: contents; }
+}

@@ -4,8 +4,8 @@ import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sharePiece } from '../../actions';
 import { Button } from '../../Button';
-import { ask } from '../../dialogs';
-import { changePiece, type Piece, removePiece, usePieces } from '../../library';
+import { ask, tell } from '../../dialogs';
+import { changePiece, type Piece, removePiece, restoreOriginal, usePieces } from '../../library';
 import { colours } from '../../theme';
 
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -30,6 +30,14 @@ function Form({ piece }: { piece: Piece }) {
         });
         goBack();
     };
+    const restore = async () => {
+        if (!(await ask('Undo all corrections?', 'The score goes back to how it was first read or imported.', 'Undo all', true))) return;
+        try {
+            await restoreOriginal(piece.id);
+        } catch (error) {
+            await tell('Could not undo the corrections', String(error instanceof Error ? error.message : error));
+        }
+    };
     const remove = async () => {
         if (await ask('Delete this piece?', `“${piece.title}” will be removed from this phone.`, 'Delete', true)) {
             removePiece(piece.id);
@@ -51,6 +59,8 @@ function Form({ piece }: { piece: Piece }) {
             <Field label="Tags, separated by commas" value={tags} onChange={setTags} />
             <Button kind="main" label="Save" onPress={save} />
             <View style={styles.gap} />
+            <Button label="Correct the notes" onPress={() => router.push({ pathname: '/correct/[id]', params: { id: piece.id } })} />
+            {piece.corrected && <Button label="Undo all corrections" onPress={() => void restore()} />}
             <Button label="Share as MusicXML" onPress={() => void sharePiece(piece)} />
             <Button kind="danger" label="Delete" onPress={() => void remove()} />
             {piece.scan && (

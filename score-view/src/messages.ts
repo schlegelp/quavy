@@ -20,11 +20,25 @@ export const defaultSettings: PlaySettings = {
     countIn: true
 };
 
-export type ToView = { type: 'open'; xml: string; settings: PlaySettings };
+export type ToView =
+    /** "at" is the bar to start from, as shown (with repeats written out). */
+    | { type: 'open'; xml: string; settings: PlaySettings; at?: number }
+    /** Shows one bar at a time next to its photo. "turns" has one entry per photo; see the engine's Photo. */
+    | { type: 'correct'; xml: string; bar: number; turns: (number | null)[]; tempo: number | null }
+    /** The answer to "photo": the picture as a data URL, or null if it is missing. */
+    | { type: 'photo'; page: number; data: string | null };
 
 export type FromView =
     | { type: 'ready' }
     | { type: 'close' }
     | { type: 'playing'; on: boolean }
     /** The user changed something, so the app should remember it. */
-    | { type: 'settings'; settings: PlaySettings };
+    | { type: 'settings'; settings: PlaySettings }
+    /** The user wants to correct a bar. "bar" counts in the file, "shown" with repeats written out. */
+    | { type: 'correct'; bar: number; shown: number }
+    /** The score after a correction. */
+    | { type: 'changed'; xml: string }
+    /** The user moved to another bar while correcting. */
+    | { type: 'bar'; bar: number }
+    /** Asks for a photo, counted from 1. */
+    | { type: 'photo'; page: number };

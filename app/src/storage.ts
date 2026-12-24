@@ -15,6 +15,10 @@ export const storage = {
         const file = at(path);
         return file.exists ? file.bytes() : null;
     },
+    async readBase64(path: string): Promise<string | null> {
+        const file = at(path);
+        return file.exists ? file.base64() : null;
+    },
     write(path: string, data: string | Uint8Array): void {
         const file = at(path);
         file.parentDirectory.create({ intermediates: true, idempotent: true });

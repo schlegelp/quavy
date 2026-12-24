@@ -16,7 +16,15 @@ export interface Details {
     lastOpened?: string;
     settings?: PlaySettings;
     /** For pieces read from photos. */
-    scan?: { photos: number; seconds: number; peakMemoryMb: number };
+    scan?: {
+        photos: number;
+        seconds: number;
+        peakMemoryMb: number;
+        /** Quarter turns that make each photo upright. Missing in scans from before corrections were possible. */
+        turns?: number[];
+    };
+    /** True once the user has corrected the score. The first version is then kept next to it. */
+    corrected?: boolean;
 }
 
 export interface Piece extends Details {
@@ -118,6 +126,7 @@ export function removePiece(id: string) {
 
 /** The compressed file, as it is shared. */
 export async function readFile(id: string): Promise<Uint8Array> {
+    await saving;
     const data = await storage.read(`${folder(id)}/score.mxl`);
     if (!data) throw new Error('The score file is missing.');
     return data;
@@ -125,6 +134,40 @@ export async function readFile(id: string): Promise<Uint8Array> {
 
 export async function readScore(id: string): Promise<string> {
     return readMusicXml(await readFile(id));
+}
+
+/** The last save that was started. Reading waits for it, so that nobody sees an outdated score. */
+let saving: Promise<void> = Promise.resolve();
+
+/** Saves a corrected score. The first time, the uncorrected one is kept as original.mxl. */
+export function saveScore(id: string, xml: string): Promise<void> {
+    const done = saving.then(async () => {
+        const piece = pieces?.find(p => p.id === id);
+        if (!piece) return;
+        if (!piece.corrected) {
+            const original = await storage.read(`${folder(id)}/score.mxl`);
+            if (original) storage.write(`${folder(id)}/original.mxl`, original);
+            changePiece(id, { corrected: true });
+        }
+        storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
+    });
+    saving = done.catch(() => {});
+    return done;
+}
+
+/** Goes back to the score as it was before any corrections. */
+export async function restoreOriginal(id: string): Promise<void> {
+    const original = await storage.read(`${folder(id)}/original.mxl`);
+    if (!original) throw new Error('The original version is missing.');
+    storage.write(`${folder(id)}/score.mxl`, original);
+    changePiece(id, { corrected: false });
+}
+
+/** A photo of a scanned piece as a data URL, counted from 1. Null if it is missing. */
+export async function readPhoto(id: string, page: number): Promise<string | null> {
+    const data = await storage.readBase64(`${folder(id)}/photo-${page}.jpg`);
+    // Photos keep whatever format the phone made. The view finds out by itself.
+    return data && `data:image/jpeg;base64,${data}`;
 }
 
 const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

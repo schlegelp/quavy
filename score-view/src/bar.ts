@@ -1,0 +1,292 @@
+/**
+ * One bar as voices with events, instead of MusicXML's running position with
+ * "backup" and "forward". Reading and writing keeps every element of a note
+ * that we don't know about.
+ */
+
+/** Units per quarter note while correcting. Enough for 64th notes and triplets. */
+export const QUARTER = 96;
+
+export interface Event {
+    start: number;
+    length: number;
+    /** The notes of a chord, or one rest. Empty for a gap, which other voices fill. */
+    notes: Element[];
+    isGrace: boolean;
+}
+
+export interface Voice {
+    name: string;
+    events: Event[];
+}
+
+/** Anything between the notes: clefs, dynamics, bar lines and so on. */
+interface Extra {
+    at: number;
+    node: Node;
+}
+
+export interface Bar {
+    voices: Voice[];
+    extras: Extra[];
+}
+
+export const child = (el: Element, name: string) => [...el.children].find(c => c.tagName === name) ?? null;
+export const children = (el: Element, name: string) => [...el.children].filter(c => c.tagName === name);
+export const textOf = (el: Element, name: string) => child(el, name)?.textContent?.trim() ?? '';
+export const staffOf = (el: Element) => Number(textOf(el, 'staff')) || 1;
+export const isRest = (note: Element) => !child(note, 'pitch');
+export const lengthOf = (events: Event[]) => events.reduce((end, e) => Math.max(end, e.start + e.length), 0);
+export const barLength = (bar: Bar) => lengthOf(bar.voices.flatMap(v => v.events));
+
+const durationOf = (el: Element) => Math.round(Number(textOf(el, 'duration'))) || 0;
+
+export function readBar(measure: Element): Bar {
+    const bar: Bar = { voices: [], extras: [] };
+    let now = 0;
+    let last: Event | null = null;
+    for (const node of [...measure.childNodes]) {
+        const el = node.nodeType === 1 ? (node as Element) : null;
+        if (el?.tagName === 'backup') now = Math.max(0, now - durationOf(el));
+        else if (el?.tagName === 'forward') now += durationOf(el);
+        else if (el?.tagName === 'note') {
+            if (child(el, 'chord') && last) {
+                last.notes.push(el);
+                continue;
+            }
+            const isGrace = !!child(el, 'grace');
+            last = { start: now, length: isGrace ? 0 : durationOf(el), notes: [el], isGrace };
+            addTo(bar, textOf(el, 'voice') || '1', last);
+            now += last.length;
+        } else if (el || node.nodeType === 8) bar.extras.push({ at: now, node });
+    }
+    return bar;
+}
+
+function addTo(bar: Bar, name: string, event: Event) {
+    // Some programs use the same voice number twice at the same time. Keep those apart.
+    let voice = bar.voices.find(v => v.name === name && lengthOf(v.events) <= event.start);
+    if (!voice) bar.voices.push((voice = { name, events: [] }));
+    const end = lengthOf(voice.events);
+    if (end < event.start) voice.events.push({ start: end, length: event.start - end, notes: [], isGrace: false });
+    voice.events.push(event);
+}
+
+/** Moves every event to directly after the one before. */
+export function closeUp(voice: Voice) {
+    let now = 0;
+    for (const event of voice.events) {
+        event.start = now;
+        now += event.length;
+    }
+}
+
+export function writeBar(measure: Element, bar: Bar) {
+    const doc = measure.ownerDocument;
+    const end = barLength(bar);
+    let now = 0;
+    const result: Node[] = [];
+    const moveTo = (time: number) => {
+        if (time === now) return;
+        const move = doc.createElementNS(null, time < now ? 'backup' : 'forward');
+        const duration = doc.createElementNS(null, 'duration');
+        duration.textContent = String(Math.abs(time - now));
+        move.append(duration);
+        result.push(move);
+        now = time;
+    };
+    // Each sign goes into a voice on its own staff, or else into the first voice.
+    const firstOn = new Map<number, Voice>();
+    for (const voice of bar.voices) {
+        for (const note of voice.events.flatMap(e => e.notes)) if (!firstOn.has(staffOf(note))) firstOn.set(staffOf(note), voice);
+    }
+    const waiting = new Map<Voice | undefined, Extra[]>();
+    for (const extra of bar.extras) {
+        const el = extra.node.nodeType === 1 ? (extra.node as Element) : null;
+        const staff = el?.tagName === 'direction' && child(el, 'staff') ? firstOn.get(staffOf(el)) : undefined;
+        const atEnd = el?.tagName === 'barline' && el.getAttribute('location') !== 'left' && extra.at > 0;
+        const voice = atEnd ? undefined : (staff ?? bar.voices[0]);
+        waiting.set(voice, [...(waiting.get(voice) ?? []), { at: atEnd ? end : Math.min(extra.at, end), node: extra.node }]);
+    }
+    for (const voice of bar.voices) {
+        const extras = (waiting.get(voice) ?? []).sort((a, b) => a.at - b.at);
+        const place = (until: number) => {
+            while (extras.length && extras[0].at <= until) {
+                const extra = extras.shift()!;
+                moveTo(extra.at);
+                result.push(extra.node);
+            }
+        };
+        for (const event of voice.events) {
+            place(event.start);
+            if (!event.notes.length) continue;
+            moveTo(event.start);
+            result.push(...event.notes);
+            now += event.length;
+        }
+        place(end);
+    }
+    moveTo(Math.max(now, end));
+    result.push(...(waiting.get(undefined) ?? []).map(e => e.node));
+    measure.replaceChildren(...result);
+}
+
+// ------------------------------------------------------------ Parts of a note
+
+// The order that the MusicXML standard asks for.
+const noteOrder = [
+    'grace', 'cue', 'chord', 'pitch', 'unpitched', 'rest', 'duration', 'tie', 'instrument', 'footnote', 'level', 'voice', 'type', 'dot',
+    'accidental', 'time-modification', 'stem', 'notehead', 'notehead-text', 'staff', 'beam', 'notations', 'lyric', 'play'
+];
+
+export function make(parent: Element, name: string, text = ''): Element {
+    const el = parent.ownerDocument.createElementNS(null, name);
+    if (text) el.textContent = text;
+    return el;
+}
+
+/** Puts an element in its proper place in a note. */
+export function insert(note: Element, el: Element) {
+    const rank = noteOrder.indexOf(el.tagName);
+    const next = [...note.children].find(c => noteOrder.indexOf(c.tagName) > rank);
+    note.insertBefore(el, next ?? null);
+}
+
+export function remove(note: Element, ...names: string[]) {
+    for (const el of [...note.children]) if (names.includes(el.tagName)) el.remove();
+}
+
+export function put(note: Element, name: string, text: string) {
+    remove(note, name);
+    insert(note, make(note, name, text));
+}
+
+export function removeNotation(note: Element, name: string, type?: string) {
+    for (const notations of children(note, 'notations')) {
+        for (const el of children(notations, name)) if (!type || el.getAttribute('type') === type) el.remove();
+        if (!notations.children.length) notations.remove();
+    }
+}
+
+// -------------------------------------------------------------------- Pitches
+
+const steps = 'CDEFGAB';
+
+/** Counts lines and spaces: 28 is C4 (middle C), 29 is D4. */
+export function lineOf(note: Element): number | null {
+    const pitch = child(note, 'pitch');
+    return pitch && Number(textOf(pitch, 'octave')) * 7 + steps.indexOf(textOf(pitch, 'step'));
+}
+
+export function alterOf(note: Element): number {
+    const pitch = child(note, 'pitch');
+    return pitch ? Number(textOf(pitch, 'alter')) || 0 : 0;
+}
+
+export function setPitch(note: Element, line: number, alter: number) {
+    const pitch = make(note, 'pitch');
+    pitch.append(make(note, 'step', steps[line % 7]));
+    if (alter) pitch.append(make(note, 'alter', String(alter)));
+    pitch.append(make(note, 'octave', String(Math.floor(line / 7))));
+    remove(note, 'pitch', 'rest', 'unpitched');
+    insert(note, pitch);
+}
+
+/** Counted in semitones; middle C is 60. */
+export function midiOf(note: Element): number | null {
+    const line = lineOf(note);
+    return line === null ? null : Math.floor(line / 7) * 12 + 12 + [0, 2, 4, 5, 7, 9, 11][line % 7] + alterOf(note);
+}
+
+/** What the key signature does to a line: 1 for sharp, -1 for flat. */
+export function keyAlter(line: number, fifths: number): number {
+    const order = 'FCGDAEB'.indexOf(steps[line % 7]);
+    if (fifths > 0) return order < fifths ? 1 : 0;
+    return 6 - order < -fifths ? -1 : 0;
+}
+
+// -------------------------------------------------------------------- Lengths
+
+export const kinds = ['whole', 'half', 'quarter', 'eighth', '16th', '32nd', '64th'] as const;
+export type Kind = (typeof kinds)[number];
+
+export interface Length {
+    kind: Kind;
+    dots: number;
+    isTriplet: boolean;
+}
+
+const plain = (kind: Kind, dots: number) => ((QUARTER * 4) / 2 ** kinds.indexOf(kind)) * (2 - 0.5 ** dots);
+
+/** The written length that fits a duration best without being longer. */
+export function closestLength(duration: number): Length {
+    for (const kind of kinds) {
+        for (const dots of [1, 0]) if (plain(kind, dots) <= duration) return { kind, dots, isTriplet: false };
+    }
+    return { kind: '64th', dots: 0, isTriplet: false };
+}
+
+export function readLength(event: Event): Length {
+    const note = event.notes[0];
+    const kind = kinds.find(k => k === textOf(note, 'type'));
+    if (!kind) return closestLength(event.length);
+    const change = child(note, 'time-modification');
+    return {
+        kind,
+        dots: children(note, 'dot').length,
+        isTriplet: !!change && textOf(change, 'actual-notes') === '3' && textOf(change, 'normal-notes') === '2'
+    };
+}
+
+export function setLength(event: Event, { kind, dots, isTriplet }: Length) {
+    const was = readLength(event);
+    for (const note of event.notes) {
+        remove(note, 'dot');
+        put(note, 'type', kind);
+        for (let i = 0; i < dots; i++) insert(note, make(note, 'dot'));
+        child(note, 'rest')?.removeAttribute('measure');
+        if (isTriplet !== was.isTriplet) {
+            remove(note, 'time-modification');
+            removeNotation(note, 'tuplet');
+            if (isTriplet) {
+                const change = make(note, 'time-modification');
+                change.append(make(note, 'actual-notes', '3'), make(note, 'normal-notes', '2'));
+                insert(note, change);
+            }
+        }
+    }
+    if (event.isGrace) return;
+    const change = child(event.notes[0], 'time-modification');
+    const ratio = change ? Number(textOf(change, 'normal-notes')) / Number(textOf(change, 'actual-notes')) || 1 : 1;
+    event.length = Math.round(plain(kind, dots) * ratio);
+    for (const note of event.notes) put(note, 'duration', String(event.length));
+}
+
+/** Joins short notes within each beat, as in most printed music. */
+export function beamAgain(voice: Voice, beat: number) {
+    const flags = (e: Event) => (e.isGrace || !e.notes.length || isRest(e.notes[0]) ? 0 : Math.max(0, kinds.indexOf(readLength(e).kind) - 2));
+    const events = voice.events.filter(e => !e.isGrace);
+    for (const note of events.flatMap(e => e.notes)) remove(note, 'beam');
+    const groups: Event[][] = [];
+    for (const [i, event] of events.entries()) {
+        const before = events[i - 1];
+        const joins = before && flags(event) && flags(before) && Math.floor(event.start / beat) === Math.floor(before.start / beat);
+        if (joins) groups.at(-1)!.push(event);
+        else groups.push([event]);
+    }
+    for (const group of groups.filter(g => g.length > 1)) {
+        for (const [i, event] of group.entries()) {
+            // Only the first note of a chord carries the beam.
+            for (let level = 1; level <= flags(event); level++) {
+                const left = i > 0 && flags(group[i - 1]) >= level;
+                const right = i + 1 < group.length && flags(group[i + 1]) >= level;
+                const hook = i > 0 ? 'backward hook' : 'forward hook';
+                const beam = make(event.notes[0], 'beam', left && right ? 'continue' : left ? 'end' : right ? 'begin' : hook);
+                beam.setAttribute('number', String(level));
+                // After the beams of the levels above.
+                const next = [...event.notes[0].children].find(c => ['notations', 'lyric', 'play'].includes(c.tagName));
+                event.notes[0].insertBefore(beam, next ?? null);
+            }
+        }
+    }
+}
