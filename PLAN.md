@@ -123,13 +123,24 @@ A test page for the two playback layouts is in [prototypes/playback](prototypes/
 |---|---|
 | Import of `.mxl`, `.musicxml` and `.xml` files | Built |
 | Library with search, tags, renaming and deleting | Built |
+| Four example scores for new users, free of copyright | Built |
 | Ribbon and lines playback, sound, tempo and note size remembered for each piece | Built |
 | Jumping to a bar, repeating a section | Built |
 | Sharing a piece as `.mxl` | Built |
 | Opening a file directly from another app, such as a chat | Not yet: Expo Go cannot do this, so it needs our own installable build |
-| Test on real phones | Not yet |
+| Test on real phones | Started on a Pixel. Importing failed in Expo Go; fixed, waiting for a second try |
 
 The screens and player were tested in Chrome and WebKit (the engine behind Safari) at phone sizes. Saving files and the share menu use phone-only code, which has not been run yet.
+
+### Milestone 2: status on 24 December 2026
+
+The first half of the [engine](engine/) works on a Mac: from an upright photo to staves, bar lines and note heads, grouped into systems.
+
+It was compared with homr on 31 images: the ten photos after preparation, the same ten only turned upright, three sideways originals, and eight public-domain scans of songs. With the same model files, **all results were identical**, including the pages that homr itself gets wrong. One page takes 3 to 4 seconds on an M3 Max using the processor only.
+
+Next: flattening each staff, the model that reads the notes, and writing MusicXML. After that come the Android and iOS builds, where speed and memory use will show.
+
+For test images that we may keep in the repository, [scan-bench](https://github.com/fermata-music/scan-bench) looks suitable: public-domain scans with checked transcriptions.
 
 ### Milestone 0: first recognition results
 

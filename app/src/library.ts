@@ -41,6 +41,8 @@ export function usePieces(): Piece[] | null {
     );
 }
 
+export const hasPieces = () => !!pieces?.length;
+
 const folder = (id: string) => `library/${id}`;
 const text = (data: Uint8Array) => new TextDecoder().decode(data);
 
@@ -80,11 +82,11 @@ function describe(xml: string, fallback: string) {
 }
 
 /** Adds a MusicXML file of any kind. Throws a readable error if it is not a score. */
-export function addPiece(data: Uint8Array, fileName: string): Piece {
+export function addPiece(data: Uint8Array, fileName: string, tags: string[] = []): Piece {
     const xml = readMusicXml(data);
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     const name = fileName.replace(/\.(mxl|musicxml|xml)$/i, '').replace(/_+/g, ' ').trim();
-    const piece: Piece = { id, ...describe(xml, name || 'Untitled'), tags: [], added: new Date().toISOString() };
+    const piece: Piece = { id, ...describe(xml, name || 'Untitled'), tags, added: new Date().toISOString() };
     storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
     save(piece);
     set([...(pieces ?? []), piece]);

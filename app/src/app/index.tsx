@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { importFiles } from '../actions';
 import { Button } from '../Button';
 import { tell } from '../dialogs';
+import { addExamples } from '../examples';
 import { search, usePieces } from '../library';
 import { colours } from '../theme';
 
@@ -23,6 +24,7 @@ export default function Library() {
                 <Text style={styles.title}>Your library is empty</Text>
                 <Text style={styles.hint}>Import a MusicXML file (.mxl or .musicxml). MuseScore and most other notation programs can export it.</Text>
                 <Button kind="main" label="Import a file" onPress={startImport} />
+                <Button label="Add example scores" onPress={() => addExamples().catch(error => tell('Could not add the examples', String(error)))} />
             </View>
         );
     }

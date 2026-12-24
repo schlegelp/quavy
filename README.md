@@ -13,7 +13,7 @@ npm start
 
 Scan the QR code with Expo Go (Android) or the camera (iPhone). To run it in a desktop browser instead, press `w`; the browser version forgets everything when reloaded.
 
-You need a MusicXML file (`.mxl` or `.musicxml`) on the phone to import.
+The app comes with [four example scores](app/assets/examples/). You can import your own MusicXML files (`.mxl` or `.musicxml`).
 
 ## Folders
 
@@ -21,6 +21,7 @@ You need a MusicXML file (`.mxl` or `.musicxml`) on the phone to import.
 |---|---|
 | [app](app/) | The app: library, details, sharing (React Native, Expo) |
 | [score-view](score-view/) | The page that draws, scrolls and plays a score. It is packed into one file inside the app, so it works offline |
+| [engine](engine/) | C++ library that will read the photos. It finds the staves so far; the app does not use it yet |
 | [prototypes](prototypes/) | Early experiments, not part of the app |
 
 `npm test` runs the tests and `npm run check` checks the types. After changing `score-view`, run `npm run build -w score-view` and reload the app.

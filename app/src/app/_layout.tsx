@@ -2,12 +2,15 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { tell } from '../dialogs';
+import { addExamplesOnce } from '../examples';
 import { loadLibrary } from '../library';
 import { colours } from '../theme';
 
 export default function Layout() {
     useEffect(() => {
-        loadLibrary().catch(error => tell('Could not read the library', String(error)));
+        loadLibrary()
+            .then(addExamplesOnce)
+            .catch(error => tell('Could not read the library', String(error)));
     }, []);
     return (
         <>
