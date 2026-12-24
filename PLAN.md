@@ -147,7 +147,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 | Part | State |
 |---|---|
 | Android app with the engine inside | Built. Works on a real Pixel |
-| Camera and choosing existing photos | Built |
+| Camera and choosing existing photos | Built. Photos in other formats, such as HEIC, are converted |
 | Turning photos upright | Built. Right on all 30 test photos. It assumes the usual direction, so an upside-down photo has to be turned by hand |
 | Several pages become one piece | Built. Right on all 6 two-page songs tested |
 | Removing show-through | Built, always on |
@@ -183,7 +183,7 @@ The first version of the correction screen is built. It shows one bar at a time:
 | Joining or splitting wrongly read lines of music | Not yet. Such pages are better photographed again |
 
 - **The bar check** flags 4 of the 434 bars from the twenty new photos, and all four are real mistakes. The simpler check used before flagged 22. It finds wrong lengths only, not wrong pitches.
-- **Testing:** 53 automatic tests, and random button presses on nine scores in two browser engines. On a virtual Pixel, correcting, saving and going back were tried by hand.
+- **Testing:** 81 automatic tests, and random button presses on nine scores in two browser engines. On a virtual Pixel, correcting, saving and going back were tried by hand.
 - **Still open:** this milestone is done when a typical page can be fixed faster than typing it in. That needs a trial by a real user.
 
 For test images that we may keep in the repository, [scan-bench](https://github.com/fermata-music/scan-bench) looks suitable: public-domain scans with checked transcriptions.

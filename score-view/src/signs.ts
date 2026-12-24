@@ -11,7 +11,9 @@ const stateOrder = ['divisions', 'key', 'time', 'staves', 'clef'];
 export function stateAfter(before: State, measure: Element): State {
     const state = new Map(before);
     for (const el of all(measure, 'attributes').flatMap(a => [...a.children])) {
-        if (stateOrder.includes(el.tagName)) state.set(`${el.tagName}#${el.getAttribute('number') ?? ''}`, el);
+        if (!stateOrder.includes(el.tagName)) continue;
+        // A clef without a number is for the first staff.
+        state.set(`${el.tagName}#${el.getAttribute('number') ?? (el.tagName === 'clef' ? '1' : '')}`, el);
     }
     for (const sound of all(measure, 'sound')) {
         if (sound.hasAttribute('tempo')) state.set('tempo', sound);
@@ -123,9 +125,7 @@ export const clefs = { treble: ['G', '2'], bass: ['F', '4'] } as const;
 
 const clefStaff = (clef: Element) => Number(clef.getAttribute('number')) || 1;
 
-export function clefIn(state: State, staff: number): Element | undefined {
-    return state.get(`clef#${staff}`) ?? (staff === 1 ? state.get('clef#') : undefined);
-}
+export const clefIn = (state: State, staff: number) => state.get(`clef#${staff}`);
 
 export function clefName(clef: Element | undefined): Clef {
     if (!clef) return 'treble';
@@ -165,6 +165,13 @@ export function barlineOf(measure: Element, side: 'left' | 'right'): Element {
     return line;
 }
 
+/** Turns a bar line into a repeat sign. */
+export function addRepeat(barline: Element, repeat: Element) {
+    for (const old of [...children(barline, 'repeat'), ...children(barline, 'bar-style')]) old.remove();
+    barline.prepend(make(barline, 'bar-style', repeat.getAttribute('direction') === 'forward' ? 'heavy-light' : 'light-heavy'));
+    barline.append(repeat);
+}
+
 /** Removes a repeat sign or ending, and the rest of its bar line if nothing else is on it. */
 export function removeFromBarline(el: Element) {
     const barline = el.parentElement!;
@@ -172,4 +179,19 @@ export function removeFromBarline(el: Element) {
     // The bar line was drawn as a repeat sign, so go back to a normal one.
     child(barline, 'bar-style')?.remove();
     if (!barline.children.length) barline.remove();
+}
+
+// ------------------------------------------------------------ Octave lines
+
+/** Follows "8va" lines through a bar. "running" holds the directions that began them. Returns stops of lines that it doesn't know. */
+export function followOctaves(measure: Element, running: Map<string, Element>): Element[] {
+    const unknown: Element[] = [];
+    for (const shift of all(measure, 'octave-shift')) {
+        const direction = shift.closest('direction');
+        if (!direction) continue;
+        const key = `${textOf(direction, 'staff')}/${shift.getAttribute('number') ?? ''}`;
+        if (shift.getAttribute('type') !== 'stop') running.set(key, direction);
+        else if (!running.delete(key)) unknown.push(direction);
+    }
+    return unknown;
 }

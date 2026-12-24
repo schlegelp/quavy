@@ -5,8 +5,8 @@ import * as alphaTab from '@coderline/alphatab';
 import { QUARTER } from '../src/bar';
 import { Correction, type Place } from '../src/correct';
 import { readMusicXml } from '../src/musicxml';
-import { findOnPhoto } from '../src/photo';
 import { unfold } from '../src/unfold';
+import { findOnPhoto } from '../src/photo';
 
 /** Notes are written as "C4/2": pitch, then length in eighths. "#" and "b" follow the step, "r" is a rest, "+" joins a chord. */
 function voice(text: string, number: number, staff: number) {
@@ -86,6 +86,16 @@ describe('pitch', () => {
         c.toggleTie(1, at(0));
         const ties = [...c.barXml(1).matchAll(/<(tied?) type="(\w+)"/g)].map(m => `${m[1]} ${m[2]}`);
         expect(ties).toEqual(['tie start', 'tied start', 'tie stop', 'tied stop']);
+    });
+    it('shows the sharp of a note again when its tie is gone', () => {
+        const c = score(bar('F#4/8', undefined, header()), bar('F#4/8'));
+        c.toggleTie(0, at(0));
+        expect(signs(c, 1)[0]).toBe('-');
+        c.toggleRest(0, at(0));
+        expect(signs(c, 1)[0]).toBe('sharp');
+        c.undo();
+        c.addAfter(0, at(0));
+        expect(signs(c, 1)[0]).toBe('sharp');
     });
     it('does not tie different notes', () => {
         const c = score(bar('C4/4 D4/4', undefined, header()));
@@ -262,6 +272,76 @@ describe('bars', () => {
         c.toggleTie(0, at(0));
         c.insertBar(0);
         expect(c.toXml()).not.toMatch(/<tied? /);
+    });
+    const repeated = (side: 'left' | 'right', inside: string) => `<barline location="${side}">${inside}</barline>`;
+    const back = '<repeat direction="backward"/>';
+    const played = (c: Correction) => unfold(c.toXml()).order.map(b => hand(c, b).split('@')[0]);
+    it('still plays both endings after the last bar of the first one is deleted', () => {
+        const end = (n: number, type: string) => `<ending number="${n}" type="${type}"/>`;
+        const c = score(
+            bar('C4/8', undefined, header()),
+            bar('D4/8', undefined, repeated('left', end(1, 'start'))),
+            bar('E4/8', undefined, repeated('right', end(1, 'stop') + back)),
+            bar('F4/8', undefined, repeated('left', end(2, 'start')) + repeated('right', end(2, 'stop'))),
+            bar('G4/8')
+        );
+        expect(played(c)).toEqual(['C4', 'D4', 'E4', 'C4', 'F4', 'G4']);
+        c.deleteBar(2);
+        expect(played(c)).toEqual(['C4', 'D4', 'C4', 'F4', 'G4']);
+    });
+    it('keeps a repeat when its first or last bar is deleted', () => {
+        const c = score(
+            bar('C4/8', undefined, header()),
+            bar('D4/8', undefined, repeated('left', '<repeat direction="forward"/>')),
+            bar('E4/8'),
+            bar('F4/8', undefined, repeated('right', back))
+        );
+        c.deleteBar(3);
+        expect(played(c)).toEqual(['C4', 'D4', 'E4', 'D4', 'E4']);
+        c.undo();
+        c.deleteBar(1);
+        expect(played(c)).toEqual(['C4', 'E4', 'F4', 'E4', 'F4']);
+    });
+    it('ends an octave line in the bar before when its last bar is deleted', () => {
+        const shift = (type: string) => `<direction><direction-type><octave-shift type="${type}" size="8" number="1"/></direction-type><staff>1</staff></direction>`;
+        const c = score(bar('C6/8', undefined, header() + shift('down')), bar('C6/8', undefined, shift('stop')), bar('C5/8'), bar('C5/8'));
+        c.deleteBar(1);
+        expect(c.toXml().match(/type="stop"/g)!.length).toBe(1);
+        expect(c.barXml(1)).not.toContain('octave-shift');
+        c.undo();
+        c.deleteBar(0);
+        expect(c.barXml(0)).toMatch(/type="down"[^]*type="stop"/);
+        expect(c.barXml(1)).not.toContain('octave-shift');
+    });
+    it('follows a clef without a number after a correction', () => {
+        const clef = '<attributes><clef><sign>G</sign><line>2</line></clef></attributes>';
+        const one = (extra: string) => `<measure>${extra}${voice('C4/8', 1, 1).replace('<staff>1</staff>', '')}</measure>`;
+        const c = score(one(`<attributes><divisions>2</divisions></attributes>${clef}`), one(''), one(clef), one(''));
+        c.setClef(0, 0, 1, 'bass');
+        expect([0, 1, 2, 3].map(b => c.signs(b).clefs[0][0])).toEqual(['bass', 'bass', 'treble', 'treble']);
+        expect(c.barXml(3).match(/<clef/g)!.length).toBe(1);
+    });
+    it('keeps tied notes equal when the key changes between them', () => {
+        const c = score(bar('F4/8', undefined, header()), bar('F4/4 F4/4'), bar('F4/8'));
+        c.toggleTie(0, at(0));
+        c.setKey(1, 1);
+        expect([0, 1, 2].map(b => hand(c, b))).toEqual(['F4@0', 'F4@0 F#4@4', 'F#4@0']);
+        expect(c.describe(0, at(0))!.isTied).toBe(true);
+    });
+    it('removes a tie when the clef changes between its notes', () => {
+        const c = score(bar('F4/8', undefined, header()), bar('F4/8'), bar('F4/8'));
+        c.toggleTie(0, at(0));
+        c.toggleTie(1, at(0));
+        c.setClef(1, 0, 1, 'bass');
+        expect(c.describe(0, at(0))!.isTied).toBe(false);
+        expect(c.describe(1, at(0))!.isTied).toBe(true);
+    });
+    it('does not take the sign of a tied note for the rest of the bar when the key changes', () => {
+        const c = score(bar('Bb4/8', undefined, header()), bar('Bb4/4 B4/4'));
+        c.toggleTie(0, at(0));
+        c.setKey(0, -2);
+        expect(hand(c, 1)).toBe('Bb4@0 Bb4@4');
+        expect(signs(c, 1).slice(0, 2)).toEqual(['-', '-']);
     });
     it('keeps the ending in every part when its first bar is deleted', () => {
         const start = '<barline location="left"><ending number="1" type="start"/></barline>';

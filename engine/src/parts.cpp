@@ -95,6 +95,12 @@ Part restsLike(const Part& shown, bool grand, Part clefs) {
     return result;
 }
 
+/** A page ends with a whole bar, also if the bar line at its end was missed. */
+void closeLastBar(Part& part) {
+    const auto last = std::find_if(part.rbegin(), part.rend(), [](const Symbol& s) { return s.rhythm != "newline"; });
+    if (last != part.rend() && !last->isBarline()) part.insert(last.base(), {"barline"});
+}
+
 }  // namespace
 
 std::vector<Part> readParts(std::vector<System> systems, const std::function<Part(const Staff&, const std::vector<System>&)>& read) {
@@ -170,6 +176,7 @@ std::vector<Part> joinPages(const std::vector<std::vector<Part>>& pages) {
         for (size_t i = 0; i < result.size(); i++) {
             const Part rests = i < missing ? restsLike(page[0], hasLowerStaff((*fullest)[i]), {}) : Part{};
             const Part& symbols = i < missing ? rests : page[i - missing];
+            closeLastBar(result[i]);
             result[i].insert(result[i].end(), symbols.begin(), symbols.end());
         }
     }

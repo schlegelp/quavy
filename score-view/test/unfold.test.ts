@@ -52,6 +52,27 @@ describe('playing order', () => {
         ).toEqual([1, 2, 3, 4, 2, 3, 5]));
 });
 
+describe('incomplete scores', () => {
+    it('plays the second ending when the repeat sign of the first is missing', () =>
+        expect(order('', start('1') + stop('1', false), start('2') + stop('2', false), '')).toEqual([1, 2, 1, 3, 4]));
+    it('leaves endings alone that are reached by a jump', () =>
+        expect(order('', start('1') + stop('1', false) + '<sound dacapo="yes"/>', start('2') + stop('2', false))).toEqual([1, 2, 1, 3]));
+    it('evens out parts of different length', () => {
+        const part = (id: string, count: number) => `<part id="${id}">${Array.from({ length: count }, (_, i) => `<measure number="${i + 1}"/>`).join('')}</part>`;
+        const { xml, order: played } = unfold(`<score-partwise>${part('P1', 2)}${part('P2', 5)}</score-partwise>`);
+        expect(played.length).toBe(5);
+        expect(xml.match(/<measure/g)!.length).toBe(10);
+    });
+    it('marks an upbeat, but not a bar in which one hand is short', () => {
+        const note = (length: number, staff: number) => `<note><rest/><duration>${length}</duration><voice>${staff}</voice><staff>${staff}</staff></note>`;
+        const both = (upper: number, lower: number) => `${note(upper, 1)}<backup><duration>${upper}</duration></backup>${note(lower, 2)}`;
+        const signs = '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>';
+        const marked = (...bars: string[]) => [...unfold(score(...bars)).xml.matchAll(/<measure[^>]*>/g)].map(m => m[0].includes('implicit="yes"'));
+        expect(marked(signs + both(1, 1), both(4, 4), both(3, 3))).toEqual([true, false, true]);
+        expect(marked(signs + both(1, 4), both(3, 3), both(4, 4))).toEqual([false, false, false]);
+    });
+});
+
 describe('written-out score', () => {
     const attributes = (key: number) =>
         `<attributes><divisions>1</divisions><key><fifths>${key}</fifths></key><clef number="1"><sign>G</sign></clef></attributes>`;

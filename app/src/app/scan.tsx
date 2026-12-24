@@ -43,11 +43,20 @@ export default function Scan() {
                     : await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, allowsMultipleSelection: true, orderedSelection: true });
             if (picked.canceled) return;
             setAdding(true);
-            for (const { uri } of picked.assets) {
-                // When a phone lies flat over a page, photos usually have the top of the page on the right.
-                const turns = (await engine!.isSideways(uri)) ? 3 : 0;
-                setPhotos(all => [...all, { uri, turns }]);
+            const problems = new Set<string>();
+            let failed = 0;
+            for (const asset of picked.assets) {
+                try {
+                    const uri = await engine!.asJpeg(asset.uri);
+                    // When a phone lies flat over a page, photos usually have the top of the page on the right.
+                    const turns = (await engine!.isSideways(uri)) ? 3 : 0;
+                    setPhotos(all => [...all, { uri, turns }]);
+                } catch (error) {
+                    failed++;
+                    problems.add(messageOf(error));
+                }
             }
+            if (failed) await tell(failed === 1 ? 'Could not add one photo' : `Could not add ${failed} photos`, [...problems].join('\n'));
         } catch (error) {
             await tell('Could not add the photo', messageOf(error));
         } finally {

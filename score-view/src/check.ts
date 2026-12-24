@@ -13,12 +13,20 @@ interface PartBar {
 export const handName = (i: number, count: number, alone: string) =>
     count === 1 ? alone : count === 2 ? ['Right hand', 'Left hand'][i] : `Staff ${i + 1}`;
 
-/**
- * Describes what is wrong with a bar, or returns "". An upbeat, or a bar
- * divided by a repeat sign, may be short if it is short in every hand.
- */
+const handsOf = (parts: PartBar[]) =>
+    parts.flatMap(({ bar, staves }, part) => Array.from({ length: staves }, (_, i) => ({ part, ...cover(bar.voices, i + 1) })));
+
+/** True if all hands stop together before the end of the bar, as in an upbeat. */
+export function isEvenlyShort(parts: PartBar[], expected: number): boolean {
+    const hands = handsOf(parts).filter(h => h.end > 0);
+    if (!hands.length) return false;
+    const { end } = hands[0];
+    return end < expected - SLACK && hands.every(h => Math.abs(h.end - end) <= SLACK && h.end - h.total <= SLACK);
+}
+
+/** Describes what is wrong with a bar, or returns "". */
 export function findProblem(parts: PartBar[], expected: number, beat: number, mayBeShort: boolean): string {
-    const hands = parts.flatMap(({ bar, staves }, part) => Array.from({ length: staves }, (_, i) => ({ part, ...cover(bar.voices, i + 1) })));
+    const hands = handsOf(parts);
     const describe = (i: number, length: number) =>
         `${handName(i, hands.length, 'This bar')}: ${inBeats(length / beat)} beats instead of ${inBeats(expected / beat)}`;
     const long = hands.findIndex(h => h.end > expected + SLACK);
@@ -31,8 +39,7 @@ export function findProblem(parts: PartBar[], expected: number, beat: number, ma
     });
     const short = hands.map((_, i) => i).filter(i => hands[i].total < expected - SLACK && !wanders[hands[i].part]);
     if (!short.length) return '';
-    const { end } = hands[0];
-    if (mayBeShort && end > 0 && hands.every(h => Math.abs(h.end - end) <= SLACK && h.end - h.total <= SLACK)) return '';
+    if (mayBeShort && isEvenlyShort(parts, expected)) return '';
     const worst = short.reduce((a, b) => (hands[b].total < hands[a].total ? b : a));
     return describe(worst, hands[worst].total);
 }

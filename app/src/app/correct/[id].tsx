@@ -3,7 +3,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { goBack } from '../../actions';
-import { messageOf, tell } from '../../dialogs';
+import { ask, messageOf, tell } from '../../dialogs';
 import { loadLibrary, readPhoto, readScore, saveScore, usePiece } from '../../library';
 import { ScoreScreen } from '../../ScoreScreen';
 import { ScoreView } from '../../ScoreView';
@@ -19,17 +19,26 @@ export default function CorrectScreen() {
     const [problem, setProblem] = useState('');
     // What to show if the phone shuts down the page and it starts again.
     const current = useRef({ xml: '', bar: Number(bar) || 0 });
-    const unsaved = useRef<ReturnType<typeof setTimeout> | null>(null);
+    /** The score as it is in the library. */
+    const saved = useRef('');
+    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-    const save = async () => {
-        if (!unsaved.current) return;
-        clearTimeout(unsaved.current);
-        unsaved.current = null;
+    /** Returns what went wrong, or an empty text. A correction that could not be saved is tried again next time. */
+    const save = async (): Promise<string> => {
+        clearTimeout(timer.current);
+        const { xml } = current.current;
+        if (xml === saved.current) return '';
         try {
-            await saveScore(id, current.current.xml);
+            await saveScore(id, xml);
+            saved.current = xml;
+            return '';
         } catch (error) {
-            await tell('Could not save the correction', messageOf(error));
+            return messageOf(error);
         }
+    };
+    const saveOrTell = async () => {
+        const failure = await save();
+        if (failure) await tell('Could not save the correction', failure);
     };
 
     useEffect(() => {
@@ -37,12 +46,12 @@ export default function CorrectScreen() {
             .then(() => readScore(id))
             .then(
                 xml => {
-                    current.current.xml = xml;
+                    current.current.xml = saved.current = xml;
                     setLoaded(true);
                 },
                 error => setProblem(messageOf(error))
             );
-        return () => void save();
+        return () => void saveOrTell();
     }, [id]);
 
     const onMessage = async (message: FromView, reply: (message: ToView) => void) => {
@@ -55,11 +64,14 @@ export default function CorrectScreen() {
             reply({ type: 'photo', page: message.page, data });
         } else if (message.type === 'changed') {
             current.current.xml = message.xml;
-            if (unsaved.current) clearTimeout(unsaved.current);
-            unsaved.current = setTimeout(() => void save(), SAVE_AFTER);
+            clearTimeout(timer.current);
+            timer.current = setTimeout(() => void saveOrTell(), SAVE_AFTER);
         } else if (message.type === 'bar') current.current.bar = message.bar;
         else if (message.type === 'close') {
-            await save();
+            const failure = await save();
+            if (failure && !(await ask('Could not save the correction', `${failure}\n\nLeave without saving?`, 'Leave', true))) return;
+            // Otherwise closing the screen would try once more.
+            current.current.xml = saved.current;
             goBack();
         }
     };

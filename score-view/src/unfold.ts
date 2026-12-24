@@ -2,8 +2,11 @@
  * Writes out repeats: a piece marked "play bars 1-8 twice" becomes 16 bars.
  * The view then only ever moves forwards.
  */
-import { removeFromBarline, repeatsOf, restore, type State, stateAfter } from './signs';
-import { all, child, parseScore } from './xml';
+import { readBar } from './bar';
+import { isEvenlyShort } from './check';
+import { mayBeShort, parseScore } from './score';
+import { barLengthIn, removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart } from './signs';
+import { all, child } from './xml';
 
 interface BarInfo {
     forward: boolean;
@@ -20,7 +23,7 @@ interface BarInfo {
 
 /** Reads the repeat signs of all parts together, because some may be written in one part only. */
 function readBars(parts: Element[][]): BarInfo[] {
-    const bars = parts[0].map((_, i) => parts.flatMap(measures => measures[i] ?? []));
+    const bars = parts[0].map((_, i) => parts.map(measures => measures[i]));
     const endingsIn = bars.map(bar => bar.flatMap(m => all(m, 'ending')));
     const repeatsIn = (i: number, direction: 'forward' | 'backward') => bars[i].flatMap(m => repeatsOf(m, direction));
     const isStart = (e: Element) => e.getAttribute('type') === 'start';
@@ -32,7 +35,7 @@ function readBars(parts: Element[][]): BarInfo[] {
     };
     let passes: number[] | null = null;
     let last = -1;
-    return bars.map((bar, i) => {
+    const infos = bars.map((bar, i) => {
         const [back] = repeatsIn(i, 'backward');
         const start = endingsIn[i].find(isStart);
         if (start) {
@@ -56,6 +59,12 @@ function readBars(parts: Element[][]): BarInfo[] {
         if (i >= last) passes = null;
         return info;
     });
+    // If another ending follows directly, there must have been a repeat, even if its sign is missing.
+    for (const [i, { passes }] of infos.entries()) {
+        const next = infos[i + 1]?.passes;
+        if (passes && next && next !== passes && !infos.some(b => b.passes === passes && (b.backward || b.jump))) infos[i].backward = 2;
+    }
+    return infos;
 }
 
 /** Returns the bar numbers (counted from 0) in the order they are played. */
@@ -151,31 +160,45 @@ export interface Unfolded {
     order: number[];
 }
 
+/** Upbeats and bars divided by a repeat sign. Without a mark, alphaTab would fill them up with silence. */
+function shortBars(bars: Element[][], states: State[][]): Set<number> {
+    const found = new Set<number>();
+    for (let i = 0; i < bars[0].length; i++) {
+        if (!mayBeShort(bars, i)) continue;
+        const expected = barLengthIn(new Map([...states[0][i], ...stateAtStart(bars[0][i])]));
+        const parts = bars.map(measures => ({ bar: readBar(measures[i]), staves: Math.max(1, ...all(measures[i], 'staff').map(s => Number(s.textContent))) }));
+        if (expected && isEvenlyShort(parts, expected)) found.add(i);
+    }
+    return found;
+}
+
 export function unfold(source: string): Unfolded {
     const { doc, parts, bars } = parseScore(source);
     const order = playingOrder(readBars(bars));
-
-    for (const [p, part] of parts.entries()) {
-        const measures = bars[p];
+    const states = bars.map(measures => {
         const before: State[] = [new Map()];
         for (const measure of measures) before.push(stateAfter(before.at(-1)!, measure));
+        return before;
+    });
+    const short = shortBars(bars, states);
+
+    for (const [p, part] of parts.entries()) {
+        const before = states[p];
         let current: State = new Map();
-        const result: Element[] = [];
         let previous = -1;
-        for (const index of order) {
-            const original = measures[index];
-            if (!original) continue;
+        const result = order.map((index, i) => {
+            const original = bars[p][index];
             const copy = original.cloneNode(true) as Element;
             if (index !== previous + 1) restore(copy, before[index], current);
             for (const [key, el] of before[index]) current.set(key, el);
             current = stateAfter(current, original);
             removeRepeatSigns(copy);
-            copy.setAttribute('number', String(result.length + 1));
-            result.push(copy);
+            copy.setAttribute('number', String(i + 1));
+            if (short.has(index)) copy.setAttribute('implicit', 'yes');
             previous = index;
-        }
-        for (const measure of measures) measure.remove();
-        part.append(...result);
+            return copy;
+        });
+        part.replaceChildren(...result);
     }
     return { xml: new XMLSerializer().serializeToString(doc), order };
 }

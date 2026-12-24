@@ -1,7 +1,12 @@
 package app.clefcatch.engine
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
+import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
@@ -9,6 +14,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,6 +51,10 @@ class EngineModule : Module() {
     Name("ClefcatchEngine")
     Events("progress")
 
+    AsyncFunction("asJpeg") Coroutine { uri: String ->
+      withContext(Dispatchers.IO) { asJpeg(uri) }
+    }
+
     AsyncFunction("isSideways") Coroutine { uri: String ->
       withContext(Dispatchers.Default) { Native.isSideways(pathOf(uri)) }
     }
@@ -65,6 +75,28 @@ class EngineModule : Module() {
   }
 
   private fun pathOf(uri: String) = Uri.parse(uri).path ?: uri
+
+  /** Neither the engine nor the page that shows photos can open HEIC, so let Android convert everything that is not JPEG or PNG. */
+  private fun asJpeg(uri: String): String {
+    val file = File(pathOf(uri))
+    val start = ByteArray(4)
+    file.inputStream().use { it.read(start) }
+    val isJpeg = start[0] == 0xFF.toByte() && start[1] == 0xD8.toByte()
+    val isPng = String(start, 1, 3, Charsets.US_ASCII) == "PNG"
+    if (isJpeg || isPng) return uri
+    val photo = try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        // Also turns the photo the way it was taken.
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, _, _ -> decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }
+      } else BitmapFactory.decodeFile(file.path)
+    } catch (_: IOException) {
+      null
+    } ?: throw CodedException("This photo cannot be opened.")
+    val converted = File.createTempFile("photo", ".jpg", context.cacheDir)
+    converted.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+    photo.recycle()
+    return Uri.fromFile(converted).toString()
+  }
 
   /** The models are packed inside the app. The engine needs them as files, so unpack them once per version. */
   private fun models(): File {

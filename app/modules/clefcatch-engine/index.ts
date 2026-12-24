@@ -14,6 +14,8 @@ export interface Reading {
 }
 
 declare class EngineModule extends NativeModule<{ progress(event: { share: number }): void }> {
+    /** Converts photos in other formats, such as HEIC. Returns the address of the new file, or the same one if nothing had to be done. */
+    asJpeg(uri: string): Promise<string>;
     isSideways(uri: string): Promise<boolean>;
     /** Reads the pages of one piece. */
     read(photos: Photo[]): Promise<Reading>;

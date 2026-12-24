@@ -1,0 +1,43 @@
+/** Reads a MusicXML score into a form that is easier to work with. */
+import { QUARTER } from './bar';
+import { repeatsOf } from './signs';
+import { all, children, make } from './xml';
+
+export interface Score {
+    doc: Document;
+    parts: Element[];
+    /** The bars of each part. All parts have the same number of bars, and QUARTER units per quarter note. */
+    bars: Element[][];
+}
+
+export function parseScore(source: string): Score {
+    const doc = new DOMParser().parseFromString(source, 'application/xml');
+    if (all(doc.documentElement, 'parsererror').length || doc.documentElement.tagName === 'parsererror') throw new Error('This file is not valid XML.');
+    if (doc.documentElement.tagName !== 'score-partwise') throw new Error('This is not a MusicXML score (score-partwise).');
+    const parts = children(doc.documentElement, 'part');
+    const bars = parts.map(p => children(p, 'measure'));
+    const count = Math.max(0, ...bars.map(b => b.length));
+    if (!count) throw new Error('This score has no bars.');
+    for (const measures of bars) {
+        unifyUnits(measures);
+        // In a scan, a bar line can be missed in one part only.
+        while (measures.length < count) measures.push(make(doc.documentElement, 'measure'));
+    }
+    return { doc, parts, bars };
+}
+
+function unifyUnits(measures: Element[]) {
+    let divisions = 1;
+    for (const el of measures.flatMap(m => [...m.getElementsByTagName('*')])) {
+        if (el.tagName === 'divisions') {
+            divisions = Number(el.textContent) || 1;
+            el.textContent = String(QUARTER);
+        } else if (el.tagName === 'duration' || el.tagName === 'offset') el.textContent = String(Math.round((Number(el.textContent) * QUARTER) / divisions));
+    }
+}
+
+/** An upbeat, the last bar, or a bar divided by a repeat sign may be shorter than the others. */
+export function mayBeShort(bars: Element[][], bar: number): boolean {
+    const has = (b: number, direction: 'forward' | 'backward') => bars.some(m => m[b] && repeatsOf(m[b], direction).length);
+    return bar === 0 || bar === bars[0].length - 1 || has(bar, 'backward') || has(bar, 'forward') || has(bar - 1, 'backward') || has(bar + 1, 'forward');
+}

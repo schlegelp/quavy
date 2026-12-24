@@ -8,11 +8,12 @@ import {
     midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, setLength, setPitch, staffOf, type Voice, writeBar
 } from './bar';
 import { findProblem } from './check';
+import { mayBeShort, parseScore } from './score';
 import {
-    barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, lengthOfTime, readTime, removeFromBarline, repeatsOf, restore,
-    type State, stateAfter, stateAtStart, writeSign
+    addRepeat, barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, followOctaves, lengthOfTime, readTime,
+    removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, writeSign
 } from './signs';
-import { all, child, children, make, parseScore, textOf } from './xml';
+import { all, child, children, make, textOf } from './xml';
 
 /** Points at a note within a bar. */
 export interface Place {
@@ -71,10 +72,7 @@ export class Correction {
         this.doc = doc;
         this.partElements = parts;
         this.bars = bars;
-        for (const measures of bars) unifyUnits(measures);
-        // Every part needs the same number of bars.
-        this.countAtStart = Math.max(...bars.map(b => b.length));
-        for (const measures of bars) while (measures.length < this.countAtStart) measures.push(make(doc.documentElement, 'measure'));
+        this.countAtStart = bars[0].length;
         this.staves = bars.map(measures => Math.max(1, ...measures.flatMap(m => all(m, 'staves')).map(e => Number(e.textContent))));
         this.states = bars.map(() => [new Map()]);
         // An empty staff gets a rest, so that there is something to select and change.
@@ -203,15 +201,7 @@ export class Correction {
     /** An "8va" line that began in an earlier bar still changes how this bar is written. */
     private continueOctaves(part: number, bar: number, measure: Element) {
         const running = new Map<string, Element>();
-        for (const earlier of this.bars[part].slice(0, bar)) {
-            for (const shift of all(earlier, 'octave-shift')) {
-                const direction = shift.closest('direction');
-                if (!direction) continue;
-                const key = `${textOf(direction, 'staff')}/${shift.getAttribute('number') ?? ''}`;
-                if (shift.getAttribute('type') === 'stop') running.delete(key);
-                else running.set(key, direction);
-            }
-        }
+        for (const earlier of this.bars[part].slice(0, bar)) followOctaves(earlier, running);
         for (const direction of running.values()) measure.prepend(direction.cloneNode(true));
     }
 
@@ -308,13 +298,7 @@ export class Correction {
         const expected = barLengthIn(state);
         if (!expected) return '';
         const parts = this.bars.map((measures, part) => ({ bar: readBar(measures[bar]), staves: this.staves[part] }));
-        const mayBeShort = bar === 0 || bar === this.count - 1 || this.isBesideRepeat(bar);
-        return findProblem(parts, expected, (QUARTER * 4) / readTime(state).beatType, mayBeShort);
-    }
-
-    private isBesideRepeat(bar: number): boolean {
-        const has = (b: number, direction: 'forward' | 'backward') => this.bars.some(m => m[b] && repeatsOf(m[b], direction).length);
-        return has(bar, 'backward') || has(bar, 'forward') || has(bar - 1, 'backward') || has(bar + 1, 'forward');
+        return findProblem(parts, expected, (QUARTER * 4) / readTime(state).beatType, mayBeShort(this.bars, bar));
     }
 
     private checkedMarks(bar: number): ChildNode[] {
@@ -626,18 +610,16 @@ export class Correction {
                 const other = this.tiedTo(bar, place, 'start');
                 if (other) this.dropTie(other.bar, other.place, 'stop');
                 this.dropTie(bar, place, 'start');
-                if (other) this.writeAccidentals(place.part, other.bar);
                 return true;
             }
             const next = this.neighbour(bar, place, 1);
             const i = next?.event.notes.findIndex(n => lineOf(n) === lineOf(note)) ?? -1;
             if (!next || i < 0) return false;
             const to = { ...next.place, note: i };
-            this.setPitchAt(next.bar, to, lineOf(note)!, alterOf(note));
             this.addTie(bar, place, 'start');
             this.addTie(next.bar, to, 'stop');
-            remove(this.elementAt(next.bar, to)!, 'accidental');
-            this.writeAccidentals(place.part, next.bar);
+            // Gives the other note the same sharp or flat, but without printing it again.
+            this.setPitchAt(bar, place, lineOf(note)!, alterOf(note));
             return true;
         });
     }
@@ -658,6 +640,8 @@ export class Correction {
     private dropTie(bar: number, place: Place, type: 'start' | 'stop') {
         this.open(place.part, bar);
         removeTie(this.elementAt(bar, place)!, type);
+        // A tied note shows no sharp or flat, so now it may need one.
+        if (type === 'stop') this.writeAccidentals(place.part, bar);
     }
 
     /** Removes the ties on both sides of a note, at both of their ends. */
@@ -678,14 +662,15 @@ export class Correction {
             this.bars.forEach((measures, part) => {
                 const until = endOf(measures, bar, m => stateAtStart(m).has('key#'));
                 const was = this.fifths(part, bar);
-                for (let b = bar; b < until; b++) {
-                    const content = readBar(this.open(part, b));
-                    for (let staff = 1; staff <= this.staves[part]; staff++) respell(content, staff, Infinity, 0, was, fifths);
-                }
-                const key = make(measures[bar], 'key');
-                key.append(make(key, 'fifths', String(fifths)));
-                this.setSign(part, bar, key);
-                for (let b = bar; b < until; b++) this.writeAccidentals(part, b);
+                this.keepTies(part, bar, until, () => {
+                    for (let b = bar; b < until; b++) {
+                        const content = readBar(this.open(part, b));
+                        for (let staff = 1; staff <= this.staves[part]; staff++) respell(content, staff, Infinity, 0, was, fifths);
+                    }
+                    const key = make(measures[bar], 'key');
+                    key.append(make(key, 'fifths', String(fifths)));
+                    this.setSign(part, bar, key);
+                });
             });
             return true;
         });
@@ -702,18 +687,16 @@ export class Correction {
             el.append(make(el, 'sign', sign), make(el, 'line', line));
             const shift = bottomLine(el) - bottomLine(old);
             const measures = this.bars[part];
-            const changed: number[] = [];
-            for (let b = bar; b < measures.length; b++) {
-                const next = clefTimes(measures[b], staff).find(at => b > bar || at > 0);
-                const fifths = this.fifths(part, b);
-                if (next !== 0) {
-                    respell(readBar(this.open(part, b)), staff, next ?? Infinity, shift, fifths, fifths);
-                    changed.push(b);
+            const until = endOf(measures, bar, m => clefTimes(m, staff).length > 0);
+            this.keepTies(part, bar, until, () => {
+                for (let b = bar; b <= until && b < measures.length; b++) {
+                    const next = clefTimes(measures[b], staff).find(at => b > bar || at > 0);
+                    const fifths = this.fifths(part, b);
+                    if (next !== 0) respell(readBar(this.open(part, b)), staff, next ?? Infinity, shift, fifths, fifths);
+                    if (next !== undefined) break;
                 }
-                if (next !== undefined) break;
-            }
-            this.setSign(part, bar, el);
-            for (const b of changed) this.writeAccidentals(part, b);
+                this.setSign(part, bar, el);
+            });
             return true;
         });
     }
@@ -741,6 +724,30 @@ export class Correction {
         });
     }
 
+    /** Changes pitches in some bars, then makes the notes of each tie equal again, or removes the tie. Also rewrites the accidentals. */
+    private keepTies(part: number, from: number, to: number, change: () => void) {
+        const end = Math.min(to, this.count - 1);
+        const ties: { bar: number; place: Place; other: { bar: number; place: Place } }[] = [];
+        for (let bar = Math.max(0, from - 1); bar <= end; bar++) {
+            for (const place of this.notes(bar).filter(n => n.part === part)) {
+                const other = this.tiedTo(bar, place, 'start');
+                if (other) ties.push({ bar, place, other });
+            }
+        }
+        change();
+        for (const { bar, place, other } of ties) {
+            const [first, second] = [this.elementAt(bar, place)!, this.elementAt(other.bar, other.place)!];
+            if (lineOf(first) !== lineOf(second)) {
+                this.dropTie(other.bar, other.place, 'stop');
+                this.dropTie(bar, place, 'start');
+            } else if (alterOf(first) !== alterOf(second)) {
+                this.open(part, other.bar);
+                setPitch(this.elementAt(other.bar, other.place)!, lineOf(first)!, alterOf(first));
+            }
+        }
+        for (let bar = from; bar <= end; bar++) this.writeAccidentals(part, bar);
+    }
+
     /** Puts a clef, key or time signature at the start of a bar. */
     private setSign(part: number, bar: number, sign: Element) {
         writeSign(this.open(part, bar), sign, bar > 0 ? this.stateBefore(part, bar) : null);
@@ -754,12 +761,9 @@ export class Correction {
                 const measure = this.open(part, bar);
                 for (const repeat of repeatsOf(measure, direction)) removeFromBarline(repeat);
                 if (!on) return;
-                const line = barlineOf(measure, location);
-                remove(line, 'bar-style');
-                line.prepend(make(line, 'bar-style', side === 'start' ? 'heavy-light' : 'light-heavy'));
-                const repeat = make(line, 'repeat');
+                const repeat = make(measure, 'repeat');
                 repeat.setAttribute('direction', direction);
-                line.append(repeat);
+                addRepeat(barlineOf(measure, location), repeat);
             });
         });
     }
@@ -773,7 +777,6 @@ export class Correction {
                 if (other?.bar !== bar + 1) continue;
                 this.dropTie(other.bar, other.place, 'stop');
                 this.dropTie(bar, note, 'start');
-                this.writeAccidentals(note.part, other.bar);
             }
             this.bars.forEach((measures, part) => {
                 measures.splice(bar + 1, 0, make(measures[bar], 'measure'));
@@ -782,17 +785,29 @@ export class Correction {
         });
     }
 
-    /** Only within step(). If an ending of several bars begins or stops in a bar that goes away, its sign moves to the next or previous bar. */
-    private keepEnding(part: number, bar: number) {
-        const endings = all(this.bars[part][bar], 'ending');
-        const starts = endings.filter(e => e.getAttribute('type') === 'start');
-        const stops = endings.filter(e => e.getAttribute('type') !== 'start');
-        if (!starts.length === !stops.length) return;
-        const to = starts.length ? bar + 1 : bar - 1;
-        if (!this.bars[part][to]) return;
-        const line = barlineOf(this.open(part, to), starts.length ? 'left' : 'right');
-        const [ending] = starts.length ? starts : stops;
-        line.insertBefore(ending.cloneNode(true), child(line, 'repeat'));
+    /** Before a bar goes away: signs that reach beyond it, such as the start of a repeat, move to the next or previous bar. */
+    private keepSigns(part: number, bar: number) {
+        const measures = this.bars[part];
+        const measure = measures[bar];
+        const [before, after] = [bar - 1, bar + 1];
+        const endings = all(measure, 'ending');
+        const [start, stop] = [endings.find(e => e.getAttribute('type') === 'start'), endings.find(e => e.getAttribute('type') !== 'start')];
+        const [[forward], [backward]] = [repeatsOf(measure, 'forward'), repeatsOf(measure, 'backward')];
+        const addEnding = (line: Element, ending: Element) => line.insertBefore(ending.cloneNode(true), child(line, 'repeat'));
+        // What begins and ends within the bar goes away with it.
+        if (start && !stop && measures[after]) addEnding(barlineOf(this.open(part, after), 'left'), start);
+        if (stop && !start && measures[before]) addEnding(barlineOf(this.open(part, before), 'right'), stop);
+        if (forward && !backward && measures[after]) addRepeat(barlineOf(this.open(part, after), 'left'), forward.cloneNode(true) as Element);
+        if (backward && !forward && measures[before]) addRepeat(barlineOf(this.open(part, before), 'right'), backward.cloneNode(true) as Element);
+
+        const begun = new Map<string, Element>();
+        const ended = followOctaves(measure, begun);
+        if (measures[before] && ended.length) {
+            this.rewrite(part, before, content => content.extras.push(...ended.map(el => ({ at: barLength(content), node: el.cloneNode(true) }))));
+        }
+        if (measures[after] && begun.size) {
+            this.rewrite(part, after, content => content.extras.unshift(...[...begun.values()].map(el => ({ at: 0, node: el.cloneNode(true) }))));
+        }
     }
 
     /** False if this is the only bar. */
@@ -802,7 +817,7 @@ export class Correction {
             for (const note of this.notes(bar).filter(n => n.midi !== null)) this.untie(bar, note);
             const startedLine = this.startsNewLine(bar) && !this.startsNewLine(bar + 1);
             this.bars.forEach((measures, part) => {
-                this.keepEnding(part, bar);
+                this.keepSigns(part, bar);
                 if (bar + 1 < measures.length) {
                     // Signs in this bar still count for the bars after it.
                     const before = this.stateBefore(part, bar);
@@ -845,17 +860,6 @@ function voiceNames(measures: Element[]): { staff: number; name: string }[] {
     return [...found.values()];
 }
 
-/** Rewrites all durations with the same number of units per quarter note. */
-function unifyUnits(measures: Element[]) {
-    let divisions = 1;
-    for (const el of measures.flatMap(m => [...m.getElementsByTagName('*')])) {
-        if (el.tagName === 'divisions') {
-            divisions = Number(el.textContent) || 1;
-            el.textContent = String(QUARTER);
-        } else if (el.tagName === 'duration' || el.tagName === 'offset') el.textContent = String(Math.round((Number(el.textContent) * QUARTER) / divisions));
-    }
-}
-
 function endOf(measures: Element[], bar: number, isNext: (measure: Element) => boolean): number {
     const next = measures.findIndex((m, i) => i > bar && isNext(m));
     return next < 0 ? measures.length : next;
@@ -878,9 +882,12 @@ function respell(bar: Bar, staff: number, to: number, shift: number, oldFifths: 
         const alter = alterOf(el);
         const target = Math.max(0, Math.min(69, event.start < to ? line + shift : line));
         const hasOwnSign = !!child(el, 'accidental') || alter !== (before.get(line) ?? keyAlter(line, oldFifths));
-        before.set(line, alter);
         const wanted = hasOwnSign ? alter : (after.get(target) ?? keyAlter(target, newFifths));
-        after.set(target, wanted);
+        // The sign of a note tied over from the bar before doesn't count for later notes.
+        if (!hasTie(el, 'stop')) {
+            before.set(line, alter);
+            after.set(target, wanted);
+        }
         if (target !== line || wanted !== alter) {
             setPitch(el, target, wanted);
             if (shift) remove(el, 'stem');
