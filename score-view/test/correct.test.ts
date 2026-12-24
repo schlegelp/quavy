@@ -1,8 +1,12 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import * as alphaTab from '@coderline/alphatab';
+import { QUARTER } from '../src/bar';
 import { Correction, type Place } from '../src/correct';
 import { readMusicXml } from '../src/musicxml';
+import { findOnPhoto } from '../src/photo';
+import { unfold } from '../src/unfold';
 
 /** Notes are written as "C4/2": pitch, then length in eighths. "#" and "b" follow the step, "r" is a rest, "+" joins a chord. */
 function voice(text: string, number: number, staff: number) {
@@ -30,7 +34,7 @@ const hand = (c: Correction, b: number, staff = 1) =>
     c
         .notes(b)
         .filter(n => n.staff === staff)
-        .map(n => `${n.midi === null ? 'r' : names[n.midi % 12] + (Math.floor(n.midi / 12) - 1)}@${n.start / 48}`)
+        .map(n => `${n.midi === null ? 'r' : names[n.midi % 12] + (Math.floor(n.midi / 12) - 1)}@${n.start / (QUARTER / 2)}`)
         .join(' ');
 const signs = (c: Correction, b: number) =>
     [...new DOMParser().parseFromString(c.toXml(), 'application/xml').getElementsByTagName('measure')[b].getElementsByTagName('note')].map(
@@ -114,7 +118,7 @@ describe('length', () => {
         const c = score(bar('C4/1 D4/1 E4/1 r/1 C4/4', undefined, header()));
         for (const i of [0, 1, 2]) c.changeLength(0, at(i), { isTriplet: true });
         c.deleteNote(0, at(3));
-        expect(c.notes(0).filter(n => n.staff === 1).map(n => n.start)).toEqual([0, 32, 64, 96]);
+        expect(c.notes(0).filter(n => n.staff === 1).map(n => (n.start * 3) / QUARTER)).toEqual([0, 1, 2, 3]);
         c.changeLength(0, at(1), { isTriplet: false });
         expect(c.describe(0, at(1))).toMatchObject({ kind: 'eighth', isTriplet: false });
     });
@@ -147,6 +151,17 @@ describe('adding and removing', () => {
         expect(c.problems().size).toBe(0);
         c.toggleRest(0, at(0));
         expect(hand(c, 0)).toBe('B4@0');
+    });
+    it('turns a whole rest that fills a 3/4 bar into a note of three beats', () => {
+        const rest = '<note><rest measure="yes"/><duration>6</duration><voice>1</voice><type>whole</type><staff>1</staff></note>';
+        const time = header().replace('<beats>4', '<beats>3');
+        const c = score(`<measure>${time}${rest}<backup><duration>6</duration></backup>${voice('C3/6', 5, 2)}</measure>`, bar('C4/6', 'C3/6'));
+        c.toggleRest(0, at(0));
+        expect(c.describe(0, at(0))).toMatchObject({ kind: 'half', dots: 1, isRest: false });
+        expect(c.notes(0).length).toBe(2);
+        c.undo();
+        c.addAfter(0, at(0));
+        expect(c.describe(0, at(1))).toMatchObject({ kind: 'half', dots: 1, isRest: true });
     });
     it('turns a chord into a rest and back', () => {
         const c = score(bar('E4/4 C4/4 +E4/4', undefined, header()));
@@ -222,6 +237,42 @@ describe('bars', () => {
         expect(c.problems().size).toBe(0);
         expect(c.toXml()).toContain('<measure number="3">');
     });
+    it('gets the old bar numbers back after undoing an inserted bar', () => {
+        const numbered = (n: number) => bar('C4/8', undefined, n ? '' : header()).replace('<measure>', `<measure number="${n}">`);
+        const c = score(numbered(0), numbered(1), numbered(2));
+        const before = c.toXml();
+        c.insertBar(0);
+        expect(c.toXml()).toContain('<measure number="4">');
+        c.undo();
+        expect(c.toXml()).toBe(before);
+    });
+    it('keeps an ending when its first or last bar is deleted', () => {
+        const start = '<barline location="left"><ending number="1" type="start"/></barline>';
+        const stop = '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>';
+        const make = () => score(bar('C4/8', undefined, header()), bar('C4/8', undefined, start), bar('C4/8'), bar('C4/8').replace('</measure>', `${stop}</measure>`), bar('C4/8'));
+        const c = make();
+        c.deleteBar(1);
+        expect(unfold(c.toXml()).order).toEqual([0, 1, 2, 0, 3]);
+        const d = make();
+        d.deleteBar(3);
+        expect(d.toXml().match(/<ending[^>]*>/g)).toEqual(['<ending number="1" type="start"/>', '<ending number="1" type="stop"/>']);
+    });
+    it('removes ties across an inserted bar', () => {
+        const c = score(bar('C4/8', undefined, header()), bar('C4/8'));
+        c.toggleTie(0, at(0));
+        c.insertBar(0);
+        expect(c.toXml()).not.toMatch(/<tied? /);
+    });
+    it('keeps the ending in every part when its first bar is deleted', () => {
+        const start = '<barline location="left"><ending number="1" type="start"/></barline>';
+        const stop = '<barline location="right"><ending number="1" type="stop"/></barline>';
+        const part = (id: string) =>
+            `<part id="${id}"><measure>${header()}${voice('C4/8', 1, 1)}</measure><measure>${start}${voice('C4/8', 1, 1)}</measure><measure>${voice('C4/8', 1, 1)}${stop}</measure></part>`;
+        const c = new Correction(`<score-partwise><part-list/>${part('P1')}${part('P2')}</score-partwise>`);
+        c.deleteBar(1);
+        expect(c.toXml().match(/type="start"/g)!.length).toBe(2);
+        expect(c.toXml().match(/type="stop"/g)!.length).toBe(2);
+    });
     it('sets and removes repeat signs', () => {
         const c = score(bar('C4/8', undefined, header()));
         const before = c.toXml();
@@ -256,9 +307,32 @@ describe('finding problems', () => {
         c.changeLength(1, at(0, 0, 1), { kind: 'quarter' });
         expect([...c.problems().keys()]).toEqual([1, 2]);
     });
+    it.each([5, 7])('accepts groups of %i notes', count => {
+        const note = `<note><pitch><step>C</step><octave>4</octave></pitch><duration>${35 / count}</duration><voice>1</voice><type>16th</type><time-modification><actual-notes>${count}</actual-notes><normal-notes>4</normal-notes></time-modification></note>`;
+        const c = new Correction(`<score-partwise><part><measure><attributes><divisions>35</divisions></attributes>${note.repeat(4 * count)}</measure><measure>${note.repeat(4 * count)}</measure><measure>${note.repeat(4 * count)}</measure></part></score-partwise>`);
+        expect(c.problems().size).toBe(0);
+    });
     it('accepts an upbeat', () => {
         const upbeat = `<measure>${header()}${voice('C4/2', 1, 1)}<backup><duration>2</duration></backup>${voice('r/2', 5, 2)}</measure>`;
         expect(score(upbeat, bar('C4/8')).problems().size).toBe(0);
+    });
+});
+
+describe('showing one bar', () => {
+    it('plays it in the tempo of the piece', () => {
+        const c = new Correction(readMusicXml(readFileSync('../app/assets/examples/fur-elise.mxl')));
+        const tempo = (b: number) => alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(c.barXml(b)), new alphaTab.Settings()).tempo;
+        expect([tempo(0), tempo(5)]).toEqual([53, 53]);
+    });
+    it('finds a bar on the second page when the first part is missing there', () => {
+        const print = '<print new-system="yes"/>';
+        const note = (y: number, page: number) => `<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><!-- imgpos: 100, ${y} page: ${page} --></note>`;
+        const rest = '<note><rest measure="yes"/><duration>4</duration></note>';
+        const c = new Correction(
+            `<score-partwise><part><measure>${note(10, 1)}</measure><measure>${rest}</measure></part>` +
+                `<part><measure>${note(90, 1)}</measure><measure>${print}${note(500, 2)}</measure></part></score-partwise>`
+        );
+        expect(findOnPhoto(c, 1)?.page).toBe(2);
     });
 });
 

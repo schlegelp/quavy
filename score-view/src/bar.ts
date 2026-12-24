@@ -5,8 +5,8 @@
  */
 import { child, children, make, textOf } from './xml';
 
-/** Units per quarter note while correcting. Enough for 64th notes and triplets. */
-export const QUARTER = 96;
+/** Units per quarter note while correcting. Divides evenly for 64th notes and for groups of 3, 5 and 7. */
+export const QUARTER = 3360;
 
 export interface Event {
     start: number;
@@ -36,6 +36,8 @@ export const staffOf = (el: Element) => Number(textOf(el, 'staff')) || 1;
 /** The staff on which a voice begins. */
 export const firstStaff = (voice: Voice) => staffOf(voice.events.find(e => e.notes.length)!.notes[0]);
 export const isRest = (note: Element) => !child(note, 'pitch');
+/** A rest that fills its bar, however long that is. */
+export const isBarRest = (note: Element) => child(note, 'rest')?.getAttribute('measure') === 'yes';
 const lengthOf = (events: Event[]) => events.reduce((end, e) => Math.max(end, e.start + e.length), 0);
 export const barLength = (bar: Bar) => lengthOf(bar.voices.flatMap(v => v.events));
 
@@ -221,7 +223,8 @@ export function closestLength(duration: number): Length {
 
 export function readLength(event: Event): Length {
     const note = event.notes[0];
-    const kind = kinds.find(k => k === textOf(note, 'type'));
+    // A rest for a whole bar is often written as a whole rest, also in 3/4.
+    const kind = isBarRest(note) ? undefined : kinds.find(k => k === textOf(note, 'type'));
     if (!kind) return closestLength(event.length);
     const change = child(note, 'time-modification');
     return {

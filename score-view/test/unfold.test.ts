@@ -1,3 +1,4 @@
+import * as alphaTab from '@coderline/alphatab';
 import { describe, expect, it } from 'vitest';
 import { unfold } from '../src/unfold';
 
@@ -34,6 +35,17 @@ describe('playing order', () => {
         expect(order('', start('1') + stop('1'), start('2') + stop('2', false), '<sound dacapo="yes"/>')).toEqual([
             1, 2, 1, 3, 4, 1, 3, 4
         ]));
+    it('ends an ending without an end mark at its repeat sign, or after one bar', () =>
+        expect(order('', start('1') + back, start('2'), '', forward, back, '')).toEqual([1, 2, 1, 3, 4, 5, 6, 5, 6, 7]));
+    it('plays an ending without a number', () =>
+        expect(order('', start('1') + stop('1'), start(' ') + stop(' ', false), '')).toEqual([1, 2, 1, 3, 4]));
+    it('starts a new section within the last ending', () =>
+        expect(order('', start('1') + stop('1'), start('2') + forward, stop('2', false), back, '')).toEqual([1, 2, 1, 3, 4, 5, 3, 4, 5, 6]));
+    it('finds endings that only another part has', () => {
+        const part = (id: number, ...bars: string[]) => `<part id="P${id}">${bars.map(b => `<measure>${b}</measure>`).join('')}</part>`;
+        const source = `<score-partwise>${part(1, '', back, '', '')}${part(2, '', start('1') + stop('1'), start('2') + stop('2', false), '')}</score-partwise>`;
+        expect(unfold(source).order).toEqual([0, 1, 0, 2, 3]);
+    });
     it('handles D.S. al Coda', () =>
         expect(
             order('', '<sound segno="s"/>', '<sound tocoda="c"/>', '<sound dalsegno="s"/>', '<sound coda="c"/>')
@@ -55,6 +67,14 @@ describe('written-out score', () => {
         expect(bars.length).toBe(7);
         expect([key(2), key(4), key(5)]).toEqual(['3', '0', '3']);
         expect(bars[4].getElementsByTagName('clef').length).toBe(0);
+    });
+    it('restores the tempo after jumping back past a tempo change', () => {
+        const tempo = (n: number) => `<direction><direction-type><words/></direction-type><sound tempo="${n}"/></direction>`;
+        const rest = '<note><rest/><duration>4</duration></note>';
+        const { xml } = unfold(score(attributes(0) + tempo(60) + rest, tempo(90) + rest + back));
+        const complete = xml.replace('<part ', '<part-list><score-part id="P1"/></part-list><part ');
+        const { masterBars } = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(complete), new alphaTab.Settings());
+        expect(masterBars.map(b => b.tempoAutomations[0]?.value)).toEqual([60, 90, 60, 90]);
     });
     it('removes the repeat signs', () => {
         const { xml } = unfold(score('', back));

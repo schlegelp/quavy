@@ -26,6 +26,11 @@ describe('reading files', () => {
         for (let i = 0; i < xml.length; i++) bytes.set([xml.charCodeAt(i) & 255, xml.charCodeAt(i) >> 8], 2 + i * 2);
         expect(readMusicXml(bytes)).toBe(xml);
     });
+    it('reads files with one byte per letter', () => {
+        const xml = score('<work><work-title>Für Elise</work-title></work>').replace('?>', ' encoding="ISO-8859-1"?>');
+        const read = readMusicXml(Uint8Array.from(xml, c => c.charCodeAt(0)));
+        expect(read).toBe(xml.replace('ISO-8859-1', 'UTF-8'));
+    });
     it('explains what is wrong', () => {
         expect(() => readMusicXml(strToU8('hello'))).toThrow('not a MusicXML score');
         expect(() => readMusicXml(new Uint8Array([0x50, 0x4b, 1, 2]))).toThrow('damaged');

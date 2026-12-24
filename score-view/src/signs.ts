@@ -29,10 +29,17 @@ export function restore(measure: Element, wanted: State, current: State) {
         return !now || xml(now) !== xml(el);
     });
     const tempo = changed.find(([key]) => key === 'tempo');
-    if (tempo) {
-        const sound = make(measure, 'sound');
+    const first = [...measure.getElementsByTagName('*')].find(el => el.tagName === 'note' || (el.tagName === 'sound' && el.hasAttribute('tempo')));
+    // A bar that begins with its own tempo doesn't need the one from before.
+    if (tempo && first?.tagName !== 'sound') {
+        // alphaTab only follows a tempo inside a direction, and a direction needs some content.
+        const direction = make(measure, 'direction');
+        const type = make(direction, 'direction-type');
+        type.append(make(type, 'words'));
+        const sound = make(direction, 'sound');
         sound.setAttribute('tempo', tempo[1].getAttribute('tempo')!);
-        measure.prepend(sound);
+        direction.append(type, sound);
+        measure.prepend(direction);
     }
     const signs = changed.filter(([key]) => key !== 'tempo').map(([, el]) => el.cloneNode(true) as Element);
     if (signs.length) {
@@ -146,6 +153,17 @@ export function clefTimes(measure: Element, staff: number): number[] {
 // ------------------------------------------------------------ Repeat signs
 
 export const repeatsOf = (measure: Element, direction: 'forward' | 'backward') => all(measure, 'repeat').filter(r => r.getAttribute('direction') === direction);
+
+/** The bar line on one side of a bar. It is added if there is none. */
+export function barlineOf(measure: Element, side: 'left' | 'right'): Element {
+    const found = children(measure, 'barline').find(b => (b.getAttribute('location') ?? 'right') === side);
+    if (found) return found;
+    const line = make(measure, 'barline');
+    line.setAttribute('location', side);
+    if (side === 'right') measure.append(line);
+    else measure.insertBefore(line, [...measure.children].find(c => c.tagName !== 'print') ?? null);
+    return line;
+}
 
 /** Removes a repeat sign or ending, and the rest of its bar line if nothing else is on it. */
 export function removeFromBarline(el: Element) {

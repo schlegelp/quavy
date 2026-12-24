@@ -22,7 +22,10 @@ export const storage = {
     write(path: string, data: string | Uint8Array): void {
         const file = at(path);
         file.parentDirectory.create({ intermediates: true, idempotent: true });
-        file.writeSync(data);
+        // Write a new file first. If the phone is full, the old one stays as it is.
+        const fresh = at(`${path}.new`);
+        fresh.writeSync(data);
+        fresh.moveSync(file, { overwrite: true });
     },
     /** Copies a file from elsewhere on the phone, such as a photo, into the app's folder. */
     async copyIn(uri: string, path: string): Promise<void> {

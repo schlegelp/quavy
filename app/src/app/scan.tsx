@@ -103,8 +103,8 @@ export default function Scan() {
                     ))}
                 </View>
             )}
-            <Button kind={photos.length ? 'plain' : 'main'} label={photos.length ? 'Photograph next page' : 'Take a photo'} onPress={() => void add('camera')} />
-            <Button label={photos.length ? 'Add existing photos' : 'Choose existing photos'} onPress={() => void add('photos')} />
+            <Button kind={photos.length ? 'plain' : 'main'} label={photos.length ? 'Photograph next page' : 'Take a photo'} disabled={isAdding} onPress={() => void add('camera')} />
+            <Button label={photos.length ? 'Add existing photos' : 'Choose existing photos'} disabled={isAdding} onPress={() => void add('photos')} />
             {photos.length > 0 && (
                 <>
                     <TextInput

@@ -18,17 +18,33 @@ interface BarInfo {
     jump: 'capo' | 'segno' | null;
 }
 
-function readBars(measures: Element[]): BarInfo[] {
+/** Reads the repeat signs of all parts together, because some may be written in one part only. */
+function readBars(parts: Element[][]): BarInfo[] {
+    const bars = parts[0].map((_, i) => parts.flatMap(measures => measures[i] ?? []));
+    const endingsIn = bars.map(bar => bar.flatMap(m => all(m, 'ending')));
+    const repeatsIn = (i: number, direction: 'forward' | 'backward') => bars[i].flatMap(m => repeatsOf(m, direction));
+    const isStart = (e: Element) => e.getAttribute('type') === 'start';
+    /** The last bar of an ending. If its end is not marked, it goes up to its repeat sign, or else is one bar long. */
+    const endOf = (from: number) => {
+        const next = endingsIn.findIndex((e, i) => i > from && e.some(isStart));
+        const within = bars.map((_, i) => i).slice(from, next < 0 ? undefined : next);
+        return within.find(i => endingsIn[i].some(e => !isStart(e))) ?? within.find(i => repeatsIn(i, 'backward').length) ?? from;
+    };
     let passes: number[] | null = null;
-    return measures.map(measure => {
-        const [back] = repeatsOf(measure, 'backward');
-        const endings = all(measure, 'ending');
-        const start = endings.find(e => e.getAttribute('type') === 'start');
-        if (start) passes = (start.getAttribute('number') ?? '1').split(/[\s,]+/).filter(Boolean).map(Number);
-        const sounds = all(measure, 'sound');
+    let last = -1;
+    return bars.map((bar, i) => {
+        const [back] = repeatsIn(i, 'backward');
+        const start = endingsIn[i].find(isStart);
+        if (start) {
+            const numbers = (start.getAttribute('number') ?? '1').split(/[\s,]+/).filter(Boolean).map(Number);
+            // An ending without a number is always played.
+            passes = numbers.length ? numbers : null;
+            last = endOf(i);
+        }
+        const sounds = bar.flatMap(m => all(m, 'sound'));
         const has = (name: string) => sounds.some(s => s.hasAttribute(name));
         const info: BarInfo = {
-            forward: repeatsOf(measure, 'forward').length > 0,
+            forward: repeatsIn(i, 'forward').length > 0,
             backward: back ? Number(back.getAttribute('times') ?? 2) : 0,
             passes,
             segno: has('segno'),
@@ -37,7 +53,7 @@ function readBars(measures: Element[]): BarInfo[] {
             fine: has('fine'),
             jump: has('dacapo') ? 'capo' : has('dalsegno') ? 'segno' : null
         };
-        if (endings.some(e => e.getAttribute('type') !== 'start')) passes = null;
+        if (i >= last) passes = null;
         return info;
     });
 }
@@ -48,6 +64,8 @@ export function playingOrder(bars: BarInfo[]): number[] {
     let sectionStart = 0;
     let pass = 1;
     let jumped = false;
+    /** The ending in which the current section began. Its numbers count for the section before. */
+    let entered: number[] | null = null;
     let i = 0;
     const anotherEndingFollows = (index: number) => {
         let j = index;
@@ -60,10 +78,11 @@ export function playingOrder(bars: BarInfo[]): number[] {
         if (bar.forward && sectionStart !== i) {
             sectionStart = i;
             pass = 1;
+            entered = bar.passes;
         }
         if (bar.passes) {
             // After D.C. or D.S., repeats are skipped and the last ending is played.
-            const play = jumped ? !anotherEndingFollows(i) : bar.passes.includes(pass);
+            const play = jumped ? !anotherEndingFollows(i) : bar.passes === entered || bar.passes.includes(pass);
             if (!play) {
                 i++;
                 continue;
@@ -90,7 +109,7 @@ export function playingOrder(bars: BarInfo[]): number[] {
             sectionStart = i + 1;
             pass = 1;
         }
-        if (bar.passes && bars[i + 1]?.passes == null) {
+        if (bar.passes && bar.passes !== entered && bars[i + 1]?.passes == null) {
             // The last ending is over, so a later repeat starts from here.
             sectionStart = i + 1;
             pass = 1;
@@ -134,8 +153,7 @@ export interface Unfolded {
 
 export function unfold(source: string): Unfolded {
     const { doc, parts, bars } = parseScore(source);
-    // Repeat signs may be written in one part only, usually the first.
-    const order = playingOrder(readBars(bars[0]));
+    const order = playingOrder(readBars(bars));
 
     for (const [p, part] of parts.entries()) {
         const measures = bars[p];

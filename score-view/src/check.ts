@@ -1,5 +1,8 @@
 /** Checks whether the notes of a bar add up. */
-import { type Bar, firstStaff, staffOf, type Voice } from './bar';
+import { type Bar, firstStaff, QUARTER, staffOf, type Voice } from './bar';
+
+/** Uneven groups of notes can be off by a little through rounding. This is shorter than any note we know. */
+const SLACK = QUARTER / 32;
 
 interface PartBar {
     bar: Bar;
@@ -18,18 +21,18 @@ export function findProblem(parts: PartBar[], expected: number, beat: number, ma
     const hands = parts.flatMap(({ bar, staves }, part) => Array.from({ length: staves }, (_, i) => ({ part, ...cover(bar.voices, i + 1) })));
     const describe = (i: number, length: number) =>
         `${handName(i, hands.length, 'This bar')}: ${inBeats(length / beat)} beats instead of ${inBeats(expected / beat)}`;
-    const long = hands.findIndex(h => h.end > expected);
+    const long = hands.findIndex(h => h.end > expected + SLACK);
     if (long >= 0) return describe(long, hands[long].end);
     // Notes can wander between the hands. Then there are gaps, but together the hands fill the bar.
     const wanders = parts.map(({ bar }, part) => {
         const own = hands.filter(h => h.part === part);
-        const gaps = own.filter(h => h.total < expected).length;
-        return (gaps > 1 || crossesStaves(bar)) && merge(own.flatMap(h => h.spans)).total >= expected;
+        const gaps = own.filter(h => h.total < expected - SLACK).length;
+        return (gaps > 1 || crossesStaves(bar)) && merge(own.flatMap(h => h.spans)).total >= expected - SLACK;
     });
-    const short = hands.map((_, i) => i).filter(i => hands[i].total < expected && !wanders[hands[i].part]);
+    const short = hands.map((_, i) => i).filter(i => hands[i].total < expected - SLACK && !wanders[hands[i].part]);
     if (!short.length) return '';
     const { end } = hands[0];
-    if (mayBeShort && end > 0 && hands.every(h => h.end === end && h.total === end)) return '';
+    if (mayBeShort && end > 0 && hands.every(h => Math.abs(h.end - end) <= SLACK && h.end - h.total <= SLACK)) return '';
     const worst = short.reduce((a, b) => (hands[b].total < hands[a].total ? b : a));
     return describe(worst, hands[worst].total);
 }
@@ -42,8 +45,7 @@ function merge(spans: Span[]) {
     const joined: Span[] = [];
     for (const [from, to] of [...spans].sort((a, b) => a[0] - b[0])) {
         const last = joined.at(-1);
-        // Triplets don't always divide evenly, so allow for rounding.
-        if (last && from <= last[1] + 2) last[1] = Math.max(last[1], to);
+        if (last && from <= last[1] + SLACK) last[1] = Math.max(last[1], to);
         else joined.push([from, to]);
     }
     const total = joined.reduce((sum, [from, to]) => sum + to - from, 0);

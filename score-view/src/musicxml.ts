@@ -26,9 +26,16 @@ function readZip(data: Uint8Array): string {
     return decode(files[name]);
 }
 
+const oldEncoding = /^(<\?xml[^>]*encoding\s*=\s*)(["'])(?:iso-8859-1|latin1|windows-1252|us-ascii)\2/i;
+
 function decode(data: Uint8Array): string {
     const little = data[0] === 0xff && data[1] === 0xfe;
-    if (!little && !(data[0] === 0xfe && data[1] === 0xff)) return strFromU8(data).replace(/^\ufeff/, '');
+    if (!little && !(data[0] === 0xfe && data[1] === 0xff)) {
+        // Some older programs write one byte per letter, and say so in the first line.
+        const isLatin = oldEncoding.test(strFromU8(data.subarray(0, 200), true));
+        const text = strFromU8(data, isLatin);
+        return isLatin ? text.replace(oldEncoding, '$1$2UTF-8$2') : text.replace(/^\ufeff/, '');
+    }
     // UTF-16, which some older programs write.
     const parts: string[] = [];
     for (let i = 2; i + 1 < data.length; i += 8192) {

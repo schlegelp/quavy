@@ -45,7 +45,8 @@ const api = new alphaTab.AlphaTabApi(scoreEl, settings);
 export function openEditor(message: Extract<ToView, { type: 'correct' }>) {
     score = new Correction(message.xml);
     turns = message.turns;
-    if (message.tempo) api.playbackSpeed = message.tempo / 120;
+    // As in the player, the chosen tempo is for the start of the piece, and later changes follow it.
+    if (message.tempo) api.playbackSpeed = message.tempo / loadBar(0).tempo;
     problems = score.problems();
     showBar(Math.max(0, Math.min(score.count - 1, message.bar)));
     $('message').textContent = '';
@@ -60,6 +61,8 @@ function showBar(index: number, select: Place | null = null) {
     refresh();
 }
 
+const loadBar = (index: number) => alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(score.barXml(index)), settings);
+
 /** Draws everything again after moving to another bar or changing something. */
 function refresh() {
     bar = Math.min(bar, score.count - 1);
@@ -69,8 +72,7 @@ function refresh() {
     api.stop();
     drawn = [];
     mark.hidden = true;
-    const bytes = new TextEncoder().encode(score.barXml(bar));
-    const model = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
+    const model = loadBar(bar);
     // Without this, every bar would end like the end of a piece.
     for (const { bars } of model.tracks.flatMap(t => t.staves)) {
         for (const b of bars) if (b.barLineRight === alphaTab.model.BarLineStyle.Automatic) b.barLineRight = alphaTab.model.BarLineStyle.Regular;

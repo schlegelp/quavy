@@ -4,12 +4,12 @@
  * the bars from before.
  */
 import {
-    alterOf, type Bar, barLength, beamAgain, closestLength, closeUp, type Event, firstStaff, hasTie, insert, isRest, keyAlter, type Length, lineOf,
+    alterOf, type Bar, barLength, beamAgain, closeUp, type Event, firstStaff, hasTie, insert, isBarRest, isRest, keyAlter, type Length, lineOf,
     midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, setLength, setPitch, staffOf, type Voice, writeBar
 } from './bar';
 import { findProblem } from './check';
 import {
-    barLengthIn, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, lengthOfTime, readTime, removeFromBarline, repeatsOf, restore,
+    barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, lengthOfTime, readTime, removeFromBarline, repeatsOf, restore,
     type State, stateAfter, stateAtStart, writeSign
 } from './signs';
 import { all, child, children, make, parseScore, textOf } from './xml';
@@ -24,7 +24,7 @@ export interface Place {
 
 export interface NoteInfo extends Place {
     staff: number;
-    /** From the start of the bar; 96 per quarter note. */
+    /** From the start of the bar; QUARTER per quarter note. */
     start: number;
     /** Null for rests. */
     midi: number | null;
@@ -160,8 +160,14 @@ export class Correction {
     toXml(): string {
         const isRenumbered = this.count !== this.countAtStart || this.bars.some(b => b.some(m => !m.hasAttribute('number')));
         this.partElements.forEach((part, i) => {
-            if (isRenumbered) this.bars[i].forEach((measure, bar) => measure.setAttribute('number', String(bar + 1)));
-            part.replaceChildren(...this.bars[i].flatMap(measure => ['\n', measure]), '\n');
+            const measures = this.bars[i].map((measure, bar) => {
+                if (!isRenumbered) return measure;
+                // A copy, because undoing can bring back the bars with their old numbers.
+                const copy = measure.cloneNode(true) as Element;
+                copy.setAttribute('number', String(bar + 1));
+                return copy;
+            });
+            part.replaceChildren(...measures.flatMap(measure => ['\n', measure]), '\n');
         });
         // Browsers differ in whether they write the first line themselves.
         const text = new XMLSerializer().serializeToString(this.doc).replace(/^\s*<\?xml[^>]*\?>\s*/, '');
@@ -270,8 +276,10 @@ export class Correction {
     }
 
     startsNewLine(bar: number): boolean {
-        const measure = this.bars[0][bar];
-        return bar === 0 || !measure || all(measure, 'print').some(p => p.getAttribute('new-system') === 'yes' || p.getAttribute('new-page') === 'yes');
+        if (bar === 0 || bar >= this.count) return true;
+        // A part that is missing on a page of the scan has no line breaks there, so look at all parts.
+        const prints = this.bars.flatMap(measures => all(measures[bar], 'print'));
+        return prints.some(p => p.getAttribute('new-system') === 'yes' || p.getAttribute('new-page') === 'yes');
     }
 
     signs(bar: number): Signs {
@@ -547,9 +555,8 @@ export class Correction {
         return this.step(() => {
             const done = this.changeEvent(bar, place, (event, voice) => {
                 const copy = bare(event.notes[place.note]);
-                child(copy, 'rest')?.removeAttribute('measure');
                 const added: Event = { ...event, notes: [copy] };
-                if (!textOf(copy, 'type')) setLength(added, closestLength(event.length));
+                if (isBarRest(copy) || !textOf(copy, 'type')) setLength(added, readLength(event));
                 voice.events.splice(place.event + 1, 0, added);
                 return true;
             });
@@ -724,7 +731,7 @@ export class Correction {
                         for (const voice of content.voices) {
                             // Rests that stand for a whole bar follow its length.
                             const [only] = voice.events;
-                            if (voice.events.length !== 1 || !only.notes[0] || child(only.notes[0], 'rest')?.getAttribute('measure') !== 'yes') continue;
+                            if (voice.events.length !== 1 || !only.notes[0] || !isBarRest(only.notes[0])) continue;
                             only.length = lengthOfTime(time);
                             put(only.notes[0], 'duration', String(only.length));
                         }
@@ -747,13 +754,7 @@ export class Correction {
                 const measure = this.open(part, bar);
                 for (const repeat of repeatsOf(measure, direction)) removeFromBarline(repeat);
                 if (!on) return;
-                let line = children(measure, 'barline').find(b => (b.getAttribute('location') ?? 'right') === location);
-                if (!line) {
-                    line = make(measure, 'barline');
-                    line.setAttribute('location', location);
-                    if (side === 'end') measure.append(line);
-                    else measure.insertBefore(line, [...measure.children].find(c => c.tagName !== 'print') ?? null);
-                }
+                const line = barlineOf(measure, location);
                 remove(line, 'bar-style');
                 line.prepend(make(line, 'bar-style', side === 'start' ? 'heavy-light' : 'light-heavy'));
                 const repeat = make(line, 'repeat');
@@ -766,11 +767,32 @@ export class Correction {
     /** Adds an empty bar after this one. */
     insertBar(bar: number) {
         this.step(() => {
+            // The new bar comes between notes that were tied across the bar line.
+            for (const note of this.notes(bar)) {
+                const other = this.tiedTo(bar, note, 'start');
+                if (other?.bar !== bar + 1) continue;
+                this.dropTie(other.bar, other.place, 'stop');
+                this.dropTie(bar, note, 'start');
+                this.writeAccidentals(note.part, other.bar);
+            }
             this.bars.forEach((measures, part) => {
                 measures.splice(bar + 1, 0, make(measures[bar], 'measure'));
                 this.fillEmptyStaves(this.open(part, bar + 1), part, bar + 1);
             });
         });
+    }
+
+    /** Only within step(). If an ending of several bars begins or stops in a bar that goes away, its sign moves to the next or previous bar. */
+    private keepEnding(part: number, bar: number) {
+        const endings = all(this.bars[part][bar], 'ending');
+        const starts = endings.filter(e => e.getAttribute('type') === 'start');
+        const stops = endings.filter(e => e.getAttribute('type') !== 'start');
+        if (!starts.length === !stops.length) return;
+        const to = starts.length ? bar + 1 : bar - 1;
+        if (!this.bars[part][to]) return;
+        const line = barlineOf(this.open(part, to), starts.length ? 'left' : 'right');
+        const [ending] = starts.length ? starts : stops;
+        line.insertBefore(ending.cloneNode(true), child(line, 'repeat'));
     }
 
     /** False if this is the only bar. */
@@ -780,6 +802,7 @@ export class Correction {
             for (const note of this.notes(bar).filter(n => n.midi !== null)) this.untie(bar, note);
             const startedLine = this.startsNewLine(bar) && !this.startsNewLine(bar + 1);
             this.bars.forEach((measures, part) => {
+                this.keepEnding(part, bar);
                 if (bar + 1 < measures.length) {
                     // Signs in this bar still count for the bars after it.
                     const before = this.stateBefore(part, bar);
