@@ -20,6 +20,13 @@ Layout layoutOf(const System& system) {
     return result;
 }
 
+Layout largestLayout(const std::vector<System>& systems) {
+    Layout result;
+    for (const auto& s : systems)
+        if (s.staves.size() > result.size()) result = layoutOf(s);
+    return result;
+}
+
 /** All ways to pick staves of the full layout that look like this system. */
 void findSlots(const Layout& system, const Layout& full, size_t from, Slots& chosen, std::vector<Slots>& found) {
     if (chosen.size() == system.size()) {
@@ -36,9 +43,7 @@ void findSlots(const Layout& system, const Layout& full, size_t from, Slots& cho
 
 /** Publishers hide staves that only rest. Works out which ones are left, if there is no doubt. */
 std::optional<std::vector<Slots>> assignSlots(const std::vector<System>& systems) {
-    Layout largest;
-    for (const auto& s : systems)
-        if (s.staves.size() > largest.size()) largest = layoutOf(s);
+    const Layout largest = largestLayout(systems);
     std::vector<Slots> result;
     for (const auto& s : systems) {
         const Layout layout = layoutOf(s);
@@ -115,9 +120,7 @@ std::vector<Part> readParts(std::vector<System> systems, const std::function<Par
             slots.push_back(std::move(all));
         }
     }
-    Layout layout;
-    for (const auto& s : systems)
-        if (s.staves.size() > layout.size()) layout = layoutOf(s);
+    const Layout layout = largestLayout(systems);
 
     std::map<std::pair<size_t, size_t>, Part> results;
     for (size_t row = 0; row < systems.size(); row++) {

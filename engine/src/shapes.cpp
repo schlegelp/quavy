@@ -64,6 +64,12 @@ std::vector<std::vector<size_t>> groupTouching(const std::vector<Shape>& shapes)
     return groups;
 }
 
+/** Makes a box or an ellipse from what OpenCV fitted around some points. */
+template <typename Make>
+Shape around(Make make, const cv::RotatedRect& r, std::vector<cv::Point> contour) {
+    return make(r.center.x, r.center.y, r.size.width, r.size.height, r.angle, std::make_shared<const std::vector<cv::Point>>(std::move(contour)));
+}
+
 template <typename Make>
 std::vector<Shape> mergeTouching(const std::vector<Shape>& shapes, Make make) {
     std::vector<Shape> result;
@@ -71,8 +77,7 @@ std::vector<Shape> mergeTouching(const std::vector<Shape>& shapes, Make make) {
         std::vector<cv::Point> all;
         for (size_t i : group) all.insert(all.end(), shapes[i].contour->begin(), shapes[i].contour->end());
         const auto rect = cv::minAreaRect(all);
-        result.push_back(make(rect.center.x, rect.center.y, rect.size.width, rect.size.height, rect.angle,
-                              std::make_shared<const std::vector<cv::Point>>(std::move(all))));
+        result.push_back(around(make, rect, std::move(all)));
     }
     return result;
 }
@@ -83,14 +88,14 @@ bool fits(const Shape& s, const SizeLimits& l) {
     return s.width >= l.minWidth && s.height >= l.minHeight && s.width <= l.maxWidth && s.height <= l.maxHeight;
 }
 
+}  // namespace
+
 std::vector<std::vector<cv::Point>> contoursOf(const cv::Mat& mask) {
     std::vector<std::vector<cv::Point>> contours;
     std::vector<cv::Vec4i> hierarchy;
     cv::findContours(mask, contours, hierarchy, cv::RETR_TREE, cv::CHAIN_APPROX_SIMPLE);
     return contours;
 }
-
-}  // namespace
 
 Shape Shape::box(double x, double y, double width, double height, double angle, Contour contour) {
     Shape s;
@@ -104,7 +109,7 @@ Shape Shape::box(double x, double y, double width, double height, double angle, 
 
 Shape Shape::boxAround(std::vector<cv::Point> contour) {
     const auto r = cv::minAreaRect(contour);
-    return box(r.center.x, r.center.y, r.size.width, r.size.height, r.angle, std::make_shared<const std::vector<cv::Point>>(std::move(contour)));
+    return around(box, r, std::move(contour));
 }
 
 Shape Shape::ellipseFrom(double x, double y, double width, double height, double angle, Contour contour) {
@@ -148,8 +153,7 @@ std::vector<Shape> findBoxes(const cv::Mat& mask, const SizeLimits& limits, bool
     for (auto& contour : contoursOf(mask)) {
         const auto r = cv::minAreaRect(contour);
         if (!hasSize(r)) continue;
-        Shape s = Shape::box(r.center.x, r.center.y, r.size.width, r.size.height, r.angle,
-                             std::make_shared<const std::vector<cv::Point>>(std::move(contour)));
+        Shape s = around(Shape::box, r, std::move(contour));
         if (fits(s, limits)) result.push_back(std::move(s));
     }
     return merge ? mergeTouching(result, Shape::box) : result;
@@ -161,8 +165,7 @@ std::vector<Shape> findEllipses(const cv::Mat& mask, const SizeLimits& limits) {
         if (contour.size() < 5) continue;  // OpenCV cannot fit an ellipse to fewer points.
         const auto r = cv::fitEllipse(contour);
         if (!hasSize(r)) continue;
-        Shape s = Shape::ellipseFrom(r.center.x, r.center.y, r.size.width, r.size.height, r.angle,
-                                     std::make_shared<const std::vector<cv::Point>>(std::move(contour)));
+        Shape s = around(Shape::ellipseFrom, r, std::move(contour));
         if (fits(s, limits)) result.push_back(std::move(s));
     }
     return mergeTouching(result, Shape::ellipseFrom);

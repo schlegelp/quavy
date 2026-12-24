@@ -34,4 +34,18 @@ inline double deviation(const std::vector<double>& values) {
     return values.empty() ? 0 : std::sqrt(sum / static_cast<double>(values.size()));
 }
 
+/** Sorts by one value, smallest first. Equal items keep their order, as in Python. */
+template <typename T, typename Key>
+void sortBy(std::vector<T>& items, Key key) {
+    std::stable_sort(items.begin(), items.end(), [&](const T& a, const T& b) { return key(a) < key(b); });
+}
+
+/** The distance between staff lines, for each of some staves or parts of them. */
+template <typename T>
+std::vector<double> unitsOf(const std::vector<T>& items) {
+    std::vector<double> units;
+    for (const auto& i : items) units.push_back(i.unit);
+    return units;
+}
+
 }  // namespace clefcatch

@@ -53,7 +53,6 @@ label { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
 body:not(.player) > :is(#stage, #progress, #bar), body:not(.correcting) > #editor { display: none; }
 
 /* Correction screen */
-@font-face { font-family: Music; src: url("data:font/woff2;base64,/*FONT*/") format("woff2"); }
 [hidden] { display: none !important; }
 #editor {
   flex: 1; min-height: 0; display: grid; gap: 6px;

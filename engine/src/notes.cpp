@@ -8,7 +8,7 @@
 namespace clefcatch {
 
 std::vector<HeadWithStem> pairWithStems(std::vector<Shape> heads, const std::vector<Shape>& stems) {
-    std::stable_sort(heads.begin(), heads.end(), [](const Shape& a, const Shape& b) { return a.y < b.y; });
+    sortBy(heads, [](const Shape& s) { return s.y; });
     std::vector<HeadWithStem> result;
     for (auto& head : heads) {
         const Shape reach = head.thicker(15);

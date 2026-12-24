@@ -54,9 +54,7 @@ struct SmallPage {
     double scale = 1;
 
     SmallPage(const std::vector<Staff>& staves, const Masks& masks, const cv::Mat& grey) {
-        std::vector<double> units;
-        for (const auto& s : staves) units.push_back(s.unit);
-        scale = std::min(1.0, pixelsPerUnit / median(units));
+        scale = std::min(1.0, pixelsPerUnit / median(unitsOf(staves)));
         const cv::Size size(std::max(1, roundEven(grey.cols * scale)), std::max(1, roundEven(grey.rows * scale)));
         for (const cv::Mat& layer : {cv::Mat(255 - grey), cv::Mat(masks.staff * 255), cv::Mat(masks.symbols * 255), cv::Mat(masks.stemsRests * 255),
                                      cv::Mat(masks.clefsKeys * 255)}) {
@@ -177,7 +175,7 @@ std::vector<Pair> sideBySide(const std::vector<Staff>& staves) {
 std::vector<Pair> belowEachOther(const std::vector<Staff>& staves) {
     std::vector<size_t> order(staves.size());
     std::iota(order.begin(), order.end(), size_t{0});
-    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return staves[a].minY < staves[b].minY; });
+    sortBy(order, [&](size_t i) { return staves[i].minY; });
     std::vector<Pair> pairs;
     for (size_t p = 0; p < order.size(); p++) {
         const Staff& upper = staves[order[p]];
@@ -201,11 +199,11 @@ void addMarks(Staff& to, const Staff& from) {
 }
 
 /** One point of a grand staff. */
-StaffPoint joinPoint(const StaffPoint& p, const std::vector<double>& ys, double angle) {
+StaffPoint joinPoint(const StaffPoint& p, const std::vector<double>& ys) {
     auto all = p.y;
     all.insert(all.end(), ys.begin(), ys.end());
     std::sort(all.begin(), all.end());
-    return {p.x, std::move(all), (p.angle + angle) / 2};
+    return {p.x, std::move(all)};
 }
 
 std::vector<StaffPoint> sharedPlaces(const Staff& upper, const Staff& lower) {
@@ -214,7 +212,7 @@ std::vector<StaffPoint> sharedPlaces(const Staff& upper, const Staff& lower) {
     for (const auto& p : lower.grid) b[roundEven(p.x)] = &p;
     std::vector<StaffPoint> grid;
     for (const auto& [x, p] : a)
-        if (const auto other = b.find(x); other != b.end()) grid.push_back(joinPoint(*p, other->second->y, other->second->angle));
+        if (const auto other = b.find(x); other != b.end()) grid.push_back(joinPoint(*p, other->second->y));
     return grid;
 }
 
@@ -235,7 +233,7 @@ Staff mergeGrandStaff(const Staff& upper, const Staff& lower) {
             if (p.x < lower.minX || p.x > lower.maxX) continue;
             std::vector<double> ys;
             for (size_t line = 0; line < lower.grid[0].y.size(); line++) ys.push_back(lineAt(lower, line, {p.x})[0]);
-            grid.push_back(joinPoint(p, ys, p.angle));
+            grid.push_back(joinPoint(p, ys));
         }
         if (grid.empty()) return upper;
     }
@@ -286,7 +284,7 @@ std::vector<Staff> joinPieces(Model& model, const std::vector<Staff>& staves, co
         if (chances[k][1] > 0.5) next[pairs[k].first] = pairs[k].second;
     std::vector<size_t> order(staves.size());
     std::iota(order.begin(), order.end(), size_t{0});
-    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return staves[a].minX < staves[b].minX; });
+    sortBy(order, [&](size_t i) { return staves[i].minX; });
     std::set<size_t> used;
     std::vector<Staff> result;
     for (size_t i : order) {
@@ -304,7 +302,7 @@ std::vector<Staff> joinPieces(Model& model, const std::vector<Staff>& staves, co
         }
         result.push_back(std::move(staff));
     }
-    std::stable_sort(result.begin(), result.end(), [](const Staff& a, const Staff& b) { return a.minY < b.minY; });
+    sortBy(result, [](const Staff& s) { return s.minY; });
     return result;
 }
 
@@ -366,11 +364,11 @@ std::vector<System> groupStaves(Model& model, const std::vector<Staff>& staves, 
         if (find(pairs[k].first) == find(pairs[k].second) && chances[k][Separate] > 1 - 0.9) uncertain.insert(find(pairs[k].first));
     std::vector<System> result;
     for (auto& [root, system] : systems) {
-        std::stable_sort(system.staves.begin(), system.staves.end(), [](const Staff& a, const Staff& b) { return a.minY < b.minY; });
+        sortBy(system.staves, [](const Staff& s) { return s.minY; });
         system.certain = system.staves.size() > 1 && !uncertain.contains(root);
         result.push_back(std::move(system));
     }
-    std::stable_sort(result.begin(), result.end(), [](const System& a, const System& b) { return a.staves[0].minY < b.staves[0].minY; });
+    sortBy(result, [](const System& s) { return s.staves[0].minY; });
     return result;
 }
 

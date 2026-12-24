@@ -22,7 +22,6 @@ struct Pitch {
 struct Slur {
     bool starts = false;
     int number = 1;
-    bool operator==(const Slur&) const = default;
 };
 
 /** Times are counted in divisions from the start of the bar. */

@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "bars.h"
+#include "maths.h"
 
 namespace clefcatch::xml {
 namespace {
@@ -172,7 +173,7 @@ void addBeams(Part& part) {
             events.push_back(std::move(e));
         }
     }
-    std::stable_sort(events.begin(), events.end(), [](const BeamEvent& a, const BeamEvent& b) { return a.start < b.start; });
+    sortBy(events, [](const BeamEvent& e) { return e.start; });
 
     using GroupKey = std::pair<std::string, bool>;  // voice as the model saw it, and grace notes
     std::vector<std::pair<GroupKey, BeamGroup>> open;
@@ -258,7 +259,7 @@ void markTuplets(Bar& bar, int whole) {
     for (auto& chord : bar.chords())
         if (!chord[0]->isGrace) voices[chord[0]->voice].push_back(chord);
     for (auto& [voice, chords] : voices) {
-        std::stable_sort(chords.begin(), chords.end(), [](const Event& a, const Event& b) { return a[0]->start < b[0]->start; });
+        sortBy(chords, [](const Event& e) { return e[0]->start; });
         Run run;
         std::pair kind(1, 1);
         for (const auto& chord : chords) {

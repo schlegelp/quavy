@@ -38,7 +38,7 @@ const parts = {
     MAIN: inline(main.outputFiles[0].text)
 };
 let html = await readFile(join(here, 'src/index.html'), 'utf8');
-for (const [name, text] of Object.entries(parts)) html = html.replaceAll(`/*${name}*/`, () => text);
+for (const [name, text] of Object.entries(parts)) html = html.replace(`/*${name}*/`, () => text);
 
 const target = join(here, '../app/assets/score-view.html');
 await mkdir(dirname(target), { recursive: true });

@@ -38,24 +38,14 @@ std::string plainValue(const Symbol& s) {
 
 std::vector<Measure> splitIntoMeasures(const std::vector<Symbol>& symbols) {
     std::vector<Measure> measures(1);
-    std::vector<std::vector<int>> chords;
-    bool joins = false;
-    for (int i = 0; i < static_cast<int>(symbols.size()); i++) {
-        if (symbols[static_cast<size_t>(i)].rhythm == "chord") joins = true;
-        else if (joins && !chords.empty()) {
-            chords.back().push_back(i);
-            joins = false;
-        } else chords.push_back({i});
-    }
-    const auto at = [&](int i) -> const Symbol& { return symbols[static_cast<size_t>(i)]; };
-    for (auto& chord : chords) {
-        std::stable_sort(chord.begin(), chord.end(), [&](int a, int b) { return at(a).text() > at(b).text(); });
-        const Symbol& first = at(chord[0]);
+    for (auto& chord : chordIndices(symbols)) {
+        std::stable_sort(chord.begin(), chord.end(), [&](size_t a, size_t b) { return symbols[a].text() > symbols[b].text(); });
+        const Symbol& first = symbols[chord[0]];
         if (first.isBarline()) measures.emplace_back();
         else if (first.isTimed() && !first.rhythm.ends_with("m")) {
             auto& notes = measures.back().emplace_back();
-            for (int i : chord)
-                if (at(i).isTimed()) notes.push_back({at(i).position, at(i).duration().length, i});
+            for (size_t i : chord)
+                if (symbols[i].isTimed()) notes.push_back({symbols[i].position, symbols[i].duration().length, static_cast<int>(i)});
         }
     }
     return measures;

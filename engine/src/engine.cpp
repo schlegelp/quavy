@@ -20,7 +20,7 @@
 
 namespace clefcatch {
 
-StaffPoint::StaffPoint(double atX, std::vector<double> heights, double slope) : x(atX), y(std::move(heights)), angle(slope) {
+StaffPoint::StaffPoint(double atX, std::vector<double> heights) : x(atX), y(std::move(heights)) {
     unit = (y.back() - y.front()) / static_cast<double>(y.size() - 1);
 }
 
@@ -30,13 +30,11 @@ Staff::Staff(std::vector<StaffPoint> points) : grid(std::move(points)) {
     maxX = grid.back().x;
     minY = 1e18;
     maxY = -1e18;
-    std::vector<double> units;
     for (const auto& p : grid) {
         minY = std::min(minY, *std::min_element(p.y.begin(), p.y.end()));
         maxY = std::max(maxY, *std::max_element(p.y.begin(), p.y.end()));
-        units.push_back(p.unit);
     }
-    unit = median(units);
+    unit = median(unitsOf(grid));
 }
 
 const StaffPoint* Staff::at(double x) const {
@@ -64,13 +62,14 @@ private:
 Engine::Engine(const std::string& modelFolder) : models(std::make_unique<Models>(modelFolder)) {}
 Engine::~Engine() = default;
 
-Page Engine::findStaves(const cv::Mat& photo) {
+Page Engine::findStaves(cv::Mat photo) {
     if (photo.empty() || photo.type() != CV_8UC3) throw std::invalid_argument("Expected a colour photo with 8 bits per channel.");
     Page page;
-    const cv::Mat cropped = cropToPaper(photo, page.cropOrigin);
-    page.image = evenOutContrast(scaleToModelWidth(cropped));
-    page.scaleX = static_cast<double>(cropped.cols) / page.image.cols;
-    page.scaleY = static_cast<double>(cropped.rows) / page.image.rows;
+    photo = cropToPaper(photo, page.cropOrigin);
+    page.image = evenOutContrast(scaleToModelWidth(photo));
+    page.scaleX = static_cast<double>(photo.cols) / page.image.cols;
+    page.scaleY = static_cast<double>(photo.rows) / page.image.rows;
+    photo.release();
     {
         Model segmentation = models->load("segmentation");
         page.classes = segment(segmentation, page.image);

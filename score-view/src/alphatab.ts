@@ -2,8 +2,18 @@
 import * as alphaTab from '@coderline/alphatab';
 import { $ } from './page';
 
-export const fontUrl = () => `data:font/woff2;base64,${$('font').textContent}`;
-export const soundFont = () => Uint8Array.from(atob($('soundfont').textContent!), c => c.charCodeAt(0));
+const fontUrl = () => `data:font/woff2;base64,${$('font').textContent}`;
+
+/** Makes the music font available to buttons, under the name "Music". */
+export const loadButtonFont = () => document.fonts.add(new FontFace('Music', `url(${fontUrl()})`));
+
+export function soundFont(): Uint8Array {
+    const text = atob($('soundfont').textContent!);
+    const data = new Uint8Array(text.length);
+    // More than a million bytes, so no function call for each one.
+    for (let i = 0; i < text.length; i++) data[i] = text.charCodeAt(i);
+    return data;
+}
 
 export function makeSettings(): alphaTab.Settings {
     const settings = new alphaTab.Settings();

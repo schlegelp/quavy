@@ -10,7 +10,6 @@ export interface Point {
 export interface Line {
     top: number;
     height: number;
-    left: number;
     right: number;
 }
 
@@ -23,7 +22,7 @@ export class Timeline {
         const byTick = new Map<number, Point>();
         bounds.staffSystems.forEach((system, line) => {
             const box = system.realBounds;
-            this.lines.push({ top: box.y, height: box.h, left: box.x, right: box.x + box.w });
+            this.lines.push({ top: box.y, height: box.h, right: box.x + box.w });
             for (const bar of system.bars) {
                 for (const beat of bar.bars.flatMap(b => b.beats)) {
                     // Grace notes share their time with the main note, so skip them.
@@ -70,12 +69,12 @@ export class Timeline {
      */
     smoothX(tick: number, reach: number): number {
         const steps = 16;
+        // Continue at the usual speed before the start and after the end.
+        const speed = (this.at(this.endTick).x - this.at(0).x) / (this.endTick || 1);
         let sum = 0;
         for (let i = 0; i <= steps; i++) {
             const t = tick + ((i / steps) * 2 - 1) * reach;
-            // Continue at the usual speed before the start and after the end.
             const inside = Math.max(0, Math.min(this.endTick, t));
-            const speed = (this.at(this.endTick).x - this.at(0).x) / (this.endTick || 1);
             sum += this.at(inside).x + (t - inside) * speed;
         }
         return sum / (steps + 1);

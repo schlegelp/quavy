@@ -1,11 +1,12 @@
 /** The screen for correcting a score: one bar at a time, next to its photo. */
 import * as alphaTab from '@coderline/alphatab';
-import { makeSettings, soundFont } from './alphatab';
+import { loadButtonFont, makeSettings, soundFont } from './alphatab';
 import { type Length, QUARTER } from './bar';
+import { handName } from './check';
 import { Correction, isSame, type NoteInfo, type Place } from './correct';
 import type { ToView } from './messages';
 import { $, send } from './page';
-import { findOnPhoto, PhotoView, type Region } from './photo';
+import { findOnPhoto, PhotoView, type Picture, type Region } from './photo';
 
 const stage = $('e-stage');
 const sheet = $('e-sheet');
@@ -25,8 +26,8 @@ let turns: (number | null)[] = [];
 let problems = new Map<number, string>();
 let region: Region | null = null;
 let isWide = false;
-/** Photos that have arrived; null if there is none. Only one is kept, because they are large. */
-let photo: { page: number; image: HTMLImageElement | null } | null = null;
+/** The photo that was asked for last, with its picture once it has arrived. Only one is kept, because they are large. */
+let photo: { page: number; picture: Picture | null } | null = null;
 /** Where each note was drawn, before shrinking. */
 let drawn: { place: Place; x: number; y: number; w: number; h: number }[] = [];
 let scale = 1;
@@ -133,7 +134,7 @@ function showClefs(staves: { part: number; staff: number; clef: string }[]) {
     $('e-clefs').replaceChildren(
         ...staves.map(({ part, staff, clef }, i) => {
             const label = document.createElement('label');
-            const name = staves.length === 2 ? ['Right hand', 'Left hand'][i] : staves.length === 1 ? 'Clef' : `Staff ${i + 1}`;
+            const name = handName(i, staves.length, 'Clef');
             const choice = document.createElement('select');
             choice.setAttribute('aria-label', `Clef, ${name}`);
             choice.add(new Option('Treble clef', 'treble'));
@@ -235,7 +236,7 @@ function showPhotoArea() {
     $('editor').classList.toggle('without-photo', !hasPhotos);
     if (!hasPhotos) return;
     if (region && photo?.page !== region.page) {
-        photo = null;
+        photo = { page: region.page, picture: null };
         $('e-photo-note').textContent = 'Loading the photo…';
         send({ type: 'photo', page: region.page });
     } else if (!region) $('e-photo-note').textContent = 'This bar was not found on a photo.';
@@ -243,18 +244,15 @@ function showPhotoArea() {
 }
 
 export function showPhoto(page: number, data: string | null) {
-    if (page !== region?.page) return;
+    const asked = photo;
+    if (asked?.page !== page) return;
     if (!data) {
-        photo = { page, image: null };
         $('e-photo-note').textContent = 'The photo is missing.';
         return;
     }
     const image = new Image();
     image.onload = () => {
-        if (page !== region?.page) return;
-        photo = { page, image };
-        photoView.setImage(image, turns[page - 1] ?? guessTurns(page, image));
-        $('e-photo-note').textContent = '';
+        asked.picture = { image, turns: turns[page - 1] ?? guessTurns(page, image) };
         drawPhoto();
     };
     image.onerror = () => {
@@ -271,12 +269,12 @@ function guessTurns(page: number, image: HTMLImageElement): number {
 }
 
 function drawPhoto() {
-    const isReady = !!region && photo?.page === region.page && !!photo.image;
-    canvas.hidden = $('e-wide').hidden = !isReady;
+    const picture = photo && photo.page === region?.page ? photo.picture : null;
+    canvas.hidden = $('e-wide').hidden = !picture;
     $('e-wide').setAttribute('aria-pressed', String(isWide));
-    if (isReady) {
+    if (picture) {
         $('e-photo-note').textContent = '';
-        photoView.draw(region!, isWide, notes.find(n => selected && isSame(n, selected))?.photo ?? null);
+        photoView.draw(picture, region!, isWide, notes.find(n => selected && isSame(n, selected))?.photo ?? null);
     }
 }
 
@@ -422,4 +420,5 @@ window.addEventListener('resize', () => {
 });
 
 Object.assign(window, { correction: { get score() { return score; }, get drawn() { return drawn; }, get notes() { return notes; }, api } });
+loadButtonFont();
 api.loadSoundFont(soundFont());

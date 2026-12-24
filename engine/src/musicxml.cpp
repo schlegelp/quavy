@@ -4,6 +4,7 @@
 #include <map>
 
 #include "bars.h"
+#include "maths.h"
 #include "score.h"
 
 namespace clefcatch {
@@ -253,7 +254,7 @@ private:
                 out.value("part-symbol", "brace");
             }
             auto clefs = only<Clef>(items);
-            std::stable_sort(clefs.begin(), clefs.end(), [](const Clef& a, const Clef& b) { return a.staff < b.staff; });
+            sortBy(clefs, [](const Clef& c) { return c.staff; });
             for (const auto& c : clefs) {
                 out.element("clef", {{"number", std::to_string(c.staff)}}, [&] {
                     out.value("sign", std::string(1, c.sign));

@@ -267,8 +267,8 @@ std::vector<StaffPtr> split(const Staff& staff) {
     std::vector<double> middles;
     for (const auto& p : staff.grid) {
         if (p.y.size() != 10) continue;
-        above.emplace_back(p.x, std::vector(p.y.begin(), p.y.begin() + 5), p.angle);
-        below.emplace_back(p.x, std::vector(p.y.begin() + 5, p.y.end()), p.angle);
+        above.emplace_back(p.x, std::vector(p.y.begin(), p.y.begin() + 5));
+        below.emplace_back(p.x, std::vector(p.y.begin() + 5, p.y.end()));
         middles.push_back((p.y[4] + p.y[5]) / 2);
     }
     if (above.empty()) return {};
@@ -349,7 +349,7 @@ std::vector<System> repairSystems(const std::vector<System>& systems) {
         System system;
         system.certain = row.certain;
         // As in homr, a system lists its staves from top to bottom.
-        std::stable_sort(row.staves.begin(), row.staves.end(), [](const auto& a, const auto& b) { return a->minY < b->minY; });
+        sortBy(row.staves, [](const auto& s) { return s->minY; });
         for (const auto& staff : row.staves) system.staves.push_back(*staff);
         result.push_back(std::move(system));
     }

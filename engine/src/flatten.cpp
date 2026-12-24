@@ -9,6 +9,7 @@
 #include <optional>
 
 #include "maths.h"
+#include "shapes.h"
 
 namespace clefcatch {
 namespace {
@@ -162,10 +163,7 @@ Bend straighten(const Staff& staff, const cv::Mat& image) {
 void removeDarkEdges(cv::Mat& image, double unit) {
     cv::Mat dark;
     cv::threshold(image, dark, 97, 255, cv::THRESH_BINARY_INV);
-    std::vector<std::vector<cv::Point>> contours;
-    std::vector<cv::Vec4i> hierarchy;
-    cv::findContours(dark, contours, hierarchy, cv::RETR_TREE, cv::CHAIN_APPROX_SIMPLE);
-    for (const auto& contour : contours) {
+    for (const auto& contour : contoursOf(dark)) {
         const cv::Rect box = cv::boundingRect(contour);
         if (box.width < 2 * unit || box.height < 2 * unit) continue;
         const bool atEdge = box.x == 0 || box.y == 0 || box.br().x == image.cols || box.br().y == image.rows;
@@ -190,16 +188,11 @@ Staff transformed(const Staff& staff, Move move) {
             xs.push_back(q.x);
             ys.push_back(q.y);
         }
-        grid.emplace_back(mean(xs), std::move(ys), p.angle);
+        grid.emplace_back(mean(xs), std::move(ys));
     }
     Staff result(std::move(grid));
     result.grand = staff.grand;
     for (const auto& b : staff.barLines) result.barLines.push_back(move(b));
-    for (auto n : staff.notes) {
-        const cv::Point2d q = move(cv::Point2d(n.x, n.y));
-        n.x = q.x, n.y = q.y;
-        result.notes.push_back(n);
-    }
     return result;
 }
 

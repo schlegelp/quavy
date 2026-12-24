@@ -26,11 +26,6 @@ struct Range {
     int start = 0, stop = 0;
 };
 
-template <typename T, typename Key>
-void sortBy(std::vector<T>& items, Key key) {
-    std::stable_sort(items.begin(), items.end(), [&](const T& a, const T& b) { return key(a) < key(b); });
-}
-
 /** One staff line, made of pieces from left to right. */
 struct Line {
     std::vector<Shape> pieces;
@@ -225,8 +220,7 @@ std::vector<Anchor> findAnchors(const std::vector<Shape>& fragments, const std::
 }
 
 std::vector<Anchor> withoutUnusualSizes(std::vector<Anchor> anchors) {
-    std::vector<double> units;
-    for (const auto& a : anchors) units.push_back(a.unit);
+    const auto units = unitsOf(anchors);
     const double average = mean(units), spread = deviation(units);
     // The tiny margin keeps equal sizes from being dropped through rounding.
     std::erase_if(anchors, [&](const Anchor& a) { return std::abs(a.unit - average) > 3 * spread + 1e-9; });
@@ -434,11 +428,7 @@ std::vector<Shape> findFiveLines(const cv::Mat& staffMask, const std::vector<Ran
     return result;
 }
 
-double averageUnit(const std::vector<Anchor>& anchors) {
-    std::vector<double> units;
-    for (const auto& a : anchors) units.push_back(a.unit);
-    return mean(units);
-}
+double averageUnit(const std::vector<Anchor>& anchors) { return mean(unitsOf(anchors)); }
 
 /** Clefs line up below each other, so looks for missed ones above and below those found. */
 std::vector<Shape> guessOtherClefs(const std::vector<Anchor>& clefAnchors, const cv::Mat& staffMask) {
@@ -517,13 +507,12 @@ std::vector<StaffPoint> sample(const Anchor& anchor, const RawStaff& staff, cons
     std::vector<StaffPoint> result;
     for (int x : places) {
         std::array<std::optional<double>, linesPerStaff> heights;
-        std::vector<double> known, angles;
+        std::vector<double> known;
         for (size_t i = 0; i < linesPerStaff; i++) {
             const Shape* piece = staff.lines[i].at(x);
             if (!piece) continue;
             heights[i] = piece->centreAt(x);
             known.push_back(*heights[i]);
-            angles.push_back(piece->angle);
         }
         if (known.empty()) continue;
         // Lines that come too close to each other can't be right. As in homr, the
@@ -544,7 +533,7 @@ std::vector<StaffPoint> sample(const Anchor& anchor, const RawStaff& staff, cons
         if (last < 0) continue;
         previous.clear();
         for (const auto& h : heights) previous.push_back(*h);
-        result.emplace_back(x, previous, mean(angles));
+        result.emplace_back(x, previous);
     }
     return result;
 }
@@ -667,9 +656,7 @@ std::vector<Shape> splitWideFragments(const std::vector<Shape>& fragments) {
 double unitFromClefs(const std::vector<Shape>& fragments, const std::vector<Shape>& clefs) {
     auto numbered = fragments;
     numberFragments(numbered);
-    std::vector<double> units;
-    for (const auto& a : findAnchors(numbered, clefs, true)) units.push_back(a.unit);
-    return median(units);
+    return median(unitsOf(findAnchors(numbered, clefs, true)));
 }
 
 std::vector<Staff> findStaves(std::vector<Shape> fragments, const std::vector<Shape>& clefs, const std::vector<Shape>& barLines,

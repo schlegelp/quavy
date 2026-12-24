@@ -31,10 +31,18 @@ export interface Bar {
     extras: Extra[];
 }
 
-export const child = (el: Element, name: string) => [...el.children].find(c => c.tagName === name) ?? null;
+/** The first child with this name. A plain loop, because this runs thousands of times after each correction. */
+export function child(el: Element, name: string): Element | null {
+    for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (c.tagName === name) return c;
+    return null;
+}
 export const children = (el: Element, name: string) => [...el.children].filter(c => c.tagName === name);
+/** All elements with this name, at any depth. */
+export const all = (el: Element, name: string) => [...el.getElementsByTagName(name)];
 export const textOf = (el: Element, name: string) => child(el, name)?.textContent?.trim() ?? '';
 export const staffOf = (el: Element) => Number(textOf(el, 'staff')) || 1;
+/** The staff on which a voice begins. */
+export const firstStaff = (voice: Voice) => staffOf(voice.events.find(e => e.notes.length)!.notes[0]);
 export const isRest = (note: Element) => !child(note, 'pitch');
 export const lengthOf = (events: Event[]) => events.reduce((end, e) => Math.max(end, e.start + e.length), 0);
 export const barLength = (bar: Bar) => lengthOf(bar.voices.flatMap(v => v.events));
@@ -82,16 +90,13 @@ export function closeUp(voice: Voice) {
 }
 
 export function writeBar(measure: Element, bar: Bar) {
-    const doc = measure.ownerDocument;
     const end = barLength(bar);
     let now = 0;
     const result: Node[] = [];
     const moveTo = (time: number) => {
         if (time === now) return;
-        const move = doc.createElementNS(null, time < now ? 'backup' : 'forward');
-        const duration = doc.createElementNS(null, 'duration');
-        duration.textContent = String(Math.abs(time - now));
-        move.append(duration);
+        const move = make(measure, time < now ? 'backup' : 'forward');
+        move.append(make(measure, 'duration', String(Math.abs(time - now))));
         result.push(move);
         now = time;
     };
@@ -145,12 +150,14 @@ export function make(parent: Element, name: string, text = ''): Element {
     return el;
 }
 
-/** Puts an element in its proper place in a note. */
+/** Puts an element in its proper place in a note, after others of its kind. */
 export function insert(note: Element, el: Element) {
     const rank = noteOrder.indexOf(el.tagName);
     const next = [...note.children].find(c => noteOrder.indexOf(c.tagName) > rank);
     note.insertBefore(el, next ?? null);
 }
+
+export const hasTie = (note: Element, type: 'start' | 'stop') => children(note, 'tie').some(t => t.getAttribute('type') === type);
 
 export function remove(note: Element, ...names: string[]) {
     for (const el of [...note.children]) if (names.includes(el.tagName)) el.remove();
@@ -283,9 +290,7 @@ export function beamAgain(voice: Voice, beat: number) {
                 const hook = i > 0 ? 'backward hook' : 'forward hook';
                 const beam = make(event.notes[0], 'beam', left && right ? 'continue' : left ? 'end' : right ? 'begin' : hook);
                 beam.setAttribute('number', String(level));
-                // After the beams of the levels above.
-                const next = [...event.notes[0].children].find(c => ['notations', 'lyric', 'play'].includes(c.tagName));
-                event.notes[0].insertBefore(beam, next ?? null);
+                insert(event.notes[0], beam);
             }
         }
     }

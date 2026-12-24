@@ -60,7 +60,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEn
             cv::Mat photo = load(toString(env, static_cast<jstring>(env->GetObjectArrayElement(paths, i))));
             const int turn = quarterTurns[static_cast<size_t>(i)] % 4;
             if (turn) cv::rotate(photo, photo, turn == 1 ? cv::ROTATE_90_CLOCKWISE : turn == 2 ? cv::ROTATE_180 : cv::ROTATE_90_COUNTERCLOCKWISE);
-            pages.push_back(engine.findStaves(clefcatch::removeFaintMarks(photo)));
+            photo = clefcatch::removeFaintMarks(photo);
+            pages.push_back(engine.findStaves(std::move(photo)));
             progress(finding * (i + 1) / count);
         }
         const std::string score = engine.read(pages, [&](double share) { progress(finding + (1 - finding) * share); });

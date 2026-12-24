@@ -78,10 +78,11 @@ int main(int argc, char** argv) {
         const auto start = std::chrono::steady_clock::now();
         const auto seconds = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(); };
         const auto find = [&](const std::string& path) {
-            const cv::Mat photo = cv::imread(path, cv::IMREAD_COLOR);
+            cv::Mat photo = cv::imread(path, cv::IMREAD_COLOR);
             if (photo.empty()) throw std::runtime_error("Cannot read " + path);
             if (isSideways(photo)) std::cerr << path << " seems to be sideways.\n";
-            return engine.findStaves(clean ? removeFaintMarks(photo) : photo);
+            if (clean) photo = removeFaintMarks(photo);
+            return engine.findStaves(std::move(photo));
         };
         std::vector<Page> pages{find(args[1])};
         for (const auto& path : more) pages.push_back(find(path));

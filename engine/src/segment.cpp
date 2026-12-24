@@ -9,7 +9,6 @@ namespace clefcatch {
 
 cv::Mat segment(Model& model, const cv::Mat& grey) {
     constexpr int window = 320;
-    constexpr size_t batchSize = 1;
     constexpr size_t area = static_cast<size_t>(window) * window;
     std::vector<cv::Point> places;
     // The last window of each row and column is moved back to fit, so it overlaps its neighbour.
@@ -21,29 +20,24 @@ cv::Mat segment(Model& model, const cv::Mat& grey) {
     for (size_t i = 0; i < 256; i++) asFloat[i] = Ort::Float16_t(static_cast<float>(i));
 
     cv::Mat sum(grey.size(), CV_16U, cv::Scalar(0)), count(grey.size(), CV_16U, cv::Scalar(0));
-    for (size_t start = 0; start < places.size(); start += batchSize) {
-        const size_t n = std::min(batchSize, places.size() - start);
-        std::vector<Ort::Float16_t> input(n * 3 * area, asFloat[255]);
-        for (size_t i = 0; i < n; i++) {
-            const cv::Rect part = cv::Rect(places[start + i], cv::Size(window, window)) & cv::Rect({0, 0}, grey.size());
-            for (int y = 0; y < part.height; y++) {
-                const uchar* row = grey.ptr<uchar>(part.y + y) + part.x;
-                for (size_t c = 0; c < 3; c++) {
-                    Ort::Float16_t* to = &input[(i * 3 + c) * area + static_cast<size_t>(y) * window];
-                    for (int x = 0; x < part.width; x++) to[x] = asFloat[row[x]];
-                }
+    for (const cv::Point& place : places) {
+        const cv::Rect part = cv::Rect(place, cv::Size(window, window)) & cv::Rect({0, 0}, grey.size());
+        // The same grey picture three times, as red, green and blue.
+        std::vector<Ort::Float16_t> input(3 * area, asFloat[255]);
+        for (int y = 0; y < part.height; y++) {
+            const uchar* row = grey.ptr<uchar>(part.y + y) + part.x;
+            for (size_t c = 0; c < 3; c++) {
+                Ort::Float16_t* to = &input[c * area + static_cast<size_t>(y) * window];
+                for (int x = 0; x < part.width; x++) to[x] = asFloat[row[x]];
             }
         }
+        // One window at a time, to save memory.
         std::vector<Ort::Value> values;
-        values.push_back(Model::tensor(input, {static_cast<int64_t>(n), 3, window, window}));
+        values.push_back(Model::tensor(input, {1, 3, window, window}));
         const auto output = model.run({"input"}, values, {"output"});
-        const auto* labels = output[0].GetTensorData<uint8_t>();
-        for (size_t i = 0; i < n; i++) {
-            const cv::Rect part = cv::Rect(places[start + i], cv::Size(window, window)) & cv::Rect({0, 0}, grey.size());
-            const cv::Mat patch(window, window, CV_8U, const_cast<uint8_t*>(labels + i * area));
-            cv::add(sum(part), patch({0, 0, part.width, part.height}), sum(part), cv::noArray(), CV_16U);
-            cv::add(count(part), 1, count(part));
-        }
+        const cv::Mat patch(window, window, CV_8U, const_cast<uint8_t*>(output[0].GetTensorData<uint8_t>()));
+        cv::add(sum(part), patch({0, 0, part.width, part.height}), sum(part), cv::noArray(), CV_16U);
+        cv::add(count(part), 1, count(part));
     }
     // Where windows overlap, homr averages the class numbers. That has no real
     // meaning, but the later steps are tuned to it.

@@ -7,8 +7,6 @@ group = 'app.clefcatch'
 version = '0.1.0'
 
 def engine = file('../../../../engine')
-// A desktop build has already unpacked OpenCV. Use that copy instead of downloading it again.
-def localOpenCv = new File(engine, 'build/src/opencv-5.1.0')
 
 if (!new File(engine, 'models/segmentation.onnx').exists()) {
   throw new GradleException("The recognition models are missing. See engine/README.md for where to get them.")
@@ -23,7 +21,6 @@ android {
     externalNativeBuild {
       cmake {
         arguments '-DANDROID_STL=c++_shared', '-DCMAKE_BUILD_TYPE=Release'
-        if (localOpenCv.exists()) arguments "-DFETCHCONTENT_SOURCE_DIR_OPENCV=${localOpenCv}"
         targets 'clefcatch'
       }
     }

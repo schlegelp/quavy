@@ -4,7 +4,7 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { importFiles } from '../actions';
 import { Button } from '../Button';
-import { tell } from '../dialogs';
+import { messageOf, tell } from '../dialogs';
 import { addExamples } from '../examples';
 import { search, usePieces } from '../library';
 import { colours } from '../theme';
@@ -12,7 +12,7 @@ import { engine } from '../../modules/clefcatch-engine';
 
 const canScan = engine !== null;
 
-const startImport = () => importFiles().catch(error => tell('Could not import', String(error)));
+const startImport = () => importFiles().catch(error => tell('Could not import', messageOf(error)));
 
 export default function Library() {
     const pieces = usePieces();
@@ -31,7 +31,7 @@ export default function Library() {
                 </Text>
                 {canScan && <Button kind="main" label="Scan sheet music" onPress={() => router.push('/scan')} />}
                 <Button kind={canScan ? 'plain' : 'main'} label="Import a file" onPress={startImport} />
-                <Button label="Add example scores" onPress={() => addExamples().catch(error => tell('Could not add the examples', String(error)))} />
+                <Button label="Add example scores" onPress={() => addExamples().catch(error => tell('Could not add the examples', messageOf(error)))} />
             </View>
         );
     }

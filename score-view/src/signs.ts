@@ -1,0 +1,147 @@
+/** Clefs, keys, time signatures and other things that stay in force until they change. */
+import { all, child, children, make, QUARTER, readBar, textOf } from './bar';
+
+/** What is in force at some point: clefs, key, time signature, units and tempo. */
+export type State = Map<string, Element>;
+
+const stateOrder = ['divisions', 'key', 'time', 'staves', 'clef'];
+
+function updateState(state: State, measure: Element) {
+    for (const el of all(measure, 'attributes').flatMap(a => [...a.children])) {
+        if (stateOrder.includes(el.tagName)) state.set(`${el.tagName}#${el.getAttribute('number') ?? ''}`, el);
+    }
+    for (const sound of all(measure, 'sound')) {
+        if (sound.hasAttribute('tempo')) state.set('tempo', sound);
+    }
+}
+
+/** What is in force after a bar, given what was in force before it. */
+export function stateAfter(before: State, measure: Element): State {
+    const state = new Map(before);
+    updateState(state, measure);
+    return state;
+}
+
+const xml = (el: Element) => new XMLSerializer().serializeToString(el);
+
+/** After a jump, repeats the clef, key and so on wherever they differ from the bar before. */
+export function restore(measure: Element, wanted: State, current: State) {
+    const changed = [...wanted].filter(([key, el]) => {
+        const now = current.get(key);
+        if (key === 'tempo') return now?.getAttribute('tempo') !== el.getAttribute('tempo');
+        return !now || xml(now) !== xml(el);
+    });
+    const tempo = changed.find(([key]) => key === 'tempo');
+    if (tempo) {
+        const sound = make(measure, 'sound');
+        sound.setAttribute('tempo', tempo[1].getAttribute('tempo')!);
+        measure.prepend(sound);
+    }
+    const signs = changed.filter(([key]) => key !== 'tempo').map(([, el]) => el.cloneNode(true) as Element);
+    if (signs.length) {
+        signs.sort((a, b) => stateOrder.indexOf(a.tagName) - stateOrder.indexOf(b.tagName));
+        const attributes = make(measure, 'attributes');
+        attributes.append(...signs);
+        measure.prepend(attributes);
+    }
+}
+
+// ---------------------------------------------------------- Start of a bar
+
+const attributesAtStart = (measure: Element) =>
+    readBar(measure).extras.flatMap(({ at, node }) => (at === 0 && (node as Element).tagName === 'attributes' ? [node as Element] : []));
+
+/** The signs written at the start of a bar. */
+export function stateAtStart(measure: Element): State {
+    const holder = make(measure, 'measure');
+    holder.append(...attributesAtStart(measure).map(a => a.cloneNode(true)));
+    return stateAfter(new Map(), holder);
+}
+
+/** Writes a clef, key or time signature at the start of a bar, unless it is already in force there. */
+export function writeSign(measure: Element, sign: Element, before: State | null) {
+    const name = sign.tagName;
+    const isSameKind = (el: Element) => el.tagName === name && (name !== 'clef' || clefStaff(el) === clefStaff(sign));
+    for (const attributes of attributesAtStart(measure)) {
+        for (const el of [...attributes.children]) if (isSameKind(el)) el.remove();
+        if (!attributes.children.length) attributes.remove();
+    }
+    const content = (el: Element) => [...el.children].map(c => c.textContent).join();
+    const inForce = before && (name === 'clef' ? clefIn(before, clefStaff(sign)) : before.get(`${name}#`));
+    if (inForce && content(inForce) === content(sign)) return;
+    let attributes = attributesAtStart(measure)[0];
+    if (!attributes) {
+        attributes = make(measure, 'attributes');
+        const first = [...measure.children].find(c => c.tagName !== 'print' && !(c.tagName === 'barline' && c.getAttribute('location') === 'left'));
+        measure.insertBefore(attributes, first ?? null);
+    }
+    const order = ['footnote', 'level', 'divisions', 'key', 'time', 'staves', 'part-symbol', 'instruments', 'clef'];
+    const rank = order.indexOf(name);
+    const next = [...attributes.children].find(c => {
+        const other = order.indexOf(c.tagName);
+        return other < 0 || other > rank || (name === 'clef' && other === rank && clefStaff(c) > clefStaff(sign));
+    });
+    attributes.insertBefore(sign, next ?? null);
+}
+
+// --------------------------------------------------------- Time signatures
+
+/** Beats can be written as a sum, such as 3+2. */
+const sumOf = (text: string) => text.split('+').reduce((sum, n) => sum + Number(n), 0);
+
+export function readTime(state: State): { beats: number; beatType: number } {
+    const time = state.get('time#');
+    return { beats: (time && sumOf(textOf(time, 'beats'))) || 4, beatType: (time && Number(textOf(time, 'beat-type'))) || 4 };
+}
+
+/** The length of a bar, or null for music without a fixed one. */
+export function barLengthIn(state: State): number | null {
+    const time = state.get('time#');
+    if (!time) return QUARTER * 4;
+    return child(time, 'senza-misura') ? null : lengthOfTime(time);
+}
+
+export function lengthOfTime(time: Element): number {
+    const types = children(time, 'beat-type').map(t => Number(t.textContent));
+    const beats = children(time, 'beats').map(b => sumOf(b.textContent ?? ''));
+    return beats.reduce((sum, n, i) => sum + (n * QUARTER * 4) / (types[i] || 4), 0);
+}
+
+export function fifthsIn(state: State): number {
+    const key = state.get('key#');
+    return (key && Number(textOf(key, 'fifths'))) || 0;
+}
+
+// ------------------------------------------------------------------- Clefs
+
+export type Clef = 'treble' | 'bass' | 'other';
+export const clefs = { treble: ['G', '2'], bass: ['F', '4'] } as const;
+
+export const clefStaff = (clef: Element) => Number(clef.getAttribute('number')) || 1;
+
+export function clefIn(state: State, staff: number): Element | undefined {
+    return state.get(`clef#${staff}`) ?? (staff === 1 ? state.get('clef#') : undefined);
+}
+
+export function clefName(clef: Element | undefined): Clef {
+    if (!clef) return 'treble';
+    const found = (['treble', 'bass'] as const).find(n => clefs[n][0] === textOf(clef, 'sign') && clefs[n][1] === (textOf(clef, 'line') || clefs[n][1]));
+    return found && !Number(textOf(clef, 'clef-octave-change')) ? found : 'other';
+}
+
+/** The pitch of the lowest line, counted as in lineOf(). */
+export function bottomLine(clef: Element | undefined): number {
+    const sign = clef ? textOf(clef, 'sign') : 'G';
+    const line = clef && Number(textOf(clef, 'line'));
+    const octaves = clef ? Number(textOf(clef, 'clef-octave-change')) || 0 : 0;
+    if (sign === 'F') return 24 - ((line || 4) - 1) * 2 + octaves * 7;
+    if (sign === 'C') return 28 - ((line || 3) - 1) * 2 + octaves * 7;
+    return 32 - ((line || 2) - 1) * 2 + octaves * 7;
+}
+
+export function clefTimes(measure: Element, staff: number): number[] {
+    return readBar(measure)
+        .extras.filter(e => e.node.nodeType === 1 && children(e.node as Element, 'clef').some(c => clefStaff(c) === staff))
+        .map(e => e.at)
+        .sort((a, b) => a - b);
+}

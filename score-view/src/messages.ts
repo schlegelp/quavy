@@ -31,7 +31,6 @@ export type ToView =
 export type FromView =
     | { type: 'ready' }
     | { type: 'close' }
-    | { type: 'playing'; on: boolean }
     /** The user changed something, so the app should remember it. */
     | { type: 'settings'; settings: PlaySettings }
     /** The user wants to correct a bar. "bar" counts in the file, "shown" with repeats written out. */

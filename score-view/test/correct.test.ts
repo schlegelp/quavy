@@ -245,7 +245,8 @@ describe('finding problems', () => {
         c.markChecked(1);
         expect([...c.problems().keys()]).toEqual([2]);
         c.movePitch(1, at(0), 1);
-        c.changeLength(1, at(0, 0, 1), { kind: 'half' });
+        expect([...c.problems().keys()]).toEqual([2]);
+        c.changeLength(1, at(0, 0, 1), { kind: 'quarter' });
         expect([...c.problems().keys()]).toEqual([1, 2]);
     });
     it('accepts an upbeat', () => {

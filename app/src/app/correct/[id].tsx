@@ -1,25 +1,21 @@
 import type { FromView, ToView } from '@clefcatch/score-view/messages';
 import { useKeepAwake } from 'expo-keep-awake';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button } from '../../Button';
-import { tell } from '../../dialogs';
-import { loadLibrary, readPhoto, readScore, saveScore, usePieces } from '../../library';
+import { goBack } from '../../actions';
+import { messageOf, tell } from '../../dialogs';
+import { loadLibrary, readPhoto, readScore, saveScore, usePiece } from '../../library';
+import { ScoreScreen } from '../../ScoreScreen';
 import { ScoreView } from '../../ScoreView';
 import { colours } from '../../theme';
-
-const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 /** Corrections are saved by themselves, this long after the last one. */
 const SAVE_AFTER = 800;
 
 export default function CorrectScreen() {
     const { id, bar } = useLocalSearchParams<{ id: string; bar?: string }>();
-    const piece = usePieces()?.find(p => p.id === id);
-    const insets = useSafeAreaInsets();
+    const piece = usePiece(id);
     const [isLoaded, setLoaded] = useState(false);
     const [problem, setProblem] = useState('');
     // What to show if the phone shuts down the page and it starts again.
@@ -35,7 +31,7 @@ export default function CorrectScreen() {
         try {
             await saveScore(id, current.current.xml);
         } catch (error) {
-            await tell('Could not save the correction', String(error instanceof Error ? error.message : error));
+            await tell('Could not save the correction', messageOf(error));
         }
     };
 
@@ -47,7 +43,7 @@ export default function CorrectScreen() {
                     current.current.xml = xml;
                     setLoaded(true);
                 },
-                error => setProblem(error instanceof Error ? error.message : String(error))
+                error => setProblem(messageOf(error))
             );
         return () => void save.current();
     }, [id]);
@@ -72,26 +68,9 @@ export default function CorrectScreen() {
     };
 
     return (
-        <View
-            style={[
-                styles.screen,
-                { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }
-            ]}
-        >
+        <ScoreScreen background={colours.panel} problem={problem}>
             <StatusBar style="dark" />
             {isLoaded && <ScoreView onMessage={(message, reply) => void onMessage(message, reply)} />}
-            {!!problem && (
-                <View style={styles.problem}>
-                    <Text style={styles.text}>{problem}</Text>
-                    <Button label="Back" onPress={goBack} />
-                </View>
-            )}
-        </View>
+        </ScoreScreen>
     );
 }
-
-const styles = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colours.panel },
-    problem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32 },
-    text: { fontSize: 16, color: colours.text, textAlign: 'center' }
-});

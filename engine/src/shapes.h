@@ -39,9 +39,6 @@ struct Shape {
     /** Like touches(), but with exact instead of whole-number corners. */
     bool intersects(const Shape& other) const;
     cv::RotatedRect rotatedRect() const;
-    bool sameBox(const Shape& other) const {
-        return x == other.x && y == other.y && width == other.width && height == other.height && angle == other.angle;
-    }
 
 private:
     bool mayTouch(const Shape& other) const;
@@ -50,6 +47,9 @@ private:
 struct SizeLimits {
     double minWidth = 0, minHeight = 0, maxWidth = 1e9, maxHeight = 1e9;
 };
+
+/** The outlines of the separate shapes in an image, and of the holes in them. */
+std::vector<std::vector<cv::Point>> contoursOf(const cv::Mat& mask);
 
 /** Finds the separate shapes in a 0/1 image. With merge, touching boxes become one. */
 std::vector<Shape> findBoxes(const cv::Mat& mask, const SizeLimits& limits, bool merge);

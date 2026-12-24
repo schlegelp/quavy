@@ -130,10 +130,6 @@ void readTimeSignatures(Model& model, const cv::Mat& image, const Lines& lines, 
 
 // ------------------------------------------------ Rests over several bars
 
-bool isOneBarline(const Symbol& s) {
-    static const std::set<std::string> kinds{"barline", "doublebarline", "bolddoublebarline", "repeatStart", "repeatEnd", "repeatEndStart"};
-    return kinds.contains(s.rhythm);
-}
 bool takesTime(const Symbol& s) { return s.isTimed() && !s.isGrace(); }
 
 /** The numbers of the symbols in each bar. */
@@ -141,7 +137,7 @@ std::vector<std::vector<size_t>> barsOf(const std::vector<Symbol>& symbols) {
     std::vector<std::vector<size_t>> bars(1);
     const auto hasTime = [&](const std::vector<size_t>& bar) { return std::any_of(bar.begin(), bar.end(), [&](size_t i) { return takesTime(symbols[i]); }); };
     for (size_t i = 0; i < symbols.size(); i++) {
-        if (!isOneBarline(symbols[i])) bars.back().push_back(i);
+        if (!symbols[i].isBarline()) bars.back().push_back(i);
         else if (hasTime(bars.back())) bars.emplace_back();
     }
     std::erase_if(bars, [&](const auto& bar) { return !hasTime(bar); });
@@ -183,7 +179,7 @@ std::vector<Span> barSpans(const cv::Mat& image, const Lines& lines, const Staff
     // A bar line before the first note, such as a repeat sign, has no bar before it.
     for (const auto& s : symbols) {
         if (takesTime(s)) break;
-        if (!isOneBarline(s)) continue;
+        if (!s.isBarline()) continue;
         if (!spans.empty()) spans.erase(spans.begin());
         break;
     }

@@ -26,8 +26,14 @@ endforeach()
 set(BUILD_JPEG ON CACHE BOOL "")
 set(BUILD_PNG ON CACHE BOOL "")
 set(BUILD_ZLIB ON CACHE BOOL "")
+set(OPENCV_VERSION 5.1.0)
+# Every build folder would download its own copy. To share one, unpack it here.
+set(shared_opencv ${CMAKE_CURRENT_SOURCE_DIR}/build/src/opencv-${OPENCV_VERSION})
+if(EXISTS ${shared_opencv})
+  set(FETCHCONTENT_SOURCE_DIR_OPENCV ${shared_opencv})
+endif()
 FetchContent_Declare(opencv
-  URL https://github.com/opencv/opencv/archive/refs/tags/5.1.0.tar.gz
+  URL https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz
   URL_HASH SHA256=638c1dae7e37e45afea21aa217dc667ad7cf57acc66cdf652c074f1e0e5ad6d2
   EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(opencv)

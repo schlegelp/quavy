@@ -1,8 +1,11 @@
 import * as DocumentPicker from 'expo-document-picker';
+import { router } from 'expo-router';
 import { Platform } from 'react-native';
-import { ask, tell } from './dialogs';
-import { addPiece, fileNameFor, type Piece, readFile } from './library';
+import { ask, messageOf, tell } from './dialogs';
+import { addPiece, fileNameFor, type Piece, readScoreFile } from './library';
 import { readPicked, shareFile, storage } from './storage';
+
+export const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 /** Lets the user choose files and adds them. */
 export async function importFiles(): Promise<void> {
@@ -20,7 +23,7 @@ export async function importFiles(): Promise<void> {
         try {
             addPiece(await readPicked(uri), name);
         } catch (error) {
-            problems.push(`${name}: ${error instanceof Error ? error.message : error}`);
+            problems.push(`${name}: ${messageOf(error)}`);
         }
     }
     if (problems.length) await tell('Could not import', problems.join('\n\n'));
@@ -39,8 +42,8 @@ export async function sharePiece(piece: Piece): Promise<void> {
         storage.write(reminderSeen, 'yes');
     }
     try {
-        await shareFile(fileNameFor(piece.title), await readFile(piece.id), 'application/vnd.recordare.musicxml');
+        await shareFile(fileNameFor(piece.title), await readScoreFile(piece.id), 'application/vnd.recordare.musicxml');
     } catch (error) {
-        await tell('Could not share', String(error instanceof Error ? error.message : error));
+        await tell('Could not share', messageOf(error));
     }
 }

@@ -25,16 +25,15 @@ You need:
 
 ```bash
 npm install
-npm run build -w score-view
 cd app
 npx expo prebuild --platform android --no-install
 echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 cd android
-NODE_ENV=production ./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease
+NODE_ENV=production ./gradlew :app:assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-`--rerun` matters: without it, Gradle doesn't notice changes in `score-view` and packs an old version. The first build also compiles OpenCV, which takes several minutes. The app is about 200 MB, mostly models, and runs on phones with a 64-bit ARM processor. It is signed with a test key, which is fine for your own phone but not for a store.
+The first build also compiles OpenCV, which takes several minutes. The app is about 200 MB, mostly models, and runs on phones with a 64-bit ARM processor. It is signed with a test key, which is fine for your own phone but not for a store.
 
 The app has no internet permission, so photos can't leave the phone unless you share them.
 

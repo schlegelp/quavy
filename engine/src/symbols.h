@@ -55,6 +55,7 @@ struct Symbol {
 using Chord = std::vector<Symbol>;
 
 /** The model writes the word "chord" between symbols that belong together. */
+std::vector<std::vector<size_t>> chordIndices(const std::vector<Symbol>& symbols);
 std::vector<Chord> toChords(const std::vector<Symbol>& symbols);
 std::vector<Symbol> fromChords(const std::vector<Chord>& chords);
 

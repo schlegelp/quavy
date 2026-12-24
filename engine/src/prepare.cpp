@@ -50,7 +50,8 @@ bool isPaper(const cv::Mat& strip, const Colour& paper) {
 }
 
 /** Fills what lies beside the sheet, such as the corners of a desk, with the paper colour. */
-cv::Mat removeSurroundings(const cv::Mat& crop, const std::vector<cv::Point>& sheet, const std::vector<cv::Vec3b>& paper) {
+cv::Mat removeSurroundings(const cv::Mat& crop, const std::vector<cv::Point>& sheet, const std::vector<cv::Vec3b>& paper,
+                           const Colour& paperTone) {
     cv::Mat beside(crop.size(), CV_8U, cv::Scalar(1));
     std::vector<cv::Point> hull;
     cv::convexHull(sheet, hull);
@@ -63,7 +64,6 @@ cv::Mat removeSurroundings(const cv::Mat& crop, const std::vector<cv::Point>& sh
         paperColour[c] = median(channel);
     }
     const double paperBrightness = (paperColour[0] + paperColour[1] + paperColour[2]) / 3;
-    const Colour paperTone = medianColour(paper);
 
     cv::Mat smooth;
     cv::blur(crop, smooth, cv::Size(7, 7));
@@ -140,21 +140,17 @@ cv::Mat cropToPaper(const cv::Mat& photo, cv::Point& origin) {
     int right = std::min(width, box.br().x + margin), bottom = std::min(height, box.br().y + margin);
     // Where the strip beside the sheet is paper too, for instance in a shadow, keep it.
     const cv::Range rows(top, bottom), columns(left, right);
-    const bool keepLeft = isPaper(photo(rows, cv::Range(0, left)), tone);
-    const bool keepRight = isPaper(photo(rows, cv::Range(right, width)), tone);
-    const bool keepTop = isPaper(photo(cv::Range(0, top), columns), tone);
-    const bool keepBottom = isPaper(photo(cv::Range(bottom, height), columns), tone);
-    if (keepLeft) left = 0;
-    if (keepRight) right = width;
-    if (keepTop) top = 0;
-    if (keepBottom) bottom = height;
+    if (isPaper(photo(rows, cv::Range(0, left)), tone)) left = 0;
+    if (isPaper(photo(rows, cv::Range(right, width)), tone)) right = width;
+    if (isPaper(photo(cv::Range(0, top), columns), tone)) top = 0;
+    if (isPaper(photo(cv::Range(bottom, height), columns), tone)) bottom = height;
     if (left == 0 && top == 0 && right == width && bottom == height) return photo;
 
     origin = {left, top};
     std::vector<cv::Point> moved;
     for (const auto& p : *sheet) moved.push_back(p - origin);
     // A copy, because filters would otherwise look at pixels outside the crop.
-    return removeSurroundings(photo(cv::Range(top, bottom), cv::Range(left, right)).clone(), moved, paper);
+    return removeSurroundings(photo(cv::Range(top, bottom), cv::Range(left, right)).clone(), moved, paper, tone);
 }
 
 namespace {

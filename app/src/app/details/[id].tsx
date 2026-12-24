@@ -2,17 +2,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { sharePiece } from '../../actions';
+import { goBack, sharePiece } from '../../actions';
 import { Button } from '../../Button';
-import { ask, tell } from '../../dialogs';
-import { changePiece, type Piece, removePiece, restoreOriginal, usePieces } from '../../library';
-import { colours } from '../../theme';
-
-const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+import { ask, messageOf, tell } from '../../dialogs';
+import { changePiece, type Piece, removePiece, restoreOriginal, usePiece } from '../../library';
+import { colours, inputStyle } from '../../theme';
 
 export default function DetailsScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
-    const piece = usePieces()?.find(p => p.id === id);
+    const piece = usePiece(id);
     return piece ? <Form key={id} piece={piece} /> : null;
 }
 
@@ -35,7 +33,7 @@ function Form({ piece }: { piece: Piece }) {
         try {
             await restoreOriginal(piece.id);
         } catch (error) {
-            await tell('Could not undo the corrections', String(error instanceof Error ? error.message : error));
+            await tell('Could not undo the corrections', messageOf(error));
         }
     };
     const remove = async () => {
@@ -77,7 +75,7 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
     return (
         <View style={styles.field}>
             <Text style={styles.label}>{label}</Text>
-            <TextInput accessibilityLabel={label} style={styles.input} value={value} onChangeText={onChange} />
+            <TextInput accessibilityLabel={label} style={inputStyle} value={value} onChangeText={onChange} />
         </View>
     );
 }
@@ -86,15 +84,5 @@ const styles = StyleSheet.create({
     form: { paddingTop: 16, gap: 14 },
     field: { gap: 6 },
     label: { fontSize: 14, color: colours.quiet },
-    input: {
-        minHeight: 48,
-        paddingHorizontal: 14,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: colours.line,
-        backgroundColor: '#fff',
-        fontSize: 16,
-        color: colours.text
-    },
     gap: { height: 12 }
 });

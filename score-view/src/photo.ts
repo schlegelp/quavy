@@ -65,9 +65,13 @@ export function findOnPhoto(score: Correction, bar: number): Region | null {
     };
 }
 
+export interface Picture {
+    image: HTMLImageElement;
+    /** Quarter turns clockwise that make it upright. */
+    turns: number;
+}
+
 export class PhotoView {
-    private image: HTMLImageElement | null = null;
-    private turns = 0;
     /** From places on the upright photo to places on the canvas. */
     private scale = 1;
     private x = 0;
@@ -75,19 +79,14 @@ export class PhotoView {
 
     constructor(private readonly canvas: HTMLCanvasElement) {}
 
-    setImage(image: HTMLImageElement | null, turns: number) {
-        this.image = image;
-        this.turns = turns;
-    }
-
-    draw(region: Region, isWide: boolean, marked: PhotoPoint | null) {
-        const { canvas, image } = this;
+    draw({ image, turns }: Picture, region: Region, isWide: boolean, marked: PhotoPoint | null) {
+        const { canvas } = this;
         const ratio = window.devicePixelRatio || 1;
         const [width, height] = [canvas.clientWidth, canvas.clientHeight];
         canvas.width = Math.round(width * ratio);
         canvas.height = Math.round(height * ratio);
         const context = canvas.getContext('2d')!;
-        if (!image || !width) return;
+        if (!width) return;
         const view = isWide ? region.line : region.bar;
         this.scale = Math.min(width / (view.right - view.left), height / (view.bottom - view.top));
         this.x = width / 2 - ((view.left + view.right) / 2) * this.scale;
@@ -96,10 +95,10 @@ export class PhotoView {
         context.setTransform(ratio * this.scale, 0, 0, ratio * this.scale, ratio * this.x, ratio * this.y);
         const { naturalWidth: w, naturalHeight: h } = image;
         context.save();
-        if (this.turns === 1) context.translate(h, 0);
-        else if (this.turns === 2) context.translate(w, h);
-        else if (this.turns === 3) context.translate(0, w);
-        context.rotate((this.turns * Math.PI) / 2);
+        if (turns === 1) context.translate(h, 0);
+        else if (turns === 2) context.translate(w, h);
+        else if (turns === 3) context.translate(0, w);
+        context.rotate((turns * Math.PI) / 2);
         context.imageSmoothingQuality = 'high';
         context.drawImage(image, 0, 0);
         context.restore();

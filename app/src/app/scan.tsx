@@ -6,13 +6,9 @@ import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, TextInput,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { engine, type Photo } from '../../modules/clefcatch-engine';
 import { Button } from '../Button';
-import { tell } from '../dialogs';
+import { messageOf, tell } from '../dialogs';
 import { addScan } from '../library';
-import { colours } from '../theme';
-
-/** Expo wraps the engine's message in technical text: "Call to function … → Caused by: java.lang.RuntimeException: No staves were found." */
-const messageOf = (error: unknown) =>
-    (error instanceof Error ? error.message : String(error)).replace(/^[\s\S]*Caused by: (?:[\w.$]+: )?/, '');
+import { colours, inputStyle } from '../theme';
 
 export default function Scan() {
     const insets = useSafeAreaInsets();
@@ -108,7 +104,7 @@ export default function Scan() {
                 <>
                     <TextInput
                         accessibilityLabel="Title"
-                        style={styles.input}
+                        style={inputStyle}
                         value={title}
                         onChangeText={setTitle}
                         placeholder="Title of the piece"
@@ -163,16 +159,6 @@ const styles = StyleSheet.create({
     actions: { flexDirection: 'row' },
     action: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
     actionText: { fontSize: 15, color: colours.accent },
-    input: {
-        minHeight: 48,
-        paddingHorizontal: 14,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: colours.line,
-        backgroundColor: '#fff',
-        fontSize: 16,
-        color: colours.text
-    },
     reading: { flex: 1, justifyContent: 'center', gap: 20 },
     track: { height: 8, borderRadius: 4, backgroundColor: colours.line, overflow: 'hidden' },
     bar: { height: 8, backgroundColor: colours.accent }

@@ -1,0 +1,34 @@
+import type { ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from './actions';
+import { Button } from './Button';
+import { colours } from './theme';
+
+interface Props {
+    background: string;
+    /** Shown instead of the score, with a way back. Empty if all is well. */
+    problem: string;
+    children: ReactNode;
+}
+
+/** A screen without a title bar, filled by a score view. */
+export function ScoreScreen({ background, problem, children }: Props) {
+    const { top, bottom, left, right } = useSafeAreaInsets();
+    return (
+        <View style={{ flex: 1, backgroundColor: background, paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }}>
+            {children}
+            {!!problem && (
+                <View style={styles.problem}>
+                    <Text style={styles.text}>{problem}</Text>
+                    <Button label="Back" onPress={goBack} />
+                </View>
+            )}
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    problem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32 },
+    text: { fontSize: 16, color: colours.text, textAlign: 'center' }
+});

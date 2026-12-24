@@ -17,7 +17,7 @@ struct Group {
 
     const Symbol& first() const { return symbols.front(); }
     bool isBarline() const { return first().isBarline(); }
-    bool isLongRest() const { return symbols.size() == 1 && first().is("rest") && first().rhythm.ends_with("m"); }
+    bool isLongRest() const { return symbols.size() == 1 && first().isMultiRest(); }
     bool isNotes() const { return first().isTimed() && !isLongRest(); }
 };
 

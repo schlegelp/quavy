@@ -51,6 +51,8 @@ export function usePieces(): Piece[] | null {
     );
 }
 
+export const usePiece = (id: string) => usePieces()?.find(p => p.id === id);
+
 export const hasPieces = () => !!pieces?.length;
 
 const folder = (id: string) => `library/${id}`;
@@ -78,7 +80,8 @@ async function readPiece(id: string): Promise<Piece | null> {
         // Fall through: the score itself still has the title and composer.
     }
     try {
-        const piece: Piece = { id, ...describe(await readScore(id), 'Untitled'), tags: [], added: new Date().toISOString() };
+        const corrected = !!(await storage.read(`${folder(id)}/original.mxl`));
+        const piece: Piece = { id, ...describe(await readScore(id), 'Untitled'), tags: [], added: new Date().toISOString(), corrected };
         save(piece);
         return piece;
     } catch {
@@ -124,44 +127,45 @@ export function removePiece(id: string) {
     set((pieces ?? []).filter(p => p.id !== id));
 }
 
-/** The compressed file, as it is shared. */
-export async function readFile(id: string): Promise<Uint8Array> {
-    await saving;
+async function readFile(id: string): Promise<Uint8Array> {
     const data = await storage.read(`${folder(id)}/score.mxl`);
     if (!data) throw new Error('The score file is missing.');
     return data;
 }
 
-export async function readScore(id: string): Promise<string> {
-    return readMusicXml(await readFile(id));
-}
+/** The compressed file, as it is shared. */
+export const readScoreFile = (id: string) => inTurn(() => readFile(id));
 
-/** The last save that was started. Reading waits for it, so that nobody sees an outdated score. */
-let saving: Promise<void> = Promise.resolve();
+export const readScore = async (id: string) => readMusicXml(await readScoreFile(id));
+
+/** Saving and reading scores happens one after the other, so that nobody sees or keeps an outdated one. */
+let last: Promise<unknown> = Promise.resolve();
+
+function inTurn<T>(action: () => Promise<T>): Promise<T> {
+    const result = last.then(action);
+    last = result.catch(() => {});
+    return result;
+}
 
 /** Saves a corrected score. The first time, the uncorrected one is kept as original.mxl. */
-export function saveScore(id: string, xml: string): Promise<void> {
-    const done = saving.then(async () => {
-        const piece = pieces?.find(p => p.id === id);
-        if (!piece) return;
-        if (!piece.corrected) {
-            const original = await storage.read(`${folder(id)}/score.mxl`);
-            if (original) storage.write(`${folder(id)}/original.mxl`, original);
-            changePiece(id, { corrected: true });
-        }
+export const saveScore = (id: string, xml: string) =>
+    inTurn(async () => {
+        if (!pieces?.some(p => p.id === id)) return;
+        const original = `${folder(id)}/original.mxl`;
+        // Ask for the file itself: the details may have been lost and rebuilt.
+        if (!(await storage.read(original))) storage.write(original, await readFile(id));
         storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
+        changePiece(id, { corrected: true });
     });
-    saving = done.catch(() => {});
-    return done;
-}
 
 /** Goes back to the score as it was before any corrections. */
-export async function restoreOriginal(id: string): Promise<void> {
-    const original = await storage.read(`${folder(id)}/original.mxl`);
-    if (!original) throw new Error('The original version is missing.');
-    storage.write(`${folder(id)}/score.mxl`, original);
-    changePiece(id, { corrected: false });
-}
+export const restoreOriginal = (id: string) =>
+    inTurn(async () => {
+        const original = await storage.read(`${folder(id)}/original.mxl`);
+        if (!original) throw new Error('The original version is missing.');
+        storage.write(`${folder(id)}/score.mxl`, original);
+        changePiece(id, { corrected: false });
+    });
 
 /** A photo of a scanned piece as a data URL, counted from 1. Null if it is missing. */
 export async function readPhoto(id: string, page: number): Promise<string | null> {

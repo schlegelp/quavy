@@ -34,7 +34,7 @@ Staff parseStaff(std::istream& in) {
         std::vector<double> ys;
         for (int i = 0; i < 5; i++) ys.push_back(top + i * unit);
         for (int i = 0; grand && i < 5; i++) ys.push_back(top + 4 * unit + gap + i * unit);
-        grid.emplace_back(x, std::move(ys), 0);
+        grid.emplace_back(x, std::move(ys));
     }
     Staff staff(std::move(grid));
     staff.grand = grand;
@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
     std::vector<System> systems;
     std::map<double, Part> symbols;  // by the height of the staff
     Part* current = nullptr;
-    StaffImage image{{}, Staff({StaffPoint(0, {0, 1, 2, 3, 4}, 0)}), {}};
+    StaffImage image{{}, Staff({StaffPoint(0, {0, 1, 2, 3, 4})}), {}};
     while (std::getline(std::cin, line)) {
         std::istringstream in(line);
         std::string word;

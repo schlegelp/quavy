@@ -15,12 +15,10 @@ struct StaffPoint {
     double x = 0;
     /** Five lines from top to bottom, or ten for a grand staff. */
     std::vector<double> y;
-    /** Slope in degrees. */
-    double angle = 0;
     /** Average distance between two neighbouring values of y. */
     double unit = 0;
 
-    StaffPoint(double x, std::vector<double> y, double angle);
+    StaffPoint(double x, std::vector<double> y);
 };
 
 struct NoteHead {
@@ -86,8 +84,11 @@ public:
     explicit Engine(const std::string& modelFolder);
     ~Engine();
 
-    /** Expects an upright photo in OpenCV's usual colour order (BGR, 8 bits). */
-    Page findStaves(const cv::Mat& photo);
+    /**
+     * Expects an upright photo in OpenCV's usual colour order (BGR, 8 bits). Pass
+     * it with std::move to free its memory before the models need theirs.
+     */
+    Page findStaves(cv::Mat photo);
 
     /** The staves with the note-reading model's symbols, one per line. For finding mistakes. */
     struct Trace {

@@ -290,17 +290,14 @@ api.playerPositionChanged.on(e => {
     clock.at = performance.now();
     clock.perMs = (e.modifiedTempo * 960) / 60000;
     seek.value = String(barAt(e.currentTick));
+    // During the count-in the player runs but the position stands still, so the
+    // clock starts on the first position after it.
+    clock.running = api.playerState === alphaTab.synth.PlayerState.Playing && !e.isSeek && e.currentTick > 0;
 });
 api.playerStateChanged.on(e => {
     const playing = e.state === alphaTab.synth.PlayerState.Playing;
     document.body.classList.toggle('playing', playing);
-    send({ type: 'playing', on: playing });
     if (!playing) clock.running = false;
-});
-// During the count-in the player runs but the position stands still, so the
-// clock starts on the first position after it.
-api.playerPositionChanged.on(e => {
-    clock.running = api.playerState === alphaTab.synth.PlayerState.Playing && !e.isSeek && e.currentTick > 0;
 });
 
 stage.addEventListener('click', playPause);

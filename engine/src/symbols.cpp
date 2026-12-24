@@ -38,15 +38,24 @@ Duration Symbol::duration() const {
 
 std::string Symbol::text() const { return rhythm + " " + pitch + " " + lift + " " + articulation + " " + slur + " " + position; }
 
+std::vector<std::vector<size_t>> chordIndices(const std::vector<Symbol>& symbols) {
+    std::vector<std::vector<size_t>> chords;
+    bool joins = false;
+    for (size_t i = 0; i < symbols.size(); i++) {
+        if (symbols[i].rhythm == "chord") joins = true;
+        else if (joins && !chords.empty()) {
+            chords.back().push_back(i);
+            joins = false;
+        } else chords.push_back({i});
+    }
+    return chords;
+}
+
 std::vector<Chord> toChords(const std::vector<Symbol>& symbols) {
     std::vector<Chord> chords;
-    bool joins = false;
-    for (const auto& s : symbols) {
-        if (s.rhythm == "chord") joins = true;
-        else if (joins && !chords.empty()) {
-            chords.back().push_back(s);
-            joins = false;
-        } else chords.push_back({s});
+    for (const auto& indices : chordIndices(symbols)) {
+        auto& chord = chords.emplace_back();
+        for (size_t i : indices) chord.push_back(symbols[i]);
     }
     return chords;
 }

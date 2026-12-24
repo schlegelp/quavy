@@ -1,5 +1,9 @@
 import { Alert, Platform } from 'react-native';
 
+/** Expo wraps messages in technical text: "Call to function … → Caused by: java.lang.RuntimeException: No staves were found." */
+export const messageOf = (error: unknown) =>
+    (error instanceof Error ? error.message : String(error)).replace(/^[\s\S]*Caused by: (?:[\w.$]+: )?/, '');
+
 export function tell(title: string, message: string): Promise<void> {
     if (Platform.OS === 'web') {
         window.alert(`${title}\n\n${message}`);
