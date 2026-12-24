@@ -1,0 +1,42 @@
+/** The app's own files. Paths are relative to its private folder. */
+import { Directory, File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+
+const at = (path: string) => new File(Paths.document, ...path.split('/'));
+
+export const storage = {
+    /** Names of the folders inside a folder. */
+    folders(path: string): string[] {
+        const folder = new Directory(Paths.document, path);
+        return folder.exists ? folder.list().flatMap(entry => (entry instanceof Directory ? [entry.name] : [])) : [];
+    },
+    /** Returns null when there is no such file. */
+    async read(path: string): Promise<Uint8Array | null> {
+        const file = at(path);
+        return file.exists ? file.bytes() : null;
+    },
+    write(path: string, data: string | Uint8Array): void {
+        const file = at(path);
+        file.parentDirectory.create({ intermediates: true, idempotent: true });
+        file.writeSync(data);
+    },
+    removeFolder(path: string): void {
+        const folder = new Directory(Paths.document, path);
+        if (folder.exists) folder.delete();
+    }
+};
+
+export async function readPicked(uri: string): Promise<Uint8Array> {
+    return new File(uri).bytes();
+}
+
+/** Opens the phone's share menu for a file with this name and content. */
+export async function shareFile(name: string, data: Uint8Array, mimeType: string): Promise<void> {
+    const folder = new Directory(Paths.cache, 'shared');
+    // Clear earlier shared copies, so they don't pile up.
+    if (folder.exists) folder.delete();
+    folder.create({ intermediates: true });
+    const file = new File(folder, name);
+    file.writeSync(data);
+    await Sharing.shareAsync(file.uri, { mimeType, UTI: 'com.recordare.musicxml.compressed' });
+}

@@ -1,0 +1,83 @@
+import type * as alphaTab from '@coderline/alphatab';
+
+/** Where a moment in the music sits on the page. */
+export interface Point {
+    tick: number;
+    x: number;
+    line: number;
+}
+
+export interface Line {
+    top: number;
+    height: number;
+    left: number;
+    right: number;
+}
+
+/** Links playing time (in ticks, 960 per quarter note) to places in the drawn score. */
+export class Timeline {
+    readonly points: Point[] = [];
+    readonly lines: Line[] = [];
+
+    constructor(bounds: alphaTab.rendering.BoundsLookup, readonly endTick: number) {
+        const byTick = new Map<number, Point>();
+        bounds.staffSystems.forEach((system, line) => {
+            const box = system.realBounds;
+            this.lines.push({ top: box.y, height: box.h, left: box.x, right: box.x + box.w });
+            for (const bar of system.bars) {
+                for (const beat of bar.bars.flatMap(b => b.beats)) {
+                    // Grace notes share their time with the main note, so skip them.
+                    if (beat.beat.graceType !== 0) continue;
+                    const tick = beat.beat.absolutePlaybackStart;
+                    const x = beat.onNotesX;
+                    const known = byTick.get(tick);
+                    if (!known) byTick.set(tick, { tick, x, line });
+                    else if (known.line === line) known.x = Math.min(known.x, x);
+                }
+            }
+        });
+        // Position must never go backwards within a line.
+        for (const point of [...byTick.values()].sort((a, b) => a.tick - b.tick)) {
+            const last = this.points.at(-1);
+            if (last && (point.line < last.line || (point.line === last.line && point.x <= last.x))) continue;
+            this.points.push(point);
+        }
+    }
+
+    at(tick: number): Point {
+        const { points, lines } = this;
+        if (!points.length) return { tick, x: 0, line: 0 };
+        if (tick <= points[0].tick) return points[0];
+        let low = 0;
+        let high = points.length - 1;
+        while (low < high) {
+            const middle = (low + high + 1) >> 1;
+            if (points[middle].tick <= tick) low = middle;
+            else high = middle - 1;
+        }
+        const from = points[low];
+        const next = points[low + 1];
+        const toTick = next?.tick ?? this.endTick;
+        const toX = next && next.line === from.line ? next.x : lines[from.line].right;
+        const share = toTick > from.tick ? Math.min(1, (tick - from.tick) / (toTick - from.tick)) : 0;
+        return { tick, x: from.x + (toX - from.x) * share, line: from.line };
+    }
+
+    /**
+     * Position averaged over the surrounding time. Notes are not evenly spaced
+     * on paper, so following them exactly would make the ribbon speed up and
+     * slow down on every beat.
+     */
+    smoothX(tick: number, reach: number): number {
+        const steps = 16;
+        let sum = 0;
+        for (let i = 0; i <= steps; i++) {
+            const t = tick + ((i / steps) * 2 - 1) * reach;
+            // Continue at the usual speed before the start and after the end.
+            const inside = Math.max(0, Math.min(this.endTick, t));
+            const speed = (this.at(this.endTick).x - this.at(0).x) / (this.endTick || 1);
+            sum += this.at(inside).x + (t - inside) * speed;
+        }
+        return sum / (steps + 1);
+    }
+}

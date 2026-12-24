@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clefcatch</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<main id="stage" aria-label="Score. Tap to play or pause.">
+  <div id="score"></div>
+  <div id="cursor" hidden></div>
+  <p id="message" role="status">Loading…</p>
+</main>
+<div id="progress"><div></div></div>
+<footer id="bar">
+  <div class="row wide">
+    <button id="close" aria-label="Back to the library">‹</button>
+    <input type="range" id="seek" min="0" max="0" value="0" step="1" aria-label="Bar" disabled>
+  </div>
+  <div class="row">
+    <button id="restart" aria-label="Back to start">⏮&#xFE0E;</button>
+    <button id="play" class="main" disabled>Play</button>
+    <span class="stepper"><button id="slower" aria-label="Slower">−</button><output id="tempo">–</output><button id="faster" aria-label="Faster">+</button></span>
+    <span class="stepper"><button id="smaller" aria-label="Smaller notes">−</button><output id="size">–</output><button id="larger" aria-label="Larger notes">+</button></span>
+  </div>
+  <div class="row">
+    <button id="loop" disabled>Loop</button>
+    <select id="layout" aria-label="Layout">
+      <option value="auto">Layout: auto</option>
+      <option value="ribbon">Ribbon</option>
+      <option value="lines">Lines</option>
+    </select>
+    <label><input type="checkbox" id="sound"> Sound</label>
+    <label><input type="checkbox" id="metronome"> Clicks</label>
+    <label><input type="checkbox" id="countin"> Count-in</label>
+  </div>
+</footer>
+<script id="alphatab">/*ALPHATAB*/</script>
+<script id="soundfont" type="text/plain">/*SOUNDFONT*/</script>
+<script id="font" type="text/plain">/*FONT*/</script>
+<script>/*MAIN*/</script>
+</body>
+</html>

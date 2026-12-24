@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# Downloaded by `npm run scores`
+public/scores/
+# Copied from alphaTab by its build plugin
+public/font/
+public/soundfont/

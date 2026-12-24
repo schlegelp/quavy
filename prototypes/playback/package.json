@@ -1,0 +1,26 @@
+{
+  "name": "clefcatch-playback-prototype",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "scores": "node scripts/get-scores.mjs",
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "phone": "npm run build && vite preview --host",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@coderline/alphatab": "^1.9.0",
+    "fflate": "^0.8.4"
+  },
+  "devDependencies": {
+    "@coderline/alphatab-vite": "^1.9.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

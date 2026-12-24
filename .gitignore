@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.expo/
+.DS_Store
+# Built from score-view/ by `npm run build -w score-view`
+app/assets/score-view.html
+# Made by Expo when needed
+app/ios/
+app/android/
+app/expo-env.d.ts
+__pycache__/

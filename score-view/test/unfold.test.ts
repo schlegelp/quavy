@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { unfold } from '../src/unfold';
+
+const forward = '<barline location="left"><repeat direction="forward"/></barline>';
+const back = '<barline location="right"><bar-style>light-heavy</bar-style><repeat direction="backward"/></barline>';
+const start = (n: string) => `<barline location="left"><ending number="${n}" type="start"/></barline>`;
+const stop = (n: string, repeat = true) =>
+    `<barline location="right"><ending number="${n}" type="stop"/>${repeat ? '<repeat direction="backward"/>' : ''}</barline>`;
+const score = (...bars: string[]) =>
+    `<score-partwise><part id="P1">${bars.map((b, i) => `<measure number="${i + 1}">${b}</measure>`).join('')}</part></score-partwise>`;
+const order = (...bars: string[]) => unfold(score(...bars)).order.map(i => i + 1);
+
+describe('playing order', () => {
+    it('leaves music without repeats alone', () => expect(order('', '', '')).toEqual([1, 2, 3]));
+    it('repeats from the start', () => expect(order('', back, '')).toEqual([1, 2, 1, 2, 3]));
+    it('repeats two sections', () => expect(order('', back, forward, back)).toEqual([1, 2, 1, 2, 3, 4, 3, 4]));
+    it('handles a section without a forward sign', () => expect(order('', back, '', back)).toEqual([1, 2, 1, 2, 3, 4, 3, 4]));
+    it('repeats a single bar', () => expect(order('', forward + back, '')).toEqual([1, 2, 2, 3]));
+    it('plays first and second endings', () =>
+        expect(order('', start('1') + stop('1'), start('2') + stop('2', false), '')).toEqual([1, 2, 1, 3, 4]));
+    it('handles endings of several bars', () =>
+        expect(order('', start('1'), stop('1'), start('2'), stop('2', false), '')).toEqual([1, 2, 3, 1, 4, 5, 6]));
+    it('handles endings shared by several passes', () =>
+        expect(order('', start('1, 2') + stop('1, 2'), start('3') + stop('3', false))).toEqual([1, 2, 1, 2, 1, 3]));
+    it('does not repeat again when the second ending also has a repeat sign', () =>
+        expect(order('', start('1') + stop('1'), start('2') + stop('2'), '')).toEqual([1, 2, 1, 3, 4]));
+    it('starts a new section after the last ending', () =>
+        expect(order('', start('1') + stop('1'), start('2') + stop('2', false), '', back)).toEqual([
+            1, 2, 1, 3, 4, 5, 4, 5
+        ]));
+    it('handles D.C. al Fine without repeating again', () =>
+        expect(order('', back, '<sound fine="yes"/>', '<sound dacapo="yes"/>')).toEqual([1, 2, 1, 2, 3, 4, 1, 2, 3]));
+    it('takes the last ending after D.C.', () =>
+        expect(order('', start('1') + stop('1'), start('2') + stop('2', false), '<sound dacapo="yes"/>')).toEqual([
+            1, 2, 1, 3, 4, 1, 3, 4
+        ]));
+    it('handles D.S. al Coda', () =>
+        expect(
+            order('', '<sound segno="s"/>', '<sound tocoda="c"/>', '<sound dalsegno="s"/>', '<sound coda="c"/>')
+        ).toEqual([1, 2, 3, 4, 2, 3, 5]));
+});
+
+describe('written-out score', () => {
+    const attributes = (key: number) =>
+        `<attributes><divisions>1</divisions><key><fifths>${key}</fifths></key><clef number="1"><sign>G</sign></clef></attributes>`;
+    const change = '<attributes><key><fifths>3</fifths></key></attributes>';
+
+    it('restores the key after jumping back past a key change', () => {
+        const doc = new DOMParser().parseFromString(
+            unfold(score(attributes(0), forward, change, back)).xml,
+            'application/xml'
+        );
+        const bars = [...doc.getElementsByTagName('measure')];
+        const key = (i: number) => bars[i].getElementsByTagName('fifths')[0]?.textContent;
+        expect(bars.length).toBe(7);
+        expect([key(2), key(4), key(5)]).toEqual(['3', '0', '3']);
+        expect(bars[4].getElementsByTagName('clef').length).toBe(0);
+    });
+    it('removes the repeat signs', () => {
+        const { xml } = unfold(score('', back));
+        expect(xml).not.toMatch(/repeat|barline/);
+    });
+    it('rejects other files', () => expect(() => unfold('<html/>')).toThrow(/MusicXML/));
+});

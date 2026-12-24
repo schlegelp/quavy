@@ -1,0 +1,46 @@
+import * as DocumentPicker from 'expo-document-picker';
+import { Platform } from 'react-native';
+import { ask, tell } from './dialogs';
+import { addPiece, fileNameFor, type Piece, readFile } from './library';
+import { readPicked, shareFile, storage } from './storage';
+
+/** Lets the user choose files and adds them. */
+export async function importFiles(): Promise<void> {
+    // Phones don't know the MusicXML file types reliably, so allow any file and check it.
+    const picked = await DocumentPicker.getDocumentAsync({
+        type: '*/*',
+        multiple: true,
+        // On Android, read the chosen file directly. The copy would land in a
+        // folder that Expo Go shares between projects and does not let us read.
+        copyToCacheDirectory: Platform.OS !== 'android'
+    });
+    if (picked.canceled) return;
+    const problems: string[] = [];
+    for (const { uri, name } of picked.assets) {
+        try {
+            addPiece(await readPicked(uri), name);
+        } catch (error) {
+            problems.push(`${name}: ${error instanceof Error ? error.message : error}`);
+        }
+    }
+    if (problems.length) await tell('Could not import', problems.join('\n\n'));
+}
+
+const reminderSeen = 'share-reminder-seen';
+
+export async function sharePiece(piece: Piece): Promise<void> {
+    if (!(await storage.read(reminderSeen))) {
+        const agreed = await ask(
+            'Before you share',
+            'Much sheet music is protected by copyright. Please only share music that you are allowed to pass on.',
+            'Continue'
+        );
+        if (!agreed) return;
+        storage.write(reminderSeen, 'yes');
+    }
+    try {
+        await shareFile(fileNameFor(piece.title), await readFile(piece.id), 'application/vnd.recordare.musicxml');
+    } catch (error) {
+        await tell('Could not share', String(error instanceof Error ? error.message : error));
+    }
+}

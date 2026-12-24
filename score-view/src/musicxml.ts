@@ -1,0 +1,79 @@
+/** Reading and writing MusicXML files. Used by the app, so no browser-only features here. */
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+
+/** Returns the MusicXML text of a .musicxml, .xml or compressed .mxl file. */
+export function readMusicXml(data: Uint8Array): string {
+    const xml = isZip(data) ? readZip(data) : decode(data);
+    if (/<score-timewise[\s>]/.test(xml)) throw new Error('This older kind of MusicXML file (score-timewise) is not supported.');
+    if (!/<score-partwise[\s>]/.test(xml)) throw new Error('This is not a MusicXML score.');
+    return xml;
+}
+
+const isZip = (data: Uint8Array) => data[0] === 0x50 && data[1] === 0x4b;
+
+function readZip(data: Uint8Array): string {
+    const wanted = (name: string) => name === 'META-INF/container.xml' || /\.(musicxml|xml)$/i.test(name);
+    let files: Record<string, Uint8Array>;
+    try {
+        files = unzipSync(data, { filter: file => wanted(file.name) && file.originalSize < 100_000_000 });
+    } catch {
+        throw new Error('This file is damaged and cannot be opened.');
+    }
+    const container = files['META-INF/container.xml'];
+    const listed = container && /full-path\s*=\s*["']([^"']+)["']/.exec(strFromU8(container))?.[1];
+    const name = listed && files[listed] ? listed : Object.keys(files).find(f => !f.startsWith('META-INF'));
+    if (!name) throw new Error('There is no score in this file.');
+    return decode(files[name]);
+}
+
+function decode(data: Uint8Array): string {
+    const little = data[0] === 0xff && data[1] === 0xfe;
+    if (!little && !(data[0] === 0xfe && data[1] === 0xff)) return strFromU8(data).replace(/^\ufeff/, '');
+    // UTF-16, which some older programs write.
+    const parts: string[] = [];
+    for (let i = 2; i + 1 < data.length; i += 8192) {
+        const units: number[] = [];
+        for (let j = i; j < Math.min(i + 8192, data.length - 1); j += 2) {
+            units.push(little ? data[j] | (data[j + 1] << 8) : (data[j] << 8) | data[j + 1]);
+        }
+        parts.push(String.fromCharCode(...units));
+    }
+    return parts.join('').replace(/^(<\?xml[^>]*encoding=)(["'])utf-16\2/i, '$1$2UTF-8$2');
+}
+
+/** Packs MusicXML text as a compressed .mxl file. */
+export function writeMxl(xml: string): Uint8Array {
+    const container =
+        '<?xml version="1.0" encoding="UTF-8"?>\n<container><rootfiles>' +
+        '<rootfile full-path="score.musicxml" media-type="application/vnd.recordare.musicxml+xml"/></rootfiles></container>';
+    return zipSync({
+        // The standard asks for this one first and uncompressed.
+        mimetype: [strToU8('application/vnd.recordare.musicxml'), { level: 0 }],
+        'META-INF/container.xml': strToU8(container),
+        'score.musicxml': strToU8(xml)
+    });
+}
+
+/** Finds the title and composer; empty when the file does not say. */
+export function readHeader(xml: string): { title: string; composer: string } {
+    // Everything we want comes before the first bar.
+    const head = xml.slice(0, xml.search(/<measure[\s>]/) >>> 0).replace(/<!--[\s\S]*?-->/g, '');
+    const text = (pattern: RegExp) => unescape(pattern.exec(head)?.[1] ?? '');
+    return {
+        title: text(/<work-title[^>]*>([^<]*)</) || text(/<movement-title[^>]*>([^<]*)</),
+        composer: text(/<creator[^>]*type\s*=\s*["']composer["'][^>]*>([^<]*)</)
+    };
+}
+
+const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+function unescape(text: string): string {
+    return text
+        .replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex, decimal, name) => {
+            if (name) return entities[name] ?? all;
+            const code = hex ? parseInt(hex, 16) : Number(decimal);
+            return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+        })
+        .replace(/\s+/g, ' ')
+        .trim();
+}

@@ -1,0 +1,29 @@
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { tell } from '../dialogs';
+import { loadLibrary } from '../library';
+import { colours } from '../theme';
+
+export default function Layout() {
+    useEffect(() => {
+        loadLibrary().catch(error => tell('Could not read the library', String(error)));
+    }, []);
+    return (
+        <>
+            <StatusBar style="dark" />
+            <Stack
+                screenOptions={{
+                    headerStyle: { backgroundColor: colours.panel },
+                    headerTintColor: colours.accent,
+                    headerTitleStyle: { color: colours.text },
+                    contentStyle: { backgroundColor: colours.paper }
+                }}
+            >
+                <Stack.Screen name="index" options={{ title: 'Clefcatch' }} />
+                <Stack.Screen name="piece/[id]" options={{ headerShown: false }} />
+                <Stack.Screen name="details/[id]" options={{ title: 'Details' }} />
+            </Stack>
+        </>
+    );
+}

@@ -1,0 +1,199 @@
+# Clefcatch plan
+
+*Draft, 24 December 2026*
+
+Clefcatch is an open-source app for Android and iOS. You photograph your sheet music, the app turns it into digital notation, and you can play from it anywhere, with a score that fits a small screen and scrolls by itself.
+
+## Scope of version 1
+
+| Included | Left for later |
+|---|---|
+| Android and iOS | Tablet-specific layouts, web version |
+| Piano music, both hands | Other instruments, ensembles |
+| Scan from camera, photos or PDF | Handwritten music, lyrics, chord symbols |
+| Recognition on the phone, offline | Cloud recognition |
+| Check and correct the result | Full notation editor |
+| Library with search, tags and setlists | Sync between devices |
+| Scrolling at a set tempo, with optional sound | Following live playing by microphone |
+| Sharing files through the phone's share menu | Accounts, groups, public library |
+
+The app needs no account and no server.
+
+**Piano comes first:** printed music on two joined staves, with the left and right hands shown and played together. I found no support for lyrics or chord symbols in homr's code, so the digital version will lack them for now. The original photo is always kept, so nothing is lost for good.
+
+**Room for other instruments:** the library, player and engine must accept any number of instruments and staves from the start, even though we only test piano. This avoids a rewrite later.
+
+## How it works for the user
+
+1. **Scan.** The app finds the page edges, turns the photo upright, flattens it, removes print showing through from the back, and warns about blur or poor light. Several pages make one piece.
+2. **Recognise.** This runs in the background with visible progress. The photo is in the library and usable straight away.
+3. **Check.** The photo and the notation are shown together. Bars whose note lengths don't add up are marked.
+4. **Play.** Pick a tempo, get a count-in, and the score scrolls.
+5. **Share.** Send the piece as a standard MusicXML file that other music apps can open.
+
+## Main decisions
+
+### Recognition: build on homr
+
+[homr](https://github.com/liebharc/homr) handles phone photos and leads the other tools in its own published benchmark. [Andromr](https://github.com/aicelen/Andromr) shows that it can run on a phone, at about 30 seconds per page by its own estimate.
+
+Expect mistakes. homr's benchmark reports error scores of about 13–14% on two sets of printed scores (0% is perfect). That figure also counts details such as slurs, but it means the correction screen is a core feature.
+
+homr is written in Python, which is hard to ship well on iOS. We will move the parts we need into a **C++ library**, the "engine":
+
+- homr's main dependencies, OpenCV (image processing) and ONNX Runtime (runs the models), both have C++ versions for Android and iOS.
+- homr's application code is about 10,500 lines of Python. We need only part of it: finding the staves, flattening them, running the models and writing MusicXML.
+- The engine also builds as a desktop command-line tool. Automated tests can then compare its output with the original homr on the same images.
+- It does not depend on the app framework, so it survives if we ever change that.
+
+The model files are about 140 MB compressed at full precision. Smaller, lower-precision versions exist and need testing for accuracy.
+
+### App: React Native with TypeScript
+
+The score display libraries are strongest in JavaScript, so TypeScript lets the app and score view share one language. React Native, with the Expo toolkit, covers both platforms, and the C++ engine plugs in as a native module. Flutter would also work, but the score view would still be JavaScript, adding a language.
+
+### Score display: alphaTab, with Verovio as the fallback
+
+| | [alphaTab](https://github.com/CoderLine/alphaTab) | [Verovio](https://github.com/rism-digital/verovio) |
+|---|---|---|
+| Read homr's sample file (28 bars, 346 notes) | Yes | Yes, with warnings about slurs |
+| Single-line layout | Yes | Yes |
+| Built-in sound, cursor, looping, metronome, count-in | Yes | No, gives timing data only |
+| Licence | MPL-2.0 | LGPL-3.0 |
+
+alphaTab saves us building a player. It runs inside a web view in the app. Milestone 0 must confirm that piano music looks good and that scrolling is smooth on real phones.
+
+### Storage: plain files
+
+Each piece is a folder with the original photos, a MusicXML file and a small details file (title, composer, tags, playback settings). The app reads all the details files when it starts and searches them in memory. An earlier draft added a SQLite database for search, but a personal library is too small to need one. It can be added later without changing the folders. MusicXML is the master copy: corrections change it, and the display is redrawn from it. This is necessary because alphaTab cannot save MusicXML.
+
+## Playback mode
+
+Two layouts, both redrawn to fit the screen:
+
+- **Ribbon (landscape):** one endless line moves past a fixed marker about a third of the way across, so you can see what comes next.
+- **Lines (portrait):** two to four lines, depending on the screen and note size. A line is replaced only after you have played it, so nothing moves under your eyes.
+
+Behaviour in both:
+
+- Scrolling follows the audio clock, so sight and sound stay together.
+- Repeats are written out in playing order, so the view never jumps back.
+- Controls: tempo, note size, count-in, metronome, sound on or off, looping a section. A tap pauses. The screen stays on.
+- homr does not read tempo markings, so the user sets the tempo once and the app remembers it.
+
+**Photo mode** is the backup when recognition is poor. homr records roughly where each note sits on the photo, so the app can scroll the original image too, as long as the rhythm was read reasonably well.
+
+**Following live playing** comes after version 1. A melody instrument is a realistic first experiment; piano chords are much harder. Bluetooth page-turn pedals are a simpler hands-free option and should come first.
+
+## Sharing
+
+- **One piece:** a compressed MusicXML file (`.mxl`), readable by MuseScore and similar apps.
+- **A setlist:** a zip file with the pieces and their order.
+- **Receiving:** opening either file offers to add it to the library.
+
+Photos are left out unless the user adds them. Much sheet music is under copyright, so the app shows a short reminder on first share. Because files go directly between people, the project hosts no music.
+
+## Licences: settle before writing much code
+
+- **The whole project uses AGPL-3.0**, the same licence as homr. One licence for everything is simpler, and code can move freely between the app and the engine. homr must be credited.
+- **App Store risk:** the Free Software Foundation considers Apple's store terms incompatible with the GPL, and the AGPL has the same conflict, so changing licence does not solve this. We can add a store permission for our own code. For homr's code, only its copyright holders can. homr already has an exception for closed-source apps, but it does not mention app stores.
+- **Actions:** open a GitHub issue with homr (they ask not to be emailed about licences), and add our own store permission before accepting outside contributions.
+- homr's model files use CC BY-SA 4.0 and need a credit in the app. homr's licence notes also say that some of the training data terms leave open questions.
+
+This is a reading of the published terms, not legal advice.
+
+## Milestones
+
+Each milestone ends with a test that decides whether to go on.
+
+| | Work | Done when |
+|---|---|---|
+| **0. Prove the risky parts** | Run homr on 30 of our own phone photos of piano music. Show results in alphaTab and Verovio on real phones. Run the models on one Android phone and one iPhone. Ask homr about the App Store. | We know the accuracy, speed and memory use, and have picked the display library |
+| **1. Player** | App skeleton, library, MusicXML import, ribbon and lines playback, sharing | Someone can play a whole imported piece from a phone without touching it |
+| **2. Engine** | C++ version of homr, desktop tool, comparison tests | Output matches homr on the test images, within an agreed margin |
+| **3. Scan** | Camera, turning upright, page flattening, removing show-through, PDF import, background recognition | A printed page goes from photo to playing, offline, on both platforms |
+| **4. Correct** | Photo and notation together, bar checks, edits to pitch, length, accidentals, clef, key and time | A typical page can be fixed faster than typing it in |
+| **5. Release** | Setlists, photo mode, accessibility, credits, store listings | Public beta on both platforms |
+
+A test page for the two playback layouts is in [prototypes/playback](prototypes/playback/). Its code has moved into [score-view](score-view/), where all further work happens.
+
+### Milestone 1: status on 24 December 2026
+
+| Part | State |
+|---|---|
+| Import of `.mxl`, `.musicxml` and `.xml` files | Built |
+| Library with search, tags, renaming and deleting | Built |
+| Ribbon and lines playback, sound, tempo and note size remembered for each piece | Built |
+| Jumping to a bar, repeating a section | Built |
+| Sharing a piece as `.mxl` | Built |
+| Opening a file directly from another app, such as a chat | Not yet: Expo Go cannot do this, so it needs our own installable build |
+| Test on real phones | Not yet |
+
+The screens and player were tested in Chrome and WebKit (the engine behind Safari) at phone sizes. Saving files and the share menu use phone-only code, which has not been run yet.
+
+### Milestone 0: first recognition results
+
+Tested on 24 December 2026 with homr 1.0.0 on a Mac, using ten phone photos of printed piano arrangements (175 bars, about 3,150 notes). All are clean modern prints from one phone, so harder material may do worse.
+
+| Preparation of the photo | Pages with the right staves and bars |
+|---|---|
+| None (nine of ten photos were stored sideways) | 0 of 10 |
+| Turned upright | 6 of 10 |
+| Turned upright, faint marks removed | 10 of 10 |
+
+- **Sideways photos fail completely.** Phones often store a photo sideways when held flat over a page, so the app must find the right way up by itself.
+- **Print showing through from the back of the page** was read as extra staves. Turning faint marks white fixed this, but the setting is delicate: slightly weaker or stronger settings each broke at least one page. It was also chosen using these same photos, so it needs testing on new ones.
+- **Notes:** after preparation, a comparison by eye found about 15 wrong or missing notes, plus some missing ties. They were all in bars where the page curls towards the spine. Flattening the page is therefore the next thing to try.
+- **Bar-length check:** checking each hand separately caught two of the damaged bars, but it also flagged two correct bars where notes cross between the staves. It cannot find wrong pitches.
+- **Still open:** speed and memory use on phones, handling of poor light, and older or denser prints.
+
+The preparation script is in [prototypes/recognition](prototypes/recognition/).
+
+The player comes before scanning because it is useful by itself with existing MusicXML files, and it tests the main idea early. Milestones 1 and 2 are independent and can run side by side.
+
+## After version 1
+
+In rough order of priority:
+
+1. **Better recognition** (secondary goal). Milestone 0 gives us a list of the most common mistakes. We then work from cheap to expensive:
+   - better photos: cropping, lighting and blur warnings;
+   - rule-based fixes, such as bars whose note lengths don't add up;
+   - more training data and retraining. homr names data quality as the most important factor. Corrections that users choose to donate could help, but only for music that is free of copyright.
+
+   Improvements go back to homr where possible, so that we don't maintain a separate version of its models.
+2. **F-Droid.** See below.
+3. **More instruments:** single-staff instruments first, then ensembles with a choice of which parts to show. Transposing instruments such as clarinet need separate handling of written and sounding pitch.
+4. **Lyrics and chord symbols.** These need text recognition, plus matching each word or chord to its note.
+5. **Following live playing** by microphone.
+
+### What F-Droid would take
+
+F-Droid accepts only open-source components, which rules out Google's document scanner. Our own scanner is a modest job, because OpenCV is already in the engine:
+
+- find the page as the largest four-sided shape, then straighten it;
+- let the user drag the corners when that fails.
+
+homr also flattens each staff itself, so the page doesn't have to be perfectly flat. The larger unknown is packaging: every library in the app must meet F-Droid's rules, and we have not checked this yet.
+
+To keep the option open, version 1 puts the scanner behind a small interface so it can be swapped, and avoids other closed-source libraries.
+
+## Main risks
+
+| Risk | Response |
+|---|---|
+| Too many recognition errors | Measure in milestone 0; correction screen; photo mode; send improvements back to homr |
+| App Store licence conflict | Ask now; release on Android first if unresolved |
+| The C++ version falls behind homr | Follow tagged homr releases only; use the comparison tests to update |
+| Slow or memory-hungry on older phones | Lower-precision models, background processing, a stated minimum phone |
+| Scrolling stutters in the web view | Test in milestone 0; Verovio can also be built as native code |
+
+## Proposed repository layout
+
+```
+app/        React Native app (TypeScript)
+engine/     C++ recognition library and desktop tool
+score-view/ web page that shows and plays the score
+prototypes/ throwaway experiments
+testdata/   public domain photos with correct MusicXML
+docs/       design notes and contributor guide
+```

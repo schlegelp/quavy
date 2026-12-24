@@ -1,0 +1,43 @@
+import { strToU8, unzipSync, zipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import { readHeader, readMusicXml, writeMxl } from '../src/musicxml';
+
+const score = (head: string) => `<?xml version="1.0"?><score-partwise>${head}<part id="P1"><measure number="1"/></part></score-partwise>`;
+
+describe('reading files', () => {
+    it('reads back what it packs', () => {
+        const xml = score('<work><work-title>Für Elise</work-title></work>');
+        const packed = writeMxl(xml);
+        expect(Object.keys(unzipSync(packed))[0]).toBe('mimetype');
+        expect(readMusicXml(packed)).toBe(xml);
+    });
+    it('uses the file named in the container', () => {
+        const packed = zipSync({
+            'a.xml': strToU8('<other/>'),
+            'META-INF/container.xml': strToU8('<container><rootfiles><rootfile full-path="b.xml"/></rootfiles></container>'),
+            'b.xml': strToU8(score(''))
+        });
+        expect(readMusicXml(packed)).toBe(score(''));
+    });
+    it('reads UTF-16 longer than one block', () => {
+        const xml = score(`<work><work-title>${'Prélude '.repeat(2000)}</work-title></work>`);
+        const bytes = new Uint8Array(2 + xml.length * 2);
+        bytes.set([0xff, 0xfe]);
+        for (let i = 0; i < xml.length; i++) bytes.set([xml.charCodeAt(i) & 255, xml.charCodeAt(i) >> 8], 2 + i * 2);
+        expect(readMusicXml(bytes)).toBe(xml);
+    });
+    it('explains what is wrong', () => {
+        expect(() => readMusicXml(strToU8('hello'))).toThrow('not a MusicXML score');
+        expect(() => readMusicXml(new Uint8Array([0x50, 0x4b, 1, 2]))).toThrow('damaged');
+        expect(() => readMusicXml(zipSync({ 'readme.txt': strToU8('x') }))).toThrow('no score');
+    });
+});
+
+describe('title and composer', () => {
+    it('finds both and undoes escaping', () =>
+        expect(
+            readHeader(score('<work><work-title>Rock &amp; Roll &#233;</work-title></work><identification><creator type="composer">J. S.\n  Bach</creator></identification>'))
+        ).toEqual({ title: 'Rock & Roll é', composer: 'J. S. Bach' }));
+    it('falls back to the movement title', () =>
+        expect(readHeader(score('<work><work-title/></work><movement-title>Aria</movement-title>'))).toEqual({ title: 'Aria', composer: '' }));
+});

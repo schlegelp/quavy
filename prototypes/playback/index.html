@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Clefcatch playback test</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<main id="stage" aria-label="Score. Tap to play or pause.">
+  <div id="score"></div>
+  <div id="cursor" hidden></div>
+  <p id="message" role="status">Loading…</p>
+</main>
+<div id="progress"><div></div></div>
+<footer id="bar">
+  <div class="row">
+    <button id="restart" aria-label="Back to start">⏮&#xFE0E;</button>
+    <button id="play" class="main" disabled>Play</button>
+    <span class="stepper"><button id="slower" aria-label="Slower">−</button><output id="tempo">–</output><button id="faster" aria-label="Faster">+</button></span>
+    <span class="stepper size"><button id="smaller" aria-label="Smaller notes">−</button><output id="size">–</output><button id="larger" aria-label="Larger notes">+</button></span>
+  </div>
+  <div class="row">
+    <select id="piece" aria-label="Piece"></select>
+    <select id="layout" aria-label="Layout">
+      <option value="auto">Layout: auto</option>
+      <option value="ribbon">Ribbon</option>
+      <option value="lines">Lines</option>
+    </select>
+    <label><input type="checkbox" id="sound" checked> Sound</label>
+    <label><input type="checkbox" id="metronome"> Clicks</label>
+    <label><input type="checkbox" id="countin" checked> Count-in</label>
+  </div>
+</footer>
+<input type="file" id="file" accept=".mxl,.musicxml,.xml,application/vnd.recordare.musicxml,application/octet-stream" hidden>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

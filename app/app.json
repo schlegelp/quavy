@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Clefcatch",
+    "slug": "clefcatch",
+    "version": "0.1.0",
+    "scheme": "clefcatch",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#fffdf8",
+    "ios": { "supportsTablet": true },
+    "android": { "predictiveBackGestureEnabled": false },
+    "web": { "output": "single" },
+    "plugins": ["expo-router", "expo-sharing", "expo-asset"],
+    "experiments": { "typedRoutes": true }
+  }
+}

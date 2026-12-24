@@ -1,0 +1,11 @@
+{
+  "name": "clefcatch",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "workspaces": ["app", "score-view"],
+  "scripts": {
+    "start": "npm run build -w score-view && npm run start -w app",
+    "test": "npm test --workspaces",
+    "check": "npm run check --workspaces"
+  }
+}

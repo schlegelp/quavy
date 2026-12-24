@@ -1,0 +1,136 @@
+/**
+ * The user's pieces. Each one is a folder with score.mxl (the master copy) and
+ * details.json. All details are kept in memory, which is fast enough for a
+ * personal library, so there is no database to keep in step with the folders.
+ */
+import type { PlaySettings } from '@clefcatch/score-view/messages';
+import { readHeader, readMusicXml, writeMxl } from '@clefcatch/score-view/musicxml';
+import { useSyncExternalStore } from 'react';
+import { storage } from './storage';
+
+export interface Details {
+    title: string;
+    composer: string;
+    tags: string[];
+    added: string;
+    lastOpened?: string;
+    settings?: PlaySettings;
+}
+
+export interface Piece extends Details {
+    id: string;
+}
+
+/** Null until the library has been read. */
+let pieces: Piece[] | null = null;
+const listeners = new Set<() => void>();
+
+function set(next: Piece[]) {
+    pieces = next;
+    for (const listener of listeners) listener();
+}
+
+export function usePieces(): Piece[] | null {
+    return useSyncExternalStore(
+        listener => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        () => pieces,
+        () => pieces
+    );
+}
+
+const folder = (id: string) => `library/${id}`;
+const text = (data: Uint8Array) => new TextDecoder().decode(data);
+
+function save({ id, ...details }: Piece) {
+    storage.write(`${folder(id)}/details.json`, JSON.stringify(details, null, 2));
+}
+
+let loading: Promise<void> | null = null;
+
+export function loadLibrary(): Promise<void> {
+    loading ??= Promise.all(storage.folders('library').map(readPiece)).then(found => {
+        set([...(pieces ?? []), ...found.filter(p => p !== null)]);
+    });
+    return loading;
+}
+
+async function readPiece(id: string): Promise<Piece | null> {
+    try {
+        const data = await storage.read(`${folder(id)}/details.json`);
+        const details = data && JSON.parse(text(data));
+        if (typeof details?.title === 'string') return { composer: '', tags: [], added: '', ...details, id };
+    } catch {
+        // Fall through: the score itself still has the title and composer.
+    }
+    try {
+        const piece: Piece = { id, ...describe(await readScore(id), 'Untitled'), tags: [], added: new Date().toISOString() };
+        save(piece);
+        return piece;
+    } catch {
+        return null;
+    }
+}
+
+function describe(xml: string, fallback: string) {
+    const { title, composer } = readHeader(xml);
+    return { title: title || fallback, composer };
+}
+
+/** Adds a MusicXML file of any kind. Throws a readable error if it is not a score. */
+export function addPiece(data: Uint8Array, fileName: string): Piece {
+    const xml = readMusicXml(data);
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const name = fileName.replace(/\.(mxl|musicxml|xml)$/i, '').replace(/_+/g, ' ').trim();
+    const piece: Piece = { id, ...describe(xml, name || 'Untitled'), tags: [], added: new Date().toISOString() };
+    storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
+    save(piece);
+    set([...(pieces ?? []), piece]);
+    return piece;
+}
+
+export function changePiece(id: string, changes: Partial<Details>) {
+    const piece = pieces?.find(p => p.id === id);
+    if (!piece) return;
+    const changed = { ...piece, ...changes };
+    save(changed);
+    set(pieces!.map(p => (p.id === id ? changed : p)));
+}
+
+export function removePiece(id: string) {
+    storage.removeFolder(folder(id));
+    set((pieces ?? []).filter(p => p.id !== id));
+}
+
+/** The compressed file, as it is shared. */
+export async function readFile(id: string): Promise<Uint8Array> {
+    const data = await storage.read(`${folder(id)}/score.mxl`);
+    if (!data) throw new Error('The score file is missing.');
+    return data;
+}
+
+export async function readScore(id: string): Promise<string> {
+    return readMusicXml(await readFile(id));
+}
+
+const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Pieces that contain every word of the search, most recently used first. */
+export function search(all: Piece[], query: string): Piece[] {
+    const words = plain(query).split(/\s+/).filter(Boolean);
+    const recent = (p: Piece) => p.lastOpened ?? p.added;
+    return all
+        .filter(p => {
+            const content = plain([p.title, p.composer, ...p.tags].join(' '));
+            return words.every(word => content.includes(word));
+        })
+        .sort((a, b) => recent(b).localeCompare(recent(a)) || a.title.localeCompare(b.title));
+}
+
+/** A file name that every system accepts. */
+export function fileNameFor(title: string): string {
+    const safe = title.replace(/[\u0000-\u001f\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 80).trim();
+    return `${safe || 'Score'}.mxl`;
+}
