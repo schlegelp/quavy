@@ -94,24 +94,33 @@ function describe(xml: string, fallback: string) {
     return { title: title || fallback, composer };
 }
 
-/** Adds a MusicXML file of any kind. Throws a readable error if it is not a score. */
-export function addPiece(data: Uint8Array, fileName: string, tags: string[] = []): Piece {
-    const xml = readMusicXml(data);
-    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    const name = fileName.replace(/\.(mxl|musicxml|xml)$/i, '').replace(/_+/g, ' ').trim();
-    const piece: Piece = { id, ...describe(xml, name || 'Untitled'), tags, added: new Date().toISOString() };
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+function create(id: string, xml: string, details: Omit<Details, 'added'>): Piece {
+    const piece: Piece = { id, ...details, added: new Date().toISOString() };
     storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
     save(piece);
     set([...(pieces ?? []), piece]);
     return piece;
 }
 
+/** Adds a MusicXML file of any kind. Throws a readable error if it is not a score. */
+export function addPiece(data: Uint8Array, fileName: string, tags: string[] = []): Piece {
+    const xml = readMusicXml(data);
+    const name = fileName.replace(/\.(mxl|musicxml|xml)$/i, '').replace(/_+/g, ' ').trim();
+    return create(newId(), xml, { ...describe(xml, name || 'Untitled'), tags });
+}
+
 /** Adds a piece that was read from photos, and keeps the photos with it. */
 export async function addScan(xml: string, title: string, photos: string[], scan: Details['scan']): Promise<Piece> {
-    const piece = addPiece(new TextEncoder().encode(xml), title);
-    for (const [i, uri] of photos.entries()) await storage.copyIn(uri, `${folder(piece.id)}/photo-${i + 1}.jpg`);
-    changePiece(piece.id, { scan });
-    return { ...piece, scan };
+    const id = newId();
+    try {
+        for (const [i, uri] of photos.entries()) await storage.copyIn(uri, `${folder(id)}/photo-${i + 1}.jpg`);
+        return create(id, xml, { title, composer: '', tags: [], scan });
+    } catch (error) {
+        storage.removeFolder(folder(id));
+        throw error;
+    }
 }
 
 export function changePiece(id: string, changes: Partial<Details>) {
@@ -150,12 +159,14 @@ function inTurn<T>(action: () => Promise<T>): Promise<T> {
 /** Saves a corrected score. The first time, the uncorrected one is kept as original.mxl. */
 export const saveScore = (id: string, xml: string) =>
     inTurn(async () => {
-        if (!pieces?.some(p => p.id === id)) return;
-        const original = `${folder(id)}/original.mxl`;
-        // Ask for the file itself: the details may have been lost and rebuilt.
-        if (!(await storage.read(original))) storage.write(original, await readFile(id));
+        const piece = pieces?.find(p => p.id === id);
+        if (!piece) return;
+        if (!piece.corrected) {
+            const original = `${folder(id)}/original.mxl`;
+            if (!(await storage.read(original))) storage.write(original, await readFile(id));
+            changePiece(id, { corrected: true });
+        }
         storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
-        changePiece(id, { corrected: true });
     });
 
 /** Goes back to the score as it was before any corrections. */

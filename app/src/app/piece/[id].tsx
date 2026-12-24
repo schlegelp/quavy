@@ -1,5 +1,4 @@
 import { defaultSettings, type FromView, type ToView } from '@clefcatch/score-view/messages';
-import { useKeepAwake } from 'expo-keep-awake';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
@@ -18,7 +17,6 @@ export default function Player() {
     // While another screen is on top, the score view is closed. It opens again with any corrections.
     const isFocused = useIsFocused();
     const startAt = useRef(0);
-    useKeepAwake();
 
     useEffect(() => {
         if (!isFocused) return;

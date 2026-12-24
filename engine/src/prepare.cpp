@@ -50,7 +50,7 @@ bool isPaper(const cv::Mat& strip, const Colour& paper) {
 }
 
 /** Fills what lies beside the sheet, such as the corners of a desk, with the paper colour. */
-cv::Mat removeSurroundings(const cv::Mat& crop, const std::vector<cv::Point>& sheet, const std::vector<cv::Vec3b>& paper,
+cv::Mat removeSurroundings(cv::Mat crop, const std::vector<cv::Point>& sheet, const std::vector<cv::Vec3b>& paper,
                            const Colour& paperTone) {
     cv::Mat beside(crop.size(), CV_8U, cv::Scalar(1));
     std::vector<cv::Point> hull;
@@ -82,16 +82,16 @@ cv::Mat removeSurroundings(const cv::Mat& crop, const std::vector<cv::Point>& sh
     }
     // Include the pixels at the edge, which mix paper and background.
     cv::dilate(background, background, cv::Mat::ones(5, 5, CV_8U));
-    cv::Mat result = crop.clone();
-    result.setTo(cv::Scalar(static_cast<uchar>(paperColour[0]), static_cast<uchar>(paperColour[1]), static_cast<uchar>(paperColour[2])),
+    crop.setTo(cv::Scalar(static_cast<uchar>(paperColour[0]), static_cast<uchar>(paperColour[1]), static_cast<uchar>(paperColour[2])),
                  background & beside);
-    return result;
+    return crop;
 }
 
 }  // namespace
 
 cv::Mat cropToPaper(const cv::Mat& photo, cv::Point& origin) {
     origin = {0, 0};
+    if (photo.channels() == 1) return photo;  // The paper is found by its colour.
     cv::Mat grey;
     cv::cvtColor(photo, grey, cv::COLOR_BGR2GRAY);
     std::array<int, 256> histogram{};
@@ -206,28 +206,29 @@ cv::Mat scaleToModelWidth(const cv::Mat& image) {
     constexpr int half = 1 << (precisionBits - 1);
 
     const auto across = weightsFor(image.cols, target);
-    cv::Mat wide(image.rows, target, CV_8UC3);
+    const int channels = image.channels();
+    cv::Mat wide(image.rows, target, image.type());
     cv::parallel_for_(cv::Range(0, image.rows), [&](const cv::Range& range) {
         for (int y = range.start; y < range.end; y++) {
-            const auto* from = image.ptr<cv::Vec3b>(y);
-            auto* to = wide.ptr<cv::Vec3b>(y);
+            const auto* from = image.ptr<uchar>(y);
+            auto* to = wide.ptr<uchar>(y);
             for (int x = 0; x < target; x++) {
                 const auto& w = across[static_cast<size_t>(x)];
                 cv::Vec3i sum(half, half, half);
                 for (size_t k = 0; k < w.values.size(); k++) {
-                    const auto& p = from[w.first + static_cast<int>(k)];
-                    for (int c = 0; c < 3; c++) sum[c] += p[c] * w.values[k];
+                    const auto* p = from + (w.first + static_cast<int>(k)) * channels;
+                    for (int c = 0; c < channels; c++) sum[c] += p[c] * w.values[k];
                 }
-                to[x] = {toByte(sum[0]), toByte(sum[1]), toByte(sum[2])};
+                for (int c = 0; c < channels; c++) *to++ = toByte(sum[c]);
             }
         }
     });
     if (height == image.rows) return wide;
 
     const auto down = weightsFor(image.rows, height);
-    cv::Mat result(height, target, CV_8UC3);
+    cv::Mat result(height, target, image.type());
     cv::parallel_for_(cv::Range(0, height), [&](const cv::Range& range) {
-        std::vector<int> sums(static_cast<size_t>(target) * 3);
+        std::vector<int> sums(static_cast<size_t>(target * channels));
         for (int y = range.start; y < range.end; y++) {
             const auto& w = down[static_cast<size_t>(y)];
             std::fill(sums.begin(), sums.end(), half);
@@ -275,13 +276,12 @@ cv::Mat removeFaintMarks(const cv::Mat& photo) {
             to[x] = static_cast<uchar>(std::clamp((brightness - black) / (white - black), 0.f, 1.f) * 255);
         }
     }
-    cv::cvtColor(result, result, cv::COLOR_GRAY2BGR);
     return result;
 }
 
 cv::Mat evenOutContrast(const cv::Mat& image) {
-    cv::Mat grey, result;
-    cv::cvtColor(image, grey, cv::COLOR_BGR2GRAY);
+    cv::Mat grey = image, result;
+    if (image.channels() == 3) cv::cvtColor(image, grey, cv::COLOR_BGR2GRAY);
     cv::createCLAHE(1.0, cv::Size(8, 8))->apply(grey, result);
     return result;
 }

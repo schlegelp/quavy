@@ -4,16 +4,15 @@
  * the bars from before.
  */
 import {
-    all, alterOf, type Bar, barLength, beamAgain, child, children, closestLength, closeUp, type Event, firstStaff, hasTie, insert, isRest, keyAlter,
-    type Length, lineOf, make, midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, setLength, setPitch, staffOf, textOf, type Voice,
-    writeBar
+    alterOf, type Bar, barLength, beamAgain, closestLength, closeUp, type Event, firstStaff, hasTie, insert, isRest, keyAlter, type Length, lineOf,
+    midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, setLength, setPitch, staffOf, type Voice, writeBar
 } from './bar';
 import { findProblem } from './check';
 import {
-    barLengthIn, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, lengthOfTime, readTime, restore, type State, stateAfter,
-    stateAtStart, writeSign
+    barLengthIn, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, lengthOfTime, readTime, removeFromBarline, repeatsOf, restore,
+    type State, stateAfter, stateAtStart, writeSign
 } from './signs';
-import { parseScore, removeFromBarline } from './unfold';
+import { all, child, children, make, parseScore, textOf } from './xml';
 
 /** Points at a note within a bar. */
 export interface Place {
@@ -39,7 +38,7 @@ export interface PhotoPoint {
     y: number;
 }
 
-export interface Signs {
+interface Signs {
     fifths: number;
     beats: number;
     beatType: number;
@@ -182,20 +181,17 @@ export class Correction {
             if (!own.has('divisions#')) wanted.set('divisions#', make(measure, 'divisions', String(QUARTER)));
             this.continueOctaves(part, bar, measure);
             // Ties to bars that are not shown would be drawn into nothing.
-            for (const note of children(measure, 'note')) if (!this.hasBothEnds(measure, note)) removeTies(note);
+            const content = readBar(measure);
+            for (const place of this.notes(bar).filter(n => n.part === part)) {
+                for (const type of ['start', 'stop'] as const) {
+                    if (this.tiedTo(bar, place, type)?.bar !== bar) removeTie(noteIn(content, place)!.note, type);
+                }
+            }
             restore(measure, wanted, new Map());
             copy.append(measure);
             root.append(copy);
         });
         return new XMLSerializer().serializeToString(root);
-    }
-
-    private hasBothEnds(measure: Element, note: Element): boolean {
-        const types = children(note, 'tie').map(t => t.getAttribute('type'));
-        if (!types.length) return true;
-        const same = children(measure, 'note').filter(n => midiOf(n) === midiOf(note) && textOf(n, 'voice') === textOf(note, 'voice'));
-        const i = same.indexOf(note);
-        return (!hasTie(note, 'start') || (!!same[i + 1] && hasTie(same[i + 1], 'stop'))) && (!hasTie(note, 'stop') || (!!same[i - 1] && hasTie(same[i - 1], 'start')));
     }
 
     /** An "8va" line that began in an earlier bar still changes how this bar is written. */
@@ -258,10 +254,19 @@ export class Correction {
 
     /** What the buttons need to know about the selected note. */
     describe(bar: number, place: Place): (Length & { isRest: boolean; alter: number; isTied: boolean; isGrace: boolean }) | null {
-        const event = readBar(this.bars[place.part][bar]).voices[place.voice]?.events[place.event];
-        const note = event?.notes[place.note];
-        if (!note) return null;
+        const found = this.find(bar, place);
+        if (!found) return null;
+        const { event, note } = found;
         return { ...readLength(event), isRest: isRest(note), alter: alterOf(note), isTied: hasTie(note, 'start'), isGrace: event.isGrace };
+    }
+
+    private find(bar: number, place: Place): { event: Event; note: Element } | null {
+        const measure = this.bars[place.part]?.[bar];
+        return measure ? noteIn(readBar(measure), place) : null;
+    }
+
+    private elementAt(bar: number, place: Place): Element | null {
+        return this.find(bar, place)?.note ?? null;
     }
 
     startsNewLine(bar: number): boolean {
@@ -270,13 +275,13 @@ export class Correction {
     }
 
     signs(bar: number): Signs {
-        const repeats = all(this.bars[0][bar], 'repeat').map(r => r.getAttribute('direction'));
+        const states = this.bars.map((_, part) => this.stateIn(part, bar));
         return {
-            fifths: this.fifths(0, bar),
-            ...readTime(this.stateIn(0, bar)),
-            clefs: this.staves.map((count, part) => Array.from({ length: count }, (_, i) => clefName(clefIn(this.stateIn(part, bar), i + 1)))),
-            repeatStart: repeats.includes('forward'),
-            repeatEnd: repeats.includes('backward')
+            fifths: fifthsIn(states[0]),
+            ...readTime(states[0]),
+            clefs: states.map((state, part) => Array.from({ length: this.staves[part] }, (_, i) => clefName(clefIn(state, i + 1)))),
+            repeatStart: repeatsOf(this.bars[0][bar], 'forward').length > 0,
+            repeatEnd: repeatsOf(this.bars[0][bar], 'backward').length > 0
         };
     }
 
@@ -300,7 +305,7 @@ export class Correction {
     }
 
     private isBesideRepeat(bar: number): boolean {
-        const has = (b: number, direction: string) => this.bars.some(m => m[b] && all(m[b], 'repeat').some(r => r.getAttribute('direction') === direction));
+        const has = (b: number, direction: 'forward' | 'backward') => this.bars.some(m => m[b] && repeatsOf(m[b], direction).length);
         return has(bar, 'backward') || has(bar, 'forward') || has(bar - 1, 'backward') || has(bar + 1, 'forward');
     }
 
@@ -341,10 +346,6 @@ export class Correction {
         return beatType === 8 && beats % 3 === 0 ? QUARTER * 1.5 : QUARTER;
     }
 
-    private infoAt(bar: number, place: Place): NoteInfo {
-        return this.notes(bar).find(n => isSame(n, place))!;
-    }
-
     /** Moves a note by lines and spaces; +1 is one step up. It gets the sharp or flat that applies there. */
     movePitch(bar: number, place: Place, by: number): boolean {
         return this.step(() => {
@@ -359,26 +360,23 @@ export class Correction {
     /** Sets a sharp (1), flat (-1) or natural (0). As in print, it counts until the end of the bar. */
     setAlter(bar: number, place: Place, alter: number): boolean {
         return this.step(() => {
-            const line = this.lineAt(bar, place);
-            const info = this.describe(bar, place);
-            if (line === null || !info || info.alter === alter) return false;
-            const { start, staff } = this.infoAt(bar, place);
+            const found = this.find(bar, place);
+            const line = found && lineOf(found.note);
+            if (!found || line === null) return false;
+            const old = alterOf(found.note);
+            const staff = staffOf(found.note);
+            if (old === alter) return false;
             // Later notes on the line follow, up to one with its own sign or one that already differed.
             const followers = this.notes(bar)
-                .filter(n => n.part === place.part && n.staff === staff && n.start > start && this.lineAt(bar, n) === line)
+                .filter(n => n.part === place.part && n.staff === staff && n.start > found.event.start && this.lineAt(bar, n) === line)
                 .sort((a, b) => a.start - b.start);
             const end = followers.findIndex(n => {
                 const el = this.elementAt(bar, n)!;
-                return !!child(el, 'accidental') || alterOf(el) !== info.alter;
+                return !!child(el, 'accidental') || alterOf(el) !== old;
             });
             for (const note of [place, ...followers.slice(0, end < 0 ? undefined : end)]) this.setPitchAt(bar, note, line, alter);
             return true;
         });
-    }
-
-    private elementAt(bar: number, place: Place): Element | null {
-        const measure = this.bars[place.part]?.[bar];
-        return (measure && readBar(measure).voices[place.voice]?.events[place.event]?.notes[place.note]) ?? null;
     }
 
     private lineAt(bar: number, place: Place): number | null {
@@ -392,10 +390,10 @@ export class Correction {
 
     /** The sharp or flat that a note without its own sign would have here. */
     private alterInForce(bar: number, place: Place, line: number): number {
-        const { start, staff } = this.infoAt(bar, place);
+        const { event: here, note } = this.find(bar, place)!;
         let alter = keyAlter(line, this.fifths(place.part, bar));
-        for (const { el, event } of notesInOrder(readBar(this.bars[place.part][bar]), staff)) {
-            if (event.start >= start) break;
+        for (const { el, event } of notesInOrder(readBar(this.bars[place.part][bar]), staffOf(note))) {
+            if (event.start >= here.start) break;
             if (lineOf(el) === line && !hasTie(el, 'stop')) alter = alterOf(el);
         }
         return alter;
@@ -507,9 +505,10 @@ export class Correction {
 
     /** Only within step(). The new note has the pitch of the note before, or sits on the middle line. */
     private makeNote(bar: number, place: Place): Place | null {
-        const { start, staff } = this.infoAt(bar, place);
+        const { event: here, note } = this.find(bar, place)!;
+        const staff = staffOf(note);
         const before = this.notes(bar)
-            .filter(n => n.part === place.part && n.staff === staff && n.midi !== null && n.start < start)
+            .filter(n => n.part === place.part && n.staff === staff && n.midi !== null && n.start < here.start)
             .sort((a, b) => b.start - a.start)[0];
         const clef = clefIn(this.stateIn(place.part, bar), staff);
         const line = (before && this.lineAt(bar, before)) ?? bottomLine(clef) + 4;
@@ -574,17 +573,17 @@ export class Correction {
     }
 
     private chordAt(bar: number, place: Place) {
-        const notes = readBar(this.bars[place.part][bar]).voices[place.voice].events[place.event].notes;
-        return notes.map((el, note) => ({ el, at: { ...place, note } }));
+        return this.find(bar, place)!.event.notes.map((el, note) => ({ el, at: { ...place, note } }));
     }
 
     /** Removes a note. If it stood alone, the notes after it move forwards. */
     deleteNote(bar: number, place: Place): Place | null {
         return this.step(() => {
-            if (!this.elementAt(bar, place)) return null;
+            const note = this.elementAt(bar, place);
+            if (!note) return null;
+            const staff = staffOf(note);
             this.untie(bar, place);
-            const { staff } = this.infoAt(bar, place);
-            const voices = this.changeEvent(bar, place, (event, voice, content) => {
+            const isVoiceLeft = this.changeEvent(bar, place, (event, voice, content) => {
                 if (event.notes.length > 1) {
                     const [gone] = event.notes.splice(place.note, 1);
                     const first = event.notes[0];
@@ -595,14 +594,13 @@ export class Correction {
                 } else voice.events.splice(place.event, 1);
                 const isEmpty = !voice.events.some(e => e.notes.length);
                 if (isEmpty) content.voices.splice(place.voice, 1);
-                return { left: isEmpty ? 0 : voice.events.length };
+                return !isEmpty;
             });
-            if (!voices) return null;
             this.fillEmptyStaves(this.open(place.part, bar), place.part, bar);
             this.writeAccidentals(place.part, bar);
             // Select a note nearby.
             const rest = this.notes(bar).filter(n => n.part === place.part);
-            const same = rest.filter(n => n.voice === place.voice && voices.left);
+            const same = isVoiceLeft ? rest.filter(n => n.voice === place.voice) : [];
             return (
                 same.find(n => n.event === place.event && n.note === Math.min(place.note, same.filter(s => s.event === n.event).length - 1)) ??
                 same.at(-1) ??
@@ -652,9 +650,7 @@ export class Correction {
 
     private dropTie(bar: number, place: Place, type: 'start' | 'stop') {
         this.open(place.part, bar);
-        const note = this.elementAt(bar, place)!;
-        for (const tie of children(note, 'tie')) if (tie.getAttribute('type') === type) tie.remove();
-        removeNotation(note, 'tied', type);
+        removeTie(this.elementAt(bar, place)!, type);
     }
 
     /** Removes the ties on both sides of a note, at both of their ends. */
@@ -749,7 +745,7 @@ export class Correction {
             const direction = side === 'start' ? 'forward' : 'backward';
             this.bars.forEach((_, part) => {
                 const measure = this.open(part, bar);
-                for (const repeat of all(measure, 'repeat')) if (repeat.getAttribute('direction') === direction) removeFromBarline(repeat);
+                for (const repeat of repeatsOf(measure, direction)) removeFromBarline(repeat);
                 if (!on) return;
                 let line = children(measure, 'barline').find(b => (b.getAttribute('location') ?? 'right') === location);
                 if (!line) {
@@ -807,6 +803,12 @@ export class Correction {
 // ------------------------------------------------------------------- Helpers
 
 const accidentalNames = ['flat-flat', 'flat', 'natural', 'sharp', 'double-sharp'];
+
+function noteIn(bar: Bar, place: Place): { event: Event; note: Element } | null {
+    const event = bar.voices[place.voice]?.events[place.event];
+    const note = event?.notes[place.note];
+    return note ? { event, note } : null;
+}
 
 export const isSame = (a: Place, b: Place) => a.part === b.part && a.voice === b.voice && a.event === b.event && a.note === b.note;
 
@@ -880,9 +882,9 @@ function bare(note: Element): Element {
     return copy;
 }
 
-function removeTies(note: Element) {
-    remove(note, 'tie');
-    removeNotation(note, 'tied');
+function removeTie(note: Element, type: 'start' | 'stop') {
+    for (const tie of children(note, 'tie')) if (tie.getAttribute('type') === type) tie.remove();
+    removeNotation(note, 'tied', type);
 }
 
 function photoPoint(note: Element): PhotoPoint | null {

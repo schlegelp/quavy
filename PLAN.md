@@ -153,6 +153,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 | Removing show-through | Built, always on |
 | Keeping the photos with the piece | Built. They are not shown yet |
 | Finding the page edges, flattening the whole page, blur and light warnings | Not yet |
+| Cropping away the table around a page | Not active in the app. The engine finds the paper by its colour, but show-through is removed first, which turns the photo grey. All test results so far are without cropping. Doing it first may help and needs a test |
 | Reading in the background | Not yet: the app must stay open |
 | PDF import | Not yet |
 | iPhone | Not yet |

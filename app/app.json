@@ -22,8 +22,6 @@
     "web": { "output": "single" },
     "plugins": [
       "expo-router",
-      "expo-sharing",
-      "expo-asset",
       [
         "expo-image-picker",
         {

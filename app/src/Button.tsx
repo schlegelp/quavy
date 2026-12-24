@@ -4,15 +4,17 @@ import { colours } from './theme';
 interface Props {
     label: string;
     onPress(): void;
+    disabled?: boolean;
     kind?: 'main' | 'plain' | 'danger';
 }
 
-export function Button({ label, onPress, kind = 'plain' }: Props) {
+export function Button({ label, onPress, disabled, kind = 'plain' }: Props) {
     return (
         <Pressable
             accessibilityRole="button"
             onPress={onPress}
-            style={({ pressed }) => [styles.button, kind === 'main' && styles.main, pressed && styles.pressed]}
+            disabled={disabled}
+            style={({ pressed }) => [styles.button, kind === 'main' && styles.main, (pressed || disabled) && styles.pressed]}
         >
             <Text style={[styles.label, kind === 'main' && styles.mainLabel, kind === 'danger' && styles.danger]}>{label}</Text>
         </Pressable>

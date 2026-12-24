@@ -27,7 +27,6 @@ You need:
 npm install
 cd app
 npx expo prebuild --platform android --no-install
-echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 cd android
 NODE_ENV=production ./gradlew :app:assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk

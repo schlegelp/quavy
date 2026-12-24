@@ -1,7 +1,7 @@
 /** Checks whether the notes of a bar add up. */
 import { type Bar, firstStaff, staffOf, type Voice } from './bar';
 
-export interface PartBar {
+interface PartBar {
     bar: Bar;
     staves: number;
 }

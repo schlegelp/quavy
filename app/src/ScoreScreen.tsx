@@ -1,3 +1,4 @@
+import { useKeepAwake } from 'expo-keep-awake';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,8 +13,9 @@ interface Props {
     children: ReactNode;
 }
 
-/** A screen without a title bar, filled by a score view. */
+/** A screen without a title bar, filled by a score view. The phone stays awake. */
 export function ScoreScreen({ background, problem, children }: Props) {
+    useKeepAwake();
     const { top, bottom, left, right } = useSafeAreaInsets();
     return (
         <View style={{ flex: 1, backgroundColor: background, paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }}>

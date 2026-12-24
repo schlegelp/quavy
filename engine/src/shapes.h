@@ -17,7 +17,6 @@ struct Shape {
     std::shared_ptr<const std::vector<cv::Point>> contour;
     /** Equal for staff line pieces that are the same; see numberFragments(). */
     int id = -1;
-    bool ellipse = false;
 
     static Shape box(double x, double y, double width, double height, double angle, std::shared_ptr<const std::vector<cv::Point>> contour = nullptr);
     static Shape boxAround(std::vector<cv::Point> contour);
@@ -30,6 +29,7 @@ struct Shape {
 
     Shape moved(double dx) const;
     Shape taller(double by) const;
+    /** Only for ellipses. */
     Shape thicker(double by) const;
 
     /** Height of the centre line at another x, following the slope. */

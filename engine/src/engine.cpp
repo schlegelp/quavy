@@ -63,7 +63,7 @@ Engine::Engine(const std::string& modelFolder) : models(std::make_unique<Models>
 Engine::~Engine() = default;
 
 Page Engine::findStaves(cv::Mat photo) {
-    if (photo.empty() || photo.type() != CV_8UC3) throw std::invalid_argument("Expected a colour photo with 8 bits per channel.");
+    if (photo.empty() || (photo.type() != CV_8UC3 && photo.type() != CV_8U)) throw std::invalid_argument("Expected a grey or colour photo with 8 bits per channel.");
     Page page;
     photo = cropToPaper(photo, page.cropOrigin);
     page.image = evenOutContrast(scaleToModelWidth(photo));
@@ -85,22 +85,16 @@ Page Engine::findStaves(cv::Mat photo) {
     auto lines = findBoxes(upright, {.minWidth = 1, .minHeight = 5}, false);
 
     fragments = splitWideFragments(fragments);
-    const auto notes = pairWithStems(heads, stems);
+    const auto headStems = stemsOf(heads, stems);
     std::vector<double> headHeights;
-    std::vector<Shape> pairedHeads, pairedStems;
-    for (const auto& n : notes) {
-        headHeights.push_back(n.head.height);
-        pairedHeads.push_back(n.head);
-        if (n.stem) pairedStems.push_back(*n.stem);
-    }
-    const double unit = notes.empty() ? unitFromClefs(fragments, clefs) : median(headHeights);
+    for (const auto& h : heads) headHeights.push_back(h.height);
+    const double unit = heads.empty() ? unitFromClefs(fragments, clefs) : median(headHeights);
     if (unit <= 0) return page;
 
-    std::erase_if(lines, [&](const Shape& l) { return l.touchesAny(pairedHeads) || l.touchesAny(pairedStems); });
+    std::erase_if(lines, [&](const Shape& l) { return l.touchesAny(heads) || l.touchesAny(headStems); });
     const auto barLines = pickBarLines(lines, unit);
     auto staves = clefcatch::findStaves(fragments, clefs, barLines, masks.staff, masks.symbols);
     addBarLines(staves, barLines);
-    addNotes(staves, notes, masks.noteHeads);
     Model pieces = models->load("staff_pieces"), relations = models->load("staff_relations");
     page.systems = groupStaves(relations, joinPieces(pieces, staves, masks, page.image), masks, page.image);
     return page;

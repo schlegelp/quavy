@@ -72,8 +72,7 @@ Part leadingSigns(const Part& symbols, const std::vector<const char*>& kinds) {
 /** Rests for a hidden staff, with the same bars as a visible one. */
 Part restsLike(const Part& shown, bool grand, Part clefs) {
     Part result = std::move(clefs);
-    for (const auto& s : leadingSigns(shown, {"keySignature", "timeSignature"}))
-        if (s.rhythm != "chord") result.push_back(s);
+    for (const auto& s : leadingSigns(shown, {"keySignature", "timeSignature"})) result.push_back(s);
     const auto rest = [](const char* position) {
         Symbol s{"measureRest"};
         s.position = position;
@@ -169,8 +168,7 @@ std::vector<Part> joinPages(const std::vector<std::vector<Part>>& pages) {
         // Extra parts, such as a voice, are printed above the piano, so count from below.
         const size_t missing = result.size() - page.size();
         for (size_t i = 0; i < result.size(); i++) {
-            const auto isLower = [](const Symbol& s) { return s.isLower(); };
-            const Part rests = i < missing ? restsLike(page[0], std::any_of((*fullest)[i].begin(), (*fullest)[i].end(), isLower), {}) : Part{};
+            const Part rests = i < missing ? restsLike(page[0], hasLowerStaff((*fullest)[i]), {}) : Part{};
             const Part& symbols = i < missing ? rests : page[i - missing];
             result[i].insert(result[i].end(), symbols.begin(), symbols.end());
         }

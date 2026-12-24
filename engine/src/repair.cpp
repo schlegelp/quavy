@@ -275,7 +275,6 @@ std::vector<StaffPtr> split(const Staff& staff) {
     auto upper = std::make_shared<Staff>(std::move(above)), lower = std::make_shared<Staff>(std::move(below));
     const double middle = median(middles);
     for (const auto& b : staff.barLines) (b.y < middle ? upper : lower)->barLines.push_back(b);
-    for (const auto& n : staff.notes) (n.y < middle ? upper : lower)->notes.push_back(n);
     return {upper, lower};
 }
 

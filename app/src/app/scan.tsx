@@ -17,6 +17,8 @@ export default function Scan() {
     /** From 0 to 1 while reading, otherwise null. */
     const [progress, setProgress] = useState<number | null>(null);
     const isReading = progress !== null;
+    /** Checking a photo takes a moment. Until all are there, reading would miss some. */
+    const [isAdding, setAdding] = useState(false);
 
     useEffect(() => {
         const events = engine?.addListener('progress', ({ share }) => setProgress(share));
@@ -40,6 +42,7 @@ export default function Scan() {
                     ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 1 })
                     : await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, allowsMultipleSelection: true, orderedSelection: true });
             if (picked.canceled) return;
+            setAdding(true);
             for (const { uri } of picked.assets) {
                 // When a phone lies flat over a page, photos usually have the top of the page on the right.
                 const turns = (await engine!.isSideways(uri)) ? 3 : 0;
@@ -47,6 +50,8 @@ export default function Scan() {
             }
         } catch (error) {
             await tell('Could not add the photo', messageOf(error));
+        } finally {
+            setAdding(false);
         }
     };
 
@@ -110,7 +115,7 @@ export default function Scan() {
                         placeholder="Title of the piece"
                         placeholderTextColor={colours.quiet}
                     />
-                    <Button kind="main" label="Read the music" onPress={() => void read()} />
+                    <Button kind="main" label={isAdding ? 'Adding photos…' : 'Read the music'} disabled={isAdding} onPress={() => void read()} />
                 </>
             )}
         </ScrollView>

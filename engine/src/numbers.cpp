@@ -3,7 +3,6 @@
 
 #include <array>
 #include <cmath>
-#include <map>
 #include <opencv2/imgproc.hpp>
 #include <set>
 
@@ -130,12 +129,10 @@ void readTimeSignatures(Model& model, const cv::Mat& image, const Lines& lines, 
 
 // ------------------------------------------------ Rests over several bars
 
-bool takesTime(const Symbol& s) { return s.isTimed() && !s.isGrace(); }
-
 /** The numbers of the symbols in each bar. */
 std::vector<std::vector<size_t>> barsOf(const std::vector<Symbol>& symbols) {
     std::vector<std::vector<size_t>> bars(1);
-    const auto hasTime = [&](const std::vector<size_t>& bar) { return std::any_of(bar.begin(), bar.end(), [&](size_t i) { return takesTime(symbols[i]); }); };
+    const auto hasTime = [&](const std::vector<size_t>& bar) { return std::any_of(bar.begin(), bar.end(), [&](size_t i) { return symbols[i].takesTime(); }); };
     for (size_t i = 0; i < symbols.size(); i++) {
         if (!symbols[i].isBarline()) bars.back().push_back(i);
         else if (hasTime(bars.back())) bars.emplace_back();
@@ -178,7 +175,7 @@ std::vector<Span> barSpans(const cv::Mat& image, const Lines& lines, const Staff
         if (edges[i + 1] - edges[i] > 2 * lines.unit) spans.emplace_back(edges[i], edges[i + 1]);
     // A bar line before the first note, such as a repeat sign, has no bar before it.
     for (const auto& s : symbols) {
-        if (takesTime(s)) break;
+        if (s.takesTime()) break;
         if (!s.isBarline()) continue;
         if (!spans.empty()) spans.erase(spans.begin());
         break;
@@ -191,7 +188,7 @@ std::optional<size_t> fullBarRest(const std::vector<Symbol>& symbols, const std:
     std::optional<size_t> longest;
     for (size_t i : bar) {
         const Symbol& s = symbols[i];
-        if (!takesTime(s)) continue;
+        if (!s.takesTime()) continue;
         if (!s.is("rest")) return std::nullopt;
         if (!longest || (!symbols[*longest].isMultiRest() && (s.isMultiRest() || s.duration().length > symbols[*longest].duration().length))) longest = i;
     }
@@ -209,7 +206,7 @@ void readLongRests(Model& model, const cv::Mat& image, const Lines& lines, const
         Fraction total;
         int count = 0;
         for (size_t i : bar) {
-            if (!takesTime(symbols[i])) continue;
+            if (!symbols[i].takesTime()) continue;
             total += symbols[i].duration().length;
             count++;
         }

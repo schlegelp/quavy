@@ -1,24 +1,21 @@
 /** Clefs, keys, time signatures and other things that stay in force until they change. */
-import { all, child, children, make, QUARTER, readBar, textOf } from './bar';
+import { QUARTER, readBar } from './bar';
+import { all, child, children, make, textOf } from './xml';
 
 /** What is in force at some point: clefs, key, time signature, units and tempo. */
 export type State = Map<string, Element>;
 
 const stateOrder = ['divisions', 'key', 'time', 'staves', 'clef'];
 
-function updateState(state: State, measure: Element) {
+/** What is in force after a bar, given what was in force before it. */
+export function stateAfter(before: State, measure: Element): State {
+    const state = new Map(before);
     for (const el of all(measure, 'attributes').flatMap(a => [...a.children])) {
         if (stateOrder.includes(el.tagName)) state.set(`${el.tagName}#${el.getAttribute('number') ?? ''}`, el);
     }
     for (const sound of all(measure, 'sound')) {
         if (sound.hasAttribute('tempo')) state.set('tempo', sound);
     }
-}
-
-/** What is in force after a bar, given what was in force before it. */
-export function stateAfter(before: State, measure: Element): State {
-    const state = new Map(before);
-    updateState(state, measure);
     return state;
 }
 
@@ -117,7 +114,7 @@ export function fifthsIn(state: State): number {
 export type Clef = 'treble' | 'bass' | 'other';
 export const clefs = { treble: ['G', '2'], bass: ['F', '4'] } as const;
 
-export const clefStaff = (clef: Element) => Number(clef.getAttribute('number')) || 1;
+const clefStaff = (clef: Element) => Number(clef.getAttribute('number')) || 1;
 
 export function clefIn(state: State, staff: number): Element | undefined {
     return state.get(`clef#${staff}`) ?? (staff === 1 ? state.get('clef#') : undefined);
@@ -144,4 +141,17 @@ export function clefTimes(measure: Element, staff: number): number[] {
         .extras.filter(e => e.node.nodeType === 1 && children(e.node as Element, 'clef').some(c => clefStaff(c) === staff))
         .map(e => e.at)
         .sort((a, b) => a - b);
+}
+
+// ------------------------------------------------------------ Repeat signs
+
+export const repeatsOf = (measure: Element, direction: 'forward' | 'backward') => all(measure, 'repeat').filter(r => r.getAttribute('direction') === direction);
+
+/** Removes a repeat sign or ending, and the rest of its bar line if nothing else is on it. */
+export function removeFromBarline(el: Element) {
+    const barline = el.parentElement!;
+    el.remove();
+    // The bar line was drawn as a repeat sign, so go back to a normal one.
+    child(barline, 'bar-style')?.remove();
+    if (!barline.children.length) barline.remove();
 }

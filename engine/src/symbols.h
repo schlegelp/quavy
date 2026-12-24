@@ -41,6 +41,8 @@ struct Symbol {
     bool is(const char* prefix) const { return rhythm.starts_with(prefix); }
     bool isTimed() const { return is("note") || is("rest"); }
     bool isGrace() const { return rhythm.find('G') != std::string::npos; }
+    /** Notes and rests, but not grace notes. */
+    bool takesTime() const { return isTimed() && !isGrace(); }
     bool isBarline() const { return rhythm.find("barline") != std::string::npos || rhythm.find("repeat") != std::string::npos; }
     /** A rest over several bars. */
     bool isMultiRest() const { return is("rest_") && rhythm.ends_with("m"); }
@@ -58,6 +60,8 @@ using Chord = std::vector<Symbol>;
 std::vector<std::vector<size_t>> chordIndices(const std::vector<Symbol>& symbols);
 std::vector<Chord> toChords(const std::vector<Symbol>& symbols);
 std::vector<Symbol> fromChords(const std::vector<Chord>& chords);
+
+bool hasLowerStaff(const std::vector<Symbol>& symbols);
 
 /** Fixes typical mistakes of the model in one part of a page. */
 std::vector<Symbol> cleanUp(const std::vector<Symbol>& symbols);

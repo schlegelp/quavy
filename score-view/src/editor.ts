@@ -46,7 +46,6 @@ export function openEditor(message: Extract<ToView, { type: 'correct' }>) {
     score = new Correction(message.xml);
     turns = message.turns;
     if (message.tempo) api.playbackSpeed = message.tempo / 120;
-    seek.max = String(score.count - 1);
     problems = score.problems();
     showBar(Math.max(0, Math.min(score.count - 1, message.bar)));
     $('message').textContent = '';
@@ -59,7 +58,6 @@ function showBar(index: number, select: Place | null = null) {
     selected = select;
     isWide = false;
     refresh();
-    send({ type: 'bar', bar });
 }
 
 /** Draws everything again after moving to another bar or changing something. */
@@ -67,7 +65,7 @@ function refresh() {
     bar = Math.min(bar, score.count - 1);
     notes = score.notes(bar);
     if (!selected || !notes.some(n => isSame(n, selected!))) selected = firstNote();
-    region = findOnPhoto(score, bar);
+    region = turns.length ? findOnPhoto(score, bar) : null;
     api.stop();
     drawn = [];
     mark.hidden = true;
@@ -80,6 +78,7 @@ function refresh() {
     api.renderScore(model, model.tracks.map(t => t.index));
     showTools();
     showPhotoArea();
+    send({ type: 'bar', bar });
 }
 
 const inOrder = () => [...notes].sort((a, b) => a.part - b.part || a.staff - b.staff || a.start - b.start || Number(b.isGrace) - Number(a.isGrace) || (a.midi ?? 0) - (b.midi ?? 0));
@@ -124,8 +123,8 @@ function showTools() {
     timeSelect.value = time;
     $<HTMLInputElement>('e-repeat-start').checked = signs.repeatStart;
     $<HTMLInputElement>('e-repeat-end').checked = signs.repeatEnd;
-    seek.value = String(bar);
     seek.max = String(score.count - 1);
+    seek.value = String(bar);
     $<HTMLButtonElement>('e-remove').disabled = score.count < 2;
     showClefs(signs.clefs.flatMap((staves, part) => staves.map((clef, i) => ({ part, staff: i + 1, clef }))));
 }
@@ -386,9 +385,13 @@ for (const side of ['start', 'end'] as const) {
     const box = $<HTMLInputElement>(`e-repeat-${side}`);
     box.addEventListener('change', () => change(() => score.setRepeat(bar, side, box.checked)));
 }
-$('e-insert').addEventListener('click', () => {
-    if (change(() => score.insertBar(bar))) showBar(bar + 1);
-});
+$('e-insert').addEventListener('click', () =>
+    change(() => {
+        score.insertBar(bar);
+        bar++;
+        selected = null;
+    })
+);
 $('e-remove').addEventListener('click', () => change(() => score.deleteBar(bar)));
 $('e-close').addEventListener('click', () => send({ type: 'close' }));
 

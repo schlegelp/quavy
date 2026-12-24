@@ -37,7 +37,7 @@ import numpy as np  # noqa: E402
 import onnxruntime as ort  # noqa: E402
 from homr import color_adjust, main, staff_parsing  # noqa: E402
 from homr.autocrop import autocrop_with_offset  # noqa: E402
-from homr.model import BarLine, Note  # noqa: E402
+from homr.model import BarLine  # noqa: E402
 from homr.resize import resize_image  # noqa: E402
 from homr.segmentation import inference_segnet  # noqa: E402
 
@@ -107,7 +107,6 @@ def run_homr(photo: Path) -> Page:
                     "grand": s.is_grandstaff,
                     "grid": [[p.x, *p.y] for p in s.grid],
                     "barLines": [list(b.center) for b in s.symbols if isinstance(b, BarLine)],
-                    "notes": [[*n.center, n.position] for n in s.symbols if isinstance(n, Note)],
                 }
                 for s in m.staffs
             ],
@@ -190,7 +189,7 @@ def compare(name, one: Page, two: Page, seconds=None):
     ok = shape1 == shape2
     if ok:
         worst, places, total = 0.0, 0, 0
-        notes, bars = [0, 0, 0], [0, 0, 0]
+        bars = [0, 0, 0]
         for m1, m2 in zip(one.systems, two.systems):
             for s1, s2 in zip(m1["staves"], m2["staves"]):
                 g1, g2 = ({p[0]: p[1:] for p in s["grid"]} for s in (s1, s2))
@@ -198,12 +197,11 @@ def compare(name, one: Page, two: Page, seconds=None):
                 places += len(shared)
                 total += len(g1.keys() | g2.keys())
                 worst = max([worst, *(np.abs(np.subtract(g1[x], g2[x])).max() for x in shared)])
-                for counts, key in ((notes, "notes"), (bars, "barLines")):
-                    counts[0] += pair_up(s1[key], s2[key], 1)
-                    counts[1] += len(s1[key])
-                    counts[2] += len(s2[key])
+                bars[0] += pair_up(s1["barLines"], s2["barLines"], 1)
+                bars[1] += len(s1["barLines"])
+                bars[2] += len(s2["barLines"])
         text += f"systems equal ({len(shape1)}), {places}/{total} places along the staves shared, lines at most {worst:.2f} px apart, "
-        text += f"notes {notes[0]} equal of {notes[1]} and {notes[2]}, bar lines {bars[0]} of {bars[1]} and {bars[2]}, "
+        text += f"bar lines {bars[0]} of {bars[1]} and {bars[2]}, "
         ok, reading = compare_reading(one, two)
         text += reading
     else:

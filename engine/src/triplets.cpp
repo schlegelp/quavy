@@ -16,10 +16,10 @@ namespace {
 struct Note {
     std::string voice;
     Fraction length;
-    int index;
+    size_t index;
 };
 using Measure = std::vector<std::vector<Note>>;
-using Indices = std::set<int>;
+using Indices = std::set<size_t>;
 
 /** Three notes in a row, or several such groups. */
 struct Three {
@@ -42,10 +42,10 @@ std::vector<Measure> splitIntoMeasures(const std::vector<Symbol>& symbols) {
         std::stable_sort(chord.begin(), chord.end(), [&](size_t a, size_t b) { return symbols[a].text() > symbols[b].text(); });
         const Symbol& first = symbols[chord[0]];
         if (first.isBarline()) measures.emplace_back();
-        else if (first.isTimed() && !first.rhythm.ends_with("m")) {
+        else if (first.isTimed() && !first.isMultiRest()) {
             auto& notes = measures.back().emplace_back();
             for (size_t i : chord)
-                if (symbols[i].isTimed()) notes.push_back({symbols[i].position, symbols[i].duration().length, static_cast<int>(i)});
+                if (symbols[i].isTimed()) notes.push_back({symbols[i].position, symbols[i].duration().length, i});
         }
     }
     return measures;
@@ -111,15 +111,15 @@ Threes findSingle(const Measure& measure, const std::vector<Symbol>& symbols) {
     Threes found;
     for (const auto& voice : voices) {
         std::vector<size_t> places;
-        std::vector<std::vector<int>> chords;
+        std::vector<std::vector<size_t>> chords;
         std::vector<std::string> values;
         for (size_t place = 0; place < measure.size(); place++) {
-            std::vector<int> notes;
+            std::vector<size_t> notes;
             std::set<std::string> kinds;
             for (const auto& n : measure[place]) {
                 if (n.voice != voice) continue;
                 notes.push_back(n.index);
-                kinds.insert(plainValue(symbols[static_cast<size_t>(n.index)]));
+                kinds.insert(plainValue(symbols[n.index]));
             }
             if (notes.empty()) continue;
             places.push_back(place);
@@ -132,7 +132,7 @@ Threes findSingle(const Measure& measure, const std::vector<Symbol>& symbols) {
             if (values[i].empty() || i + 2 >= chords.size() || values[i + 1] != values[i] || values[i + 2] != values[i]) continue;
             Indices notes;
             for (size_t k = i; k < i + 3; k++) notes.insert(chords[k].begin(), chords[k].end());
-            if (std::none_of(notes.begin(), notes.end(), [&](int n) { return symbols[static_cast<size_t>(n)].is("note"); })) continue;
+            if (std::none_of(notes.begin(), notes.end(), [&](size_t n) { return symbols[n].is("note"); })) continue;
             Three& three = found[{{places[i], places[i + 1], places[i + 2]}, values[i]}];
             three.notes.insert(notes.begin(), notes.end());
             three.offBeat |= (i - runStart) % 3 != 0;
@@ -143,7 +143,7 @@ Threes findSingle(const Measure& measure, const std::vector<Symbol>& symbols) {
 
 std::set<std::string> voicesOf(const Indices& notes, const std::vector<Symbol>& symbols) {
     std::set<std::string> result;
-    for (int n : notes) result.insert(symbols[static_cast<size_t>(n)].position);
+    for (size_t n : notes) result.insert(symbols[n].position);
     return result;
 }
 
@@ -157,7 +157,7 @@ Threes extend(const Threes& runs, const Threes& single, const Measure& measure, 
         while (next < measure.size() && std::none_of(measure[next].begin(), measure[next].end(), [&](const Note& n) { return voices.contains(n.voice); })) next++;
         for (const auto& [nextKey, three] : single) {
             if (nextKey.second != value || nextKey.first[0] != next || voicesOf(three.notes, symbols) != voices) continue;
-            if (std::any_of(three.notes.begin(), three.notes.end(), [&](int n) { return run.notes.contains(n); })) continue;
+            if (std::any_of(three.notes.begin(), three.notes.end(), [&](size_t n) { return run.notes.contains(n); })) continue;
             auto all = places;
             all.insert(all.end(), nextKey.first.begin(), nextKey.first.end());
             Three joined = run;
@@ -191,7 +191,7 @@ std::vector<Indices> chooseTriplets(const Measure& measure, const std::vector<Sy
         using Trial = std::tuple<std::pair<int, Fraction>, bool, Indices>;
         std::optional<Trial> best;
         for (const auto& [notes, offBeat] : threes) {
-            if (std::any_of(notes.begin(), notes.end(), [&](int n) { return triplets.contains(n); })) continue;
+            if (std::any_of(notes.begin(), notes.end(), [&](size_t n) { return triplets.contains(n); })) continue;
             Indices all = triplets;
             all.insert(notes.begin(), notes.end());
             Trial trial{countBreaks(measure, all), offBeat, notes};
@@ -208,7 +208,7 @@ std::vector<Indices> chooseTriplets(const Measure& measure, const std::vector<Sy
 }  // namespace
 
 std::vector<Symbol> restoreTriplets(std::vector<Symbol> symbols) {
-    const auto valueOf = [&](const Indices& notes) { return plainValue(symbols[static_cast<size_t>(*notes.begin())]); };
+    const auto valueOf = [&](const Indices& notes) { return plainValue(symbols[*notes.begin()]); };
     std::vector<Indices> chosen;
     std::map<std::string, int> count;
     for (const auto& measure : splitIntoMeasures(symbols)) {
@@ -220,8 +220,8 @@ std::vector<Symbol> restoreTriplets(std::vector<Symbol> symbols) {
     // Music with triplets has several. Just one or two are more likely some other mistake.
     std::erase_if(chosen, [&](const Indices& notes) { return count[valueOf(notes)] < 3; });
     for (const auto& notes : chosen) {
-        for (int n : notes) {
-            Symbol& s = symbols[static_cast<size_t>(n)];
+        for (size_t n : notes) {
+            Symbol& s = symbols[n];
             if (const auto value = plainValue(s); !value.empty()) s.rhythm = s.rhythm.substr(0, 5) + std::to_string(std::stoi(value) * 3 / 2);
         }
     }

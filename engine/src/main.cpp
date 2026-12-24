@@ -20,9 +20,6 @@ void print(const Staff& staff) {
     }
     std::printf("], \"barLines\": [");
     for (size_t i = 0; i < staff.barLines.size(); i++) std::printf("%s[%.4f, %.4f]", i ? ", " : "", staff.barLines[i].x, staff.barLines[i].y);
-    std::printf("], \"notes\": [");
-    for (size_t i = 0; i < staff.notes.size(); i++)
-        std::printf("%s[%.4f, %.4f, %d]", i ? ", " : "", staff.notes[i].x, staff.notes[i].y, staff.notes[i].position);
     std::printf("]}");
 }
 

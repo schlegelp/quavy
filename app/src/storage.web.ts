@@ -6,16 +6,8 @@ export const storage = {
         ...new Set([...files.keys()].filter(f => f.startsWith(`${path}/`)).map(f => f.slice(path.length + 1).split('/')[0]))
     ],
     read: async (path: string) => files.get(path) ?? null,
-    async readBase64(path: string): Promise<string | null> {
-        const data = files.get(path);
-        if (!data) return null;
-        const url = await new Promise<string>(done => {
-            const reader = new FileReader();
-            reader.onload = () => done(reader.result as string);
-            reader.readAsDataURL(new Blob([data as Uint8Array<ArrayBuffer>]));
-        });
-        return url.slice(url.indexOf(',') + 1);
-    },
+    // Only for photos, and scanning needs the engine, which browsers don't have.
+    readBase64: async (_path: string): Promise<string | null> => null,
     write(path: string, data: string | Uint8Array) {
         files.set(path, typeof data === 'string' ? new TextEncoder().encode(data) : data);
     },

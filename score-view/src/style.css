@@ -46,10 +46,9 @@ button:disabled { opacity: .5; }
 label { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
 #bar .wide { flex: 1 1 100%; flex-wrap: nowrap; }
 #seek { flex: 1; min-width: 0; margin: 0; height: 32px; accent-color: #d9480f; }
-#loop { padding: 0 12px; }
+#loop, #correct { padding: 0 12px; }
 #loop.on { border-color: #d9480f; color: #b03a0b; font-weight: 600; }
 
-#correct { padding: 0 12px; }
 body:not(.player) > :is(#stage, #progress, #bar), body:not(.correcting) > #editor { display: none; }
 
 /* Correction screen */
@@ -84,7 +83,7 @@ body:not(.player) > :is(#stage, #progress, #bar), body:not(.correcting) > #edito
 .keys label { font-size: 13px; line-height: 1.1; min-height: 44px; }
 #e-seek { flex: 1; min-width: 60px; accent-color: #d9480f; }
 .music { font: 24px/1 Music; }
-.music[data-kind] { font-size: 21px; padding-top: 12px !important; }
+.music[data-kind] { font-size: 21px; padding-top: 12px; }
 #editor .on, #editor [aria-pressed="true"] { border-color: #d9480f; background: #fbe9df; color: #b03a0b; }
 @media (orientation: landscape) and (max-height: 600px) {
   #editor { grid-template: "head head" auto "photo stage" minmax(0, 1fr) "problem problem" auto "tools tools" auto / 1fr 1fr; gap: 4px; }

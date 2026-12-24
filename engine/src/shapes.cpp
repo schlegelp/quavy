@@ -116,7 +116,6 @@ Shape Shape::ellipseFrom(double x, double y, double width, double height, double
     Shape s;
     setBox(s, x, y, width, height, angle);
     s.contour = std::move(contour);
-    s.ellipse = true;
     cv::ellipse2Poly(cv::Point(static_cast<int>(x), static_cast<int>(y)), cv::Size(static_cast<int>(width / 2), static_cast<int>(height / 2)),
                      static_cast<int>(angle), 0, 360, 1, s.outline);
     return s;
@@ -125,7 +124,7 @@ Shape Shape::ellipseFrom(double x, double y, double width, double height, double
 Shape Shape::moved(double dx) const { return box(x + dx, y, width, height, angle, contour); }
 Shape Shape::taller(double by) const { return box(x, y, width, height + by, angle, contour); }
 Shape Shape::thicker(double by) const {
-    return ellipse ? ellipseFrom(x, y, width + by, height + by, angle, contour) : box(x, y, width + by, height + by, angle, contour);
+    return ellipseFrom(x, y, width + by, height + by, angle, contour);
 }
 
 double Shape::centreAt(double atX) const { return (atX - x) * std::tan(angle / 180 * CV_PI) + y; }

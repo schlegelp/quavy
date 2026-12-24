@@ -21,16 +21,9 @@ struct StaffPoint {
     StaffPoint(double x, std::vector<double> y);
 };
 
-struct NoteHead {
-    double x = 0, y = 0, width = 0, height = 0;
-    /** Steps (lines and spaces), counted upwards from just below the staff. */
-    int position = 0;
-};
-
 struct Staff {
     std::vector<StaffPoint> grid;
     std::vector<cv::Point2d> barLines;
-    std::vector<NoteHead> notes;
     /** Two staves joined by a brace, as in piano music. */
     bool grand = false;
     /** Typical distance between two staff lines, in pixels. */
@@ -68,7 +61,8 @@ struct Page {
 /**
  * Evens out the lighting and turns faint marks white. This removes print that
  * shows through from the back of the page, which can look like extra staves.
- * Use it on photos before findStaves(). Expects and returns a BGR image.
+ * Use it on photos before findStaves(). Expects a BGR image and
+ * returns a grey one.
  */
 cv::Mat removeFaintMarks(const cv::Mat& photo);
 
@@ -85,8 +79,9 @@ public:
     ~Engine();
 
     /**
-     * Expects an upright photo in OpenCV's usual colour order (BGR, 8 bits). Pass
-     * it with std::move to free its memory before the models need theirs.
+     * Expects an upright photo with 8 bits per channel, either grey or in OpenCV's
+     * usual colour order (BGR). Only colour photos are cropped to the paper. Pass
+     * the photo with std::move to free its memory before the models need theirs.
      */
     Page findStaves(cv::Mat photo);
 

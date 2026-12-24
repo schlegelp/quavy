@@ -1,11 +1,11 @@
 // Follows homr's music_xml/builder.py and music_xml/tokens.py.
 #include <algorithm>
-#include <cmath>
 #include <map>
 #include <numeric>
 #include <utility>
 
 #include "bars.h"
+#include "maths.h"
 
 namespace clefcatch::xml {
 namespace {
@@ -20,8 +20,6 @@ struct Group {
     bool isLongRest() const { return symbols.size() == 1 && first().isMultiRest(); }
     bool isNotes() const { return first().isTimed() && !isLongRest(); }
 };
-
-bool takesTime(const Symbol& s) { return s.isTimed() && s.duration().length > Fraction(0); }
 
 /**
  * The model sometimes joins a clef, key, time signature or bar line to a chord.
@@ -44,7 +42,7 @@ std::vector<Chord> splitMixed(const Chord& chord) {
         }
     }
     const auto rank = [](const std::string& kind) { return kind == "clef" ? 0 : kind == "keySignature" ? 1 : kind == "timeSignature" ? 2 : 3; };
-    std::stable_sort(before.begin(), before.end(), [&](const auto& a, const auto& b) { return rank(a.first) < rank(b.first); });
+    sortBy(before, [&](const auto& b) { return rank(b.first); });
     std::vector<Chord> result;
     for (auto& [kind, symbols] : before) result.push_back(std::move(symbols));
     result.push_back(std::move(notes));
@@ -71,7 +69,7 @@ void setStartTimes(std::vector<Group>& groups) {
         if (!group.isNotes()) continue;
         std::vector<const Symbol*> timed;
         for (const auto& s : group.symbols)
-            if (takesTime(s)) timed.push_back(&s);
+            if (s.takesTime()) timed.push_back(&s);
         for (const Symbol* s : timed) time = std::max(time, freeAt[s->position]);
         group.start = time;
         std::erase_if(sounding, [&](Fraction end) { return end <= time; });
@@ -108,12 +106,6 @@ std::vector<Group> toGroups(const clefcatch::Part& symbols) {
     return groups;
 }
 
-Fraction median(std::vector<Fraction> values) {
-    std::sort(values.begin(), values.end());
-    const size_t middle = values.size() / 2;
-    return values.size() % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
-}
-
 struct Lengths {
     /** Smallest unit of time, in parts of a whole note. */
     int64_t division = 4;
@@ -142,7 +134,7 @@ Lengths measureLengths(const std::vector<Group>& groups) {
         } else if (group.isBarline()) closeBar();
         else if (group.isNotes()) {
             for (const auto& s : group.symbols) {
-                if (!takesTime(s)) continue;
+                if (!s.takesTime()) continue;
                 const Fraction length = s.duration().length;
                 result.division = std::lcm(result.division, length.denominator());
                 end = std::max(end, group.start + length);
@@ -173,20 +165,20 @@ std::pair<int, int> timeSignature(const std::string& rhythm, Fraction barLength)
         const Fraction beats = barLength * candidate;
         if (beats.denominator() == 1 && candidate <= 16) return {std::max(beats.whole(), 1), candidate};
     }
-    return {std::max(static_cast<int>(std::nearbyint((barLength * below).value())), 1), below};
+    return {std::max(roundEven((barLength * below).value()), 1), below};
 }
 
 int staffOf(const Symbol& s) { return s.isLower() ? 2 : 1; }
 
 class Builder {
 public:
-    Builder(const clefcatch::Part& symbols, bool twoStaves) : groups(toGroups(symbols)), lengths(measureLengths(groups)), barLength(lengths.leading) {
-        part.twoStaves = twoStaves;
+    explicit Builder(const clefcatch::Part& symbols) : groups(toGroups(symbols)), lengths(measureLengths(groups)), barLength(lengths.leading) {
+        part.twoStaves = hasLowerStaff(symbols);
         part.divisions = static_cast<int>(lengths.division / 4);
         lowerShown.push_back(false);
         for (const auto& g : groups) {
             if (g.first().rhythm == "newline") lowerShown.push_back(false);
-            else if (std::any_of(g.symbols.begin(), g.symbols.end(), [](const Symbol& s) { return s.isLower(); })) lowerShown.back() = true;
+            else if (hasLowerStaff(g.symbols)) lowerShown.back() = true;
         }
     }
 
@@ -402,7 +394,6 @@ private:
             // Notes of different lengths in one voice become separate chords, short ones first.
             std::map<Fraction, std::vector<const Symbol*>> byLength;
             for (const Symbol* s : symbols) byLength[s->duration().length].push_back(s);
-            int layer = 0;
             for (const auto& [length, same] : byLength) {
                 bool isChord = false;
                 const Symbol* rest = nullptr;
@@ -411,20 +402,18 @@ private:
                         if (!rest) rest = s;
                         continue;
                     }
-                    bar.items.push_back(toNote(*s, layer, isChord));
+                    bar.items.push_back(toNote(*s, isChord));
                     isChord = true;
                 }
-                if (rest && length > Fraction(0)) bar.items.push_back(toNote(*rest, layer, false));
-                layer++;
+                if (rest && length > Fraction(0)) bar.items.push_back(toNote(*rest, false));
             }
         }
     }
 
-    Note toNote(const Symbol& s, int layer, bool isChord) {
+    Note toNote(const Symbol& s, bool isChord) {
         const Duration duration = s.duration();
         Note note;
         note.staff = staffOf(s);
-        note.voice = voiceNumber(note.staff, layer);
         note.isChord = isChord;
         note.isGrace = s.isGrace();
         note.start = now;
@@ -436,21 +425,20 @@ private:
             if (const auto alter = alters.find(s.lift); alter != alters.end()) note.pitch->alter = alter->second;
         }
         if (!note.isGrace) note.duration = divisions(duration.length);
-        note.kind = duration.kind == 0 ? 1 : duration.kind;
+        note.kind = duration.kind;
         note.dots = duration.dots;
         note.actual = duration.actual;
         note.normal = duration.normal;
 
-        const bool starts = s.slur.find("slurStart") != std::string::npos, stops = s.slur.find("slurStop") != std::string::npos;
-        if (stops) note.slurs.push_back({false, note.staff});
-        if (starts) note.slurs.push_back({true, note.staff});
+        note.slurStarts = s.slur.find("slurStart") != std::string::npos;
+        note.slurStops = s.slur.find("slurStop") != std::string::npos;
         if (note.pitch) {
             if (s.slur.starts_with("beamStart")) note.beamState = "begin";
             else if (s.slur.starts_with("beamContinue")) note.beamState = "continue";
             else if (s.slur.starts_with("beamStop")) note.beamState = "end";
         }
         if (!s.articulation.starts_with("dynamic")) addArticulations(note, s.articulation);
-        if (s.onPhoto) note.onPhoto = cv::Point(static_cast<int>(std::nearbyint(s.onPhoto->x)), static_cast<int>(std::nearbyint(s.onPhoto->y)));
+        if (s.onPhoto) note.onPhoto = cv::Point(roundEven(s.onPhoto->x), roundEven(s.onPhoto->y));
         note.page = s.page;
         return note;
     }
@@ -490,9 +478,10 @@ std::vector<std::vector<Note*>> Bar::chords() {
     return result;
 }
 
-int Bar::end() {
+int Bar::end() const {
     int result = 0;
-    for (const Note* note : notes()) result = std::max(result, note->end());
+    for (const auto& item : items)
+        if (const auto* note = std::get_if<Note>(&item)) result = std::max(result, note->end());
     return result;
 }
 
@@ -503,6 +492,6 @@ Barline& Bar::barline(bool left) {
     return std::get<Barline>(items.back());
 }
 
-Part layOut(const clefcatch::Part& symbols, bool twoStaves) { return Builder(symbols, twoStaves).build(); }
+Part layOut(const clefcatch::Part& symbols) { return Builder(symbols).build(); }
 
 }  // namespace clefcatch::xml

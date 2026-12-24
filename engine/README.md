@@ -62,7 +62,7 @@ homr itself uses a newer version. The two can differ by rounding, which now and 
 | `src/segment.cpp` | Runs the model that labels each pixel (staff line, note head, clef and so on) |
 | `src/shapes.cpp` | Turns pixels into tilted boxes and ellipses |
 | `src/staves.cpp` | Finds and follows the staff lines, also on curled pages |
-| `src/notes.cpp` | Note heads and bar lines |
+| `src/notes.cpp` | Tells note stems and bar lines apart |
 | `src/systems.cpp` | Decides which staves belong together, with two small models |
 | `src/repair.cpp` | Corrects systems that don't match the rest of the page |
 | `src/flatten.cpp` | Cuts out each staff and straightens it |

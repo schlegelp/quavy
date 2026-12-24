@@ -3,6 +3,7 @@
  * "backup" and "forward". Reading and writing keeps every element of a note
  * that we don't know about.
  */
+import { child, children, make, textOf } from './xml';
 
 /** Units per quarter note while correcting. Enough for 64th notes and triplets. */
 export const QUARTER = 96;
@@ -31,20 +32,11 @@ export interface Bar {
     extras: Extra[];
 }
 
-/** The first child with this name. A plain loop, because this runs thousands of times after each correction. */
-export function child(el: Element, name: string): Element | null {
-    for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (c.tagName === name) return c;
-    return null;
-}
-export const children = (el: Element, name: string) => [...el.children].filter(c => c.tagName === name);
-/** All elements with this name, at any depth. */
-export const all = (el: Element, name: string) => [...el.getElementsByTagName(name)];
-export const textOf = (el: Element, name: string) => child(el, name)?.textContent?.trim() ?? '';
 export const staffOf = (el: Element) => Number(textOf(el, 'staff')) || 1;
 /** The staff on which a voice begins. */
 export const firstStaff = (voice: Voice) => staffOf(voice.events.find(e => e.notes.length)!.notes[0]);
 export const isRest = (note: Element) => !child(note, 'pitch');
-export const lengthOf = (events: Event[]) => events.reduce((end, e) => Math.max(end, e.start + e.length), 0);
+const lengthOf = (events: Event[]) => events.reduce((end, e) => Math.max(end, e.start + e.length), 0);
 export const barLength = (bar: Bar) => lengthOf(bar.voices.flatMap(v => v.events));
 
 const durationOf = (el: Element) => Math.round(Number(textOf(el, 'duration'))) || 0;
@@ -144,12 +136,6 @@ const noteOrder = [
     'accidental', 'time-modification', 'stem', 'notehead', 'notehead-text', 'staff', 'beam', 'notations', 'lyric', 'play'
 ];
 
-export function make(parent: Element, name: string, text = ''): Element {
-    const el = parent.ownerDocument.createElementNS(null, name);
-    if (text) el.textContent = text;
-    return el;
-}
-
 /** Puts an element in its proper place in a note, after others of its kind. */
 export function insert(note: Element, el: Element) {
     const rank = noteOrder.indexOf(el.tagName);
@@ -214,8 +200,8 @@ export function keyAlter(line: number, fifths: number): number {
 
 // -------------------------------------------------------------------- Lengths
 
-export const kinds = ['whole', 'half', 'quarter', 'eighth', '16th', '32nd', '64th'] as const;
-export type Kind = (typeof kinds)[number];
+const kinds = ['whole', 'half', 'quarter', 'eighth', '16th', '32nd', '64th'] as const;
+type Kind = (typeof kinds)[number];
 
 export interface Length {
     kind: Kind;

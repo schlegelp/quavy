@@ -2,8 +2,8 @@
  * Writes out repeats: a piece marked "play bars 1-8 twice" becomes 16 bars.
  * The view then only ever moves forwards.
  */
-import { all, child, children } from './bar';
-import { restore, type State, stateAfter } from './signs';
+import { removeFromBarline, repeatsOf, restore, type State, stateAfter } from './signs';
+import { all, child, parseScore } from './xml';
 
 interface BarInfo {
     forward: boolean;
@@ -21,15 +21,14 @@ interface BarInfo {
 function readBars(measures: Element[]): BarInfo[] {
     let passes: number[] | null = null;
     return measures.map(measure => {
-        const repeats = all(measure, 'repeat');
-        const back = repeats.find(r => r.getAttribute('direction') === 'backward');
+        const [back] = repeatsOf(measure, 'backward');
         const endings = all(measure, 'ending');
         const start = endings.find(e => e.getAttribute('type') === 'start');
         if (start) passes = (start.getAttribute('number') ?? '1').split(/[\s,]+/).filter(Boolean).map(Number);
         const sounds = all(measure, 'sound');
         const has = (name: string) => sounds.some(s => s.hasAttribute(name));
         const info: BarInfo = {
-            forward: repeats.some(r => r.getAttribute('direction') === 'forward'),
+            forward: repeatsOf(measure, 'forward').length > 0,
             backward: back ? Number(back.getAttribute('times') ?? 2) : 0,
             passes,
             segno: has('segno'),
@@ -109,15 +108,6 @@ export function playingOrder(bars: BarInfo[]): number[] {
     return order;
 }
 
-/** Removes a repeat sign or ending, and the rest of its bar line if nothing else is on it. */
-export function removeFromBarline(el: Element) {
-    const barline = el.parentElement!;
-    el.remove();
-    // The bar line was drawn as a repeat sign, so go back to a normal one.
-    child(barline, 'bar-style')?.remove();
-    if (!barline.children.length) barline.remove();
-}
-
 function removeRepeatSigns(measure: Element) {
     for (const el of [...all(measure, 'repeat'), ...all(measure, 'ending')]) removeFromBarline(el);
     for (const sound of all(measure, 'sound')) {
@@ -140,17 +130,6 @@ export interface Unfolded {
     xml: string;
     /** For every bar shown, the bar of the original score (counted from 0). */
     order: number[];
-}
-
-/** Reads a score as its parts, each with its bars. */
-export function parseScore(source: string): { doc: Document; parts: Element[]; bars: Element[][] } {
-    const doc = new DOMParser().parseFromString(source, 'application/xml');
-    if (all(doc.documentElement, 'parsererror').length || doc.documentElement.tagName === 'parsererror') throw new Error('This file is not valid XML.');
-    if (doc.documentElement.tagName !== 'score-partwise') throw new Error('This is not a MusicXML score (score-partwise).');
-    const parts = children(doc.documentElement, 'part');
-    const bars = parts.map(p => children(p, 'measure'));
-    if (!bars[0]?.length) throw new Error('This score has no bars.');
-    return { doc, parts, bars };
 }
 
 export function unfold(source: string): Unfolded {

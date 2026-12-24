@@ -1,5 +1,4 @@
 import type { FromView, ToView } from '@clefcatch/score-view/messages';
-import { useKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
@@ -21,10 +20,8 @@ export default function CorrectScreen() {
     // What to show if the phone shuts down the page and it starts again.
     const current = useRef({ xml: '', bar: Number(bar) || 0 });
     const unsaved = useRef<ReturnType<typeof setTimeout> | null>(null);
-    useKeepAwake();
 
-    const save = useRef(async () => {});
-    save.current = async () => {
+    const save = async () => {
         if (!unsaved.current) return;
         clearTimeout(unsaved.current);
         unsaved.current = null;
@@ -45,7 +42,7 @@ export default function CorrectScreen() {
                 },
                 error => setProblem(messageOf(error))
             );
-        return () => void save.current();
+        return () => void save();
     }, [id]);
 
     const onMessage = async (message: FromView, reply: (message: ToView) => void) => {
@@ -59,10 +56,10 @@ export default function CorrectScreen() {
         } else if (message.type === 'changed') {
             current.current.xml = message.xml;
             if (unsaved.current) clearTimeout(unsaved.current);
-            unsaved.current = setTimeout(() => void save.current(), SAVE_AFTER);
+            unsaved.current = setTimeout(() => void save(), SAVE_AFTER);
         } else if (message.type === 'bar') current.current.bar = message.bar;
         else if (message.type === 'close') {
-            await save.current();
+            await save();
             goBack();
         }
     };

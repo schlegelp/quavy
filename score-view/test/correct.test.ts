@@ -76,6 +76,13 @@ describe('pitch', () => {
         expect(c.describe(0, at(1))!.isTied).toBe(false);
         expect(signs(c, 1)[0]).toBe('flat');
     });
+    it('still shows a tie within a bar when another one leads into it', () => {
+        const c = score(bar('A4/4 C4/4', undefined, header()), bar('C4/4 C4/4'));
+        c.toggleTie(0, at(1));
+        c.toggleTie(1, at(0));
+        const ties = [...c.barXml(1).matchAll(/<(tied?) type="(\w+)"/g)].map(m => `${m[1]} ${m[2]}`);
+        expect(ties).toEqual(['tie start', 'tied start', 'tie stop', 'tied stop']);
+    });
     it('does not tie different notes', () => {
         const c = score(bar('C4/4 D4/4', undefined, header()));
         expect(c.toggleTie(0, at(0))).toBe(false);

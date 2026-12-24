@@ -7,7 +7,7 @@ import { Button } from '../Button';
 import { messageOf, tell } from '../dialogs';
 import { addExamples } from '../examples';
 import { search, usePieces } from '../library';
-import { colours } from '../theme';
+import { colours, inputStyle } from '../theme';
 import { engine } from '../../modules/clefcatch-engine';
 
 const canScan = engine !== null;
@@ -39,7 +39,7 @@ export default function Library() {
     return (
         <View style={[styles.screen, sides]}>
             <TextInput
-                style={styles.search}
+                style={[inputStyle, styles.search]}
                 value={query}
                 onChangeText={setQuery}
                 placeholder="Search title, composer or tag"
@@ -88,17 +88,7 @@ export default function Library() {
 const styles = StyleSheet.create({
     screen: { flex: 1 },
     empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 32 },
-    search: {
-        margin: 12,
-        paddingHorizontal: 14,
-        height: 46,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: colours.line,
-        backgroundColor: '#fff',
-        fontSize: 16,
-        color: colours.text
-    },
+    search: { margin: 12 },
     row: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
     piece: { flex: 1, paddingVertical: 14, paddingLeft: 16, gap: 2, minHeight: 60, justifyContent: 'center' },
     more: { width: 56, alignItems: 'center', justifyContent: 'center' },

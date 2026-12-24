@@ -13,6 +13,8 @@ namespace {
 
 using Event = std::vector<Note*>;
 
+int voiceNumber(int staff, int layer) { return (staff - 1) * 4 + layer + 1; }
+
 /** Gives notes that overlap on the same staff different voices. */
 void assignVoices(Bar& bar) {
     std::vector<Event> events;
@@ -21,7 +23,7 @@ void assignVoices(Bar& bar) {
         if (n->isChord && last && last->staff == n->staff && last->start == n->start && last->end() == n->end()) events.back().push_back(n);
         else events.push_back({n});
     }
-    std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) { return std::pair(a[0]->start, a[0]->end()) < std::pair(b[0]->start, b[0]->end()); });
+    sortBy(events, [](const Event& e) { return std::pair(e[0]->start, e[0]->end()); });
     std::map<int, std::vector<std::pair<int, int>>> sounding;  // per staff: end and voice
     for (auto& event : events) {
         const Note& first = *event[0];
@@ -46,21 +48,12 @@ void findTies(Part& part) {
             const std::pair key(after[0]->staff, after[0]->voice);
             const Event before = std::exchange(previous[key], after);
             bool tied = false;
-            const auto tie = [&](Note* from, Note* to) {
-                from->ties.insert(from->ties.begin(), "start");
-                to->ties.insert(to->ties.begin(), "stop");
-            };
-            const auto slurOf = [](Note* n, bool starts) { return std::find_if(n->slurs.begin(), n->slurs.end(), [&](const Slur& s) { return s.starts == starts; }); };
             for (Note* from : before) {
-                const auto begin = slurOf(from, true);
-                if (begin == from->slurs.end() || !from->pitch) continue;
+                if (!from->slurStarts || !from->pitch) continue;
                 for (Note* to : after) {
-                    const auto end = slurOf(to, false);
-                    if (to->pitch != from->pitch || end == to->slurs.end()) continue;
-                    from->slurs.erase(begin);
-                    to->slurs.erase(end);
-                    tie(from, to);
-                    tied = true;
+                    if (to->pitch != from->pitch || !to->slurStops) continue;
+                    from->slurStarts = to->slurStops = false;
+                    from->tieStarts = to->tieStops = tied = true;
                     break;
                 }
             }
@@ -69,8 +62,7 @@ void findTies(Part& part) {
             for (Note* from : before) {
                 if (!from->pitch) continue;
                 const auto held = std::find_if(after.rbegin(), after.rend(), [&](const Note* n) { return n->pitch == from->pitch; });
-                const auto has = [](const Note* n, const char* what) { return std::find(n->ties.begin(), n->ties.end(), what) != n->ties.end(); };
-                if (held != after.rend() && !has(from, "start") && !has(*held, "stop")) tie(from, *held);
+                if (held != after.rend() && !from->tieStarts && !(*held)->tieStops) from->tieStarts = (*held)->tieStops = true;
             }
         }
     }
@@ -94,10 +86,9 @@ void addAccidentals(Part& part) {
         std::map<Place, int> active;
         std::set<std::tuple<int, Place, int>> printed;
         auto notes = bar.notes();
-        std::stable_sort(notes.begin(), notes.end(), [](const Note* a, const Note* b) { return std::pair(a->start, !a->isGrace) < std::pair(b->start, !b->isGrace); });
+        sortBy(notes, [](const Note* n) { return std::pair(n->start, !n->isGrace); });
         for (Note* n : notes) {
-            const bool tiedOver = std::find(n->ties.begin(), n->ties.end(), "stop") != n->ties.end();
-            if (!n->pitch || (tiedOver && !(newLine && n->start == 0))) continue;
+            if (!n->pitch || (n->tieStops && !(newLine && n->start == 0))) continue;
             const Place place{n->staff, n->pitch->step, n->pitch->octave};
             const int alter = n->pitch->alter.value_or(0);
             const auto now = active.find(place);
@@ -249,8 +240,8 @@ void markRun(const Run& run) {
     if (auto byPlace = splitRun(run, false); byPlace.leftOver.size() < tuplets.leftOver.size()) tuplets = std::move(byPlace);
     if (!tuplets.leftOver.empty()) tuplets.complete.emplace_back(tuplets.leftOver.front(), tuplets.leftOver.back());
     for (const auto& [first, last] : tuplets.complete) {
-        for (Note* n : run[first].notes) n->tuplets.push_back("start");
-        for (Note* n : run[last].notes) n->tuplets.push_back("stop");
+        for (Note* n : run[first].notes) n->tupletStarts = true;
+        for (Note* n : run[last].notes) n->tupletStops = true;
     }
 }
 

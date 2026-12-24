@@ -65,11 +65,16 @@ const char* accidentalName(int alter) {
 }
 
 void writeNotations(Writer& out, const Note& n) {
-    if (n.ties.empty() && n.slurs.empty() && n.tuplets.empty() && n.ornaments.empty() && n.articulations.empty() && n.direct.empty() && !n.tremolo) return;
+    if (!n.tieStarts && !n.tieStops && !n.slurStarts && !n.slurStops && !n.tupletStarts && !n.tupletStops && n.ornaments.empty() && n.articulations.empty() && n.direct.empty() && !n.tremolo) return;
+    const auto writeEnds = [&](const char* name, bool starts, bool stops) {
+        if (starts) out.empty(name, {{"type", "start"}});
+        if (stops) out.empty(name, {{"type", "stop"}});
+    };
     out.element("notations", {}, [&] {
-        for (const auto& t : n.ties) out.empty("tied", {{"type", t}});
-        for (const auto& s : n.slurs) out.empty("slur", {{"type", s.starts ? "start" : "stop"}, {"number", std::to_string(s.number)}});
-        for (const auto& t : n.tuplets) out.empty("tuplet", {{"type", t}});
+        writeEnds("tied", n.tieStarts, n.tieStops);
+        if (n.slurStops) out.empty("slur", {{"type", "stop"}, {"number", std::to_string(n.staff)}});
+        if (n.slurStarts) out.empty("slur", {{"type", "start"}, {"number", std::to_string(n.staff)}});
+        writeEnds("tuplet", n.tupletStarts, n.tupletStops);
         if (!n.ornaments.empty() || n.tremolo) {
             out.element("ornaments", {}, [&] {
                 for (const auto& o : n.ornaments) out.empty(o);
@@ -97,7 +102,8 @@ void writeNote(Writer& out, const Note& n) {
             });
         } else out.empty("rest", n.isBarRest ? Writer::Attributes{{"measure", "yes"}} : Writer::Attributes{});
         if (n.duration) out.value("duration", *n.duration);
-        for (const auto& t : n.ties) out.empty("tie", {{"type", t}});
+        if (n.tieStarts) out.empty("tie", {{"type", "start"}});
+        if (n.tieStops) out.empty("tie", {{"type", "stop"}});
         out.value("voice", n.voice);
         if (n.kind) out.value("type", nameOf(n.kind));
         for (int i = 0; i < n.dots; i++) out.empty("dot");
@@ -150,7 +156,7 @@ class BarWriter {
 public:
     BarWriter(Writer& to, const Part& of, bool isFirst) : out(to), part(of), needsHeader(isFirst) {}
 
-    void write(Bar& bar) {
+    void write(const Bar& bar) {
         for (const auto& i : bar.items)
             if (std::holds_alternative<NewSystem>(i)) out.empty("print", {{"new-system", "yes"}});
         for (const auto& i : bar.items)
@@ -207,7 +213,7 @@ private:
             else if (isAttribute(i)) voices[0].push_back(&i);
         }
         const auto order = [](const Item* i) { return std::pair(timeOf(*i), std::holds_alternative<Note>(*i)); };
-        for (auto& v : voices) std::stable_sort(v.begin(), v.end(), [&](const Item* a, const Item* b) { return order(a) < order(b); });
+        for (auto& v : voices) sortBy(v, order);
         return voices;
     }
 
@@ -271,7 +277,7 @@ private:
 
 }  // namespace
 
-std::string write(std::vector<Part>& parts) {
+std::string write(const std::vector<Part>& parts) {
     Writer out;
     out.text = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
     out.element("score-partwise", {{"version", "4.0"}}, [&] {
@@ -297,7 +303,7 @@ std::string write(std::vector<Part>& parts) {
         for (size_t i = 0; i < parts.size(); i++) {
             out.element("part", {{"id", "P" + std::to_string(i + 1)}}, [&] {
                 for (size_t b = 0; b < parts[i].bars.size(); b++) {
-                    Bar& bar = parts[i].bars[b];
+                    const Bar& bar = parts[i].bars[b];
                     out.text += '\n';
                     out.element("measure", {{"number", std::to_string(bar.number)}}, [&] { BarWriter(out, parts[i], b == 0).write(bar); });
                 }
@@ -313,8 +319,7 @@ std::string write(std::vector<Part>& parts) {
 std::string toMusicXml(const std::vector<Part>& symbols) {
     std::vector<xml::Part> parts;
     for (const auto& part : symbols) {
-        const bool twoStaves = std::any_of(part.begin(), part.end(), [](const Symbol& s) { return s.isLower(); });
-        parts.push_back(xml::layOut(part, twoStaves));
+        parts.push_back(xml::layOut(part));
         xml::complete(parts.back());
     }
     if (parts.empty()) return "";

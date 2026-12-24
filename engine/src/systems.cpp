@@ -193,9 +193,8 @@ std::vector<Pair> belowEachOther(const std::vector<Staff>& staves) {
 
 enum Relation { Separate, SameSystem, GrandStaff };
 
-void addMarks(Staff& to, const Staff& from) {
+void copyBarLines(Staff& to, const Staff& from) {
     to.barLines.insert(to.barLines.end(), from.barLines.begin(), from.barLines.end());
-    to.notes.insert(to.notes.end(), from.notes.begin(), from.notes.end());
 }
 
 /** One point of a grand staff. */
@@ -219,8 +218,8 @@ std::vector<StaffPoint> sharedPlaces(const Staff& upper, const Staff& lower) {
 Staff grandStaff(std::vector<StaffPoint> grid, const Staff& upper, const Staff& lower) {
     Staff result(std::move(grid));
     result.grand = true;
-    addMarks(result, upper);
-    addMarks(result, lower);
+    copyBarLines(result, upper);
+    copyBarLines(result, lower);
     return result;
 }
 
@@ -296,8 +295,8 @@ std::vector<Staff> joinPieces(Model& model, const std::vector<Staff>& staves, co
             for (const auto& p : right.grid)
                 if (p.x > staff.maxX) grid.push_back(p);
             Staff joined(std::move(grid));
-            addMarks(joined, staff);
-            addMarks(joined, right);
+            copyBarLines(joined, staff);
+            copyBarLines(joined, right);
             staff = std::move(joined);
         }
         result.push_back(std::move(staff));

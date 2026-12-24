@@ -19,8 +19,8 @@ double mean(const std::vector<T>& values) {
 }
 
 template <typename T>
-double median(std::vector<T> values) {
-    if (values.empty()) return 0;
+T median(std::vector<T> values) {
+    if (values.empty()) return T(0);
     const auto middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
     std::nth_element(values.begin(), middle, values.end());
     if (values.size() % 2) return *middle;

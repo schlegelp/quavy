@@ -14,7 +14,6 @@ def buildScoreView = tasks.register('buildScoreView', Exec) {
     outputs.file "$repository/app/assets/score-view.html"
 }
 tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
-    dependsOn buildScoreView
     inputs.files buildScoreView
     inputs.dir "$repository/score-view/src"
     inputs.dir "$repository/app/assets/examples"

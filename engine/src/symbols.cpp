@@ -21,7 +21,7 @@ Duration Symbol::duration() const {
     const int plain = number < 1 ? 1 : static_cast<int>(std::bit_floor(static_cast<unsigned>(number)));
     if (value.find('G') != std::string::npos) return {0, dots, 1, 1, plain};
 
-    Duration result{Fraction(1, plain), dots, 1, 1, number == 0 ? 0 : plain};
+    Duration result{Fraction(1, plain), dots, 1, 1, plain};
     Fraction extra = result.length / 2;
     for (int i = 0; i < dots; i++) {
         result.length += extra;
@@ -37,6 +37,10 @@ Duration Symbol::duration() const {
 }
 
 std::string Symbol::text() const { return rhythm + " " + pitch + " " + lift + " " + articulation + " " + slur + " " + position; }
+
+bool hasLowerStaff(const std::vector<Symbol>& symbols) {
+    return std::any_of(symbols.begin(), symbols.end(), [](const Symbol& s) { return s.isLower(); });
+}
 
 std::vector<std::vector<size_t>> chordIndices(const std::vector<Symbol>& symbols) {
     std::vector<std::vector<size_t>> chords;

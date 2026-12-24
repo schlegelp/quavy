@@ -1,13 +1,13 @@
 import type * as alphaTab from '@coderline/alphatab';
 
 /** Where a moment in the music sits on the page. */
-export interface Point {
+interface Point {
     tick: number;
     x: number;
     line: number;
 }
 
-export interface Line {
+interface Line {
     top: number;
     height: number;
     right: number;

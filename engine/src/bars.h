@@ -19,11 +19,6 @@ struct Pitch {
     bool operator==(const Pitch&) const = default;
 };
 
-struct Slur {
-    bool starts = false;
-    int number = 1;
-};
-
 /** Times are counted in divisions from the start of the bar. */
 struct Note {
     int staff = 1, voice = 1;
@@ -42,8 +37,8 @@ struct Note {
     std::vector<std::pair<int, std::string>> beams;
     std::string stem;
     bool tremolo = false;
-    std::vector<std::string> ties, tuplets, ornaments, articulations, direct;
-    std::vector<Slur> slurs;
+    bool tieStarts = false, tieStops = false, slurStarts = false, slurStops = false, tupletStarts = false, tupletStops = false;
+    std::vector<std::string> ornaments, articulations, direct;
     std::optional<cv::Point> onPhoto;
     int page = 0;
 
@@ -78,7 +73,7 @@ struct Bar {
     /** The notes, with the notes of a chord together. */
     std::vector<std::vector<Note*>> chords();
     /** When the last note ends. */
-    int end();
+    int end() const;
     Barline& barline(bool left);
 };
 
@@ -89,7 +84,7 @@ struct Part {
 };
 
 /** Lays the symbols of one part out into bars. */
-Part layOut(const clefcatch::Part& symbols, bool twoStaves);
+Part layOut(const clefcatch::Part& symbols);
 
 /** Completes voices, ties, accidentals, stems, beams and tuplets. */
 void complete(Part& part);
@@ -97,8 +92,6 @@ void complete(Part& part);
 /** If the piece starts with an incomplete bar, shortens the rests of silent parts to match. */
 void shortenPickupRests(std::vector<Part>& parts);
 
-std::string write(std::vector<Part>& parts);
-
-inline int voiceNumber(int staff, int layer) { return (staff - 1) * 4 + layer + 1; }
+std::string write(const std::vector<Part>& parts);
 
 }  // namespace clefcatch::xml
