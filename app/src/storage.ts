@@ -20,6 +20,12 @@ export const storage = {
         file.parentDirectory.create({ intermediates: true, idempotent: true });
         file.writeSync(data);
     },
+    /** Copies a file from elsewhere on the phone, such as a photo, into the app's folder. */
+    async copyIn(uri: string, path: string): Promise<void> {
+        const file = at(path);
+        file.parentDirectory.create({ intermediates: true, idempotent: true });
+        await new File(uri).copy(file);
+    },
     removeFolder(path: string): void {
         const folder = new Directory(Paths.document, path);
         if (folder.exists) folder.delete();

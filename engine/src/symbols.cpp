@@ -139,7 +139,6 @@ void removeDoubleNotes(Chord& chord) {
     std::erase_if(chord, [&](const Symbol& s) { return !seen.insert(s.pitch + " " + s.position).second; });
 }
 
-/** Clefs, keys and time signatures are printed on every line, but only changes matter. */
 void keepOnlyChanges(std::vector<Chord>& chords) {
     std::string clefs[2], key, time;
     const auto isRepeated = [](std::string& current, const std::string& next) { return std::exchange(current, next) == next; };
@@ -156,6 +155,12 @@ void keepOnlyChanges(std::vector<Chord>& chords) {
 }
 
 }  // namespace
+
+std::vector<Symbol> withoutRepeatedSigns(const std::vector<Symbol>& symbols) {
+    auto chords = toChords(symbols);
+    keepOnlyChanges(chords);
+    return fromChords(chords);
+}
 
 std::vector<Symbol> cleanUp(const std::vector<Symbol>& symbols) {
     auto chords = toChords(symbols);

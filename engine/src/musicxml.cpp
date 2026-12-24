@@ -112,7 +112,8 @@ void writeNote(Writer& out, const Note& n) {
         for (const auto& [level, beam] : n.beams) out.value("beam", beam, {{"number", std::to_string(level)}});
         writeNotations(out, n);
         // Lets the app find the note on the photo.
-        if (n.onPhoto) out.text += "<!-- imgpos: " + std::to_string(n.onPhoto->x) + ", " + std::to_string(n.onPhoto->y) + " -->";
+        if (n.onPhoto) out.text += "<!-- imgpos: " + std::to_string(n.onPhoto->x) + ", " + std::to_string(n.onPhoto->y) +
+                                     (n.page ? " page: " + std::to_string(n.page + 1) : "") + " -->";
     });
 }
 

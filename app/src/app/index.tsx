@@ -8,6 +8,9 @@ import { tell } from '../dialogs';
 import { addExamples } from '../examples';
 import { search, usePieces } from '../library';
 import { colours } from '../theme';
+import { engine } from '../../modules/clefcatch-engine';
+
+const canScan = engine !== null;
 
 const startImport = () => importFiles().catch(error => tell('Could not import', String(error)));
 
@@ -22,8 +25,12 @@ export default function Library() {
         return (
             <View style={[styles.empty, { paddingLeft: 32 + insets.left, paddingRight: 32 + insets.right }]}>
                 <Text style={styles.title}>Your library is empty</Text>
-                <Text style={styles.hint}>Import a MusicXML file (.mxl or .musicxml). MuseScore and most other notation programs can export it.</Text>
-                <Button kind="main" label="Import a file" onPress={startImport} />
+                <Text style={styles.hint}>
+                    {canScan && 'Scan printed piano music with the camera. '}You can also import MusicXML files (.mxl or .musicxml), which
+                    MuseScore and most other notation programs can export.
+                </Text>
+                {canScan && <Button kind="main" label="Scan sheet music" onPress={() => router.push('/scan')} />}
+                <Button kind={canScan ? 'plain' : 'main'} label="Import a file" onPress={startImport} />
                 <Button label="Add example scores" onPress={() => addExamples().catch(error => tell('Could not add the examples', String(error)))} />
             </View>
         );
@@ -71,7 +78,8 @@ export default function Library() {
                 )}
             />
             <View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
-                <Button kind="main" label="Import" onPress={startImport} />
+                {canScan && <Button kind="main" label="Scan" onPress={() => router.push('/scan')} />}
+                <Button kind={canScan ? 'plain' : 'main'} label="Import" onPress={startImport} />
             </View>
         </View>
     );
@@ -100,5 +108,5 @@ const styles = StyleSheet.create({
     hint: { fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center', maxWidth: 420 },
     none: { alignSelf: 'center', padding: 24 },
     dots: { fontSize: 22, color: colours.quiet },
-    footer: { paddingHorizontal: 12, paddingTop: 12, borderTopWidth: 1, borderColor: colours.line, backgroundColor: colours.panel }
+    footer: { gap: 10, paddingHorizontal: 12, paddingTop: 12, borderTopWidth: 1, borderColor: colours.line, backgroundColor: colours.panel }
 });

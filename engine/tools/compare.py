@@ -13,6 +13,7 @@ import contextlib
 import difflib
 import io
 import os
+import re
 import json
 import subprocess
 import sys
@@ -141,17 +142,26 @@ def run_engine(photo: Path) -> tuple[Page, float]:
         return page, float(done.stderr.split()[-2])
 
 
+def split_positions(score):
+    """The bars without their comments, and the positions on the photo from those comments."""
+    texts = [ET.tostring(m, encoding="unicode").strip() for m in score.iter("measure")]
+    positions = [[int(n) for n in re.findall(r"-?\d+", p)] for t in texts for p in re.findall(r"<!-- imgpos:(.*?)-->", t)]
+    return [re.sub(r"<!--.*?-->", "", t) for t in texts], positions
+
+
 def compare_reading(one: Page, two: Page) -> tuple[bool, str]:
     if len(one.staff_images) != len(two.staff_images):
         return False, f"STAVES READ: {len(one.staff_images)} and {len(two.staff_images)}"
     worst = max((int(np.abs(a.astype(int) - b).max()) for a, b in zip(one.staff_images, two.staff_images)), default=0)
     differing = sum(1 for tag, *_ in difflib.SequenceMatcher(None, one.symbols, two.symbols, autojunk=False).get_opcodes() if tag != "equal")
-    bars1, bars2 = ([ET.tostring(m).strip() for m in s.iter("measure")] for s in (one.score, two.score))
+    (bars1, positions1), (bars2, positions2) = split_positions(one.score), split_positions(two.score)
     heads = [ET.tostring(s.find("part-list")).strip() for s in (one.score, two.score)]
     equal = sum(a == b for a, b in zip(bars1, bars2))
     text = f"staff pictures differ by at most {worst}, {len(one.symbols)} symbols read with {differing} differences, "
-    text += f"MusicXML bars {equal} equal of {len(bars1)} and {len(bars2)}"
-    ok = differing == 0 and equal == len(bars1) == len(bars2) and heads[0] == heads[1]
+    # Positions come from the model's inner values, which vary a little with the version of ONNX Runtime.
+    moved = np.abs(np.subtract(positions1, positions2)).max(initial=0) if len(positions1) == len(positions2) else np.inf
+    text += f"MusicXML bars {equal} equal of {len(bars1)} and {len(bars2)}, note positions at most {moved} px apart"
+    ok = moved <= 20 and differing == 0 and equal == len(bars1) == len(bars2) and heads[0] == heads[1]
     return ok, text
 
 

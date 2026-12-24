@@ -53,6 +53,12 @@ function Form({ piece }: { piece: Piece }) {
             <View style={styles.gap} />
             <Button label="Share as MusicXML" onPress={() => void sharePiece(piece)} />
             <Button kind="danger" label="Delete" onPress={() => void remove()} />
+            {piece.scan && (
+                <Text style={styles.label}>
+                    Read from {piece.scan.photos} {piece.scan.photos === 1 ? 'photo' : 'photos'} in {Math.round(piece.scan.seconds)} seconds, using up
+                    to {piece.scan.peakMemoryMb} MB of memory.
+                </Text>
+            )}
         </ScrollView>
     );
 }

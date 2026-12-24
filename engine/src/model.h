@@ -9,8 +9,8 @@
 namespace clefcatch {
 
 /**
- * Starts ONNX Runtime. Its ready-made packages report usage to Microsoft unless
- * this variable is set first. Clefcatch must not send anything anywhere.
+ * Starts ONNX Runtime. The version we use sends nothing. From version 1.29 on, the
+ * ready-made packages report usage to Microsoft unless this variable is set first.
  */
 inline Ort::Env startOnnxRuntime() {
     setenv("ORT_DISABLE_TELEMETRY", "1", 1);

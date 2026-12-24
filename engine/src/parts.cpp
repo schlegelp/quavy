@@ -155,4 +155,26 @@ std::vector<Part> readParts(std::vector<System> systems, const std::function<Par
     return parts;
 }
 
+std::vector<Part> joinPages(const std::vector<std::vector<Part>>& pages) {
+    const std::vector<Part>* fullest = nullptr;
+    for (const auto& page : pages)
+        if (!fullest || page.size() > fullest->size()) fullest = &page;
+    if (!fullest || fullest->empty()) return {};
+    std::vector<Part> result(fullest->size());
+    for (const auto& page : pages) {
+        if (page.empty()) continue;
+        // Extra parts, such as a voice, are printed above the piano, so count from below.
+        const size_t missing = result.size() - page.size();
+        for (size_t i = 0; i < result.size(); i++) {
+            const auto isLower = [](const Symbol& s) { return s.isLower(); };
+            const Part rests = i < missing ? restsLike(page[0], std::any_of((*fullest)[i].begin(), (*fullest)[i].end(), isLower), {}) : Part{};
+            const Part& symbols = i < missing ? rests : page[i - missing];
+            result[i].insert(result[i].end(), symbols.begin(), symbols.end());
+        }
+    }
+    if (pages.size() > 1)
+        for (auto& part : result) part = withoutRepeatedSigns(part);
+    return result;
+}
+
 }  // namespace clefcatch

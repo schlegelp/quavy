@@ -107,32 +107,40 @@ Page Engine::findStaves(const cv::Mat& photo) {
     return page;
 }
 
-std::string Engine::read(const Page& page, const Progress& progress, Trace* trace) {
-    if (page.systems.empty()) return "";
-    const auto systems = repairSystems(page.systems);
-    Model encoder = models->load("reading_encoder"), decoder = models->load("reading_decoder"), numbers = models->load("numbers");
+std::string Engine::read(const std::vector<Page>& pages, const Progress& progress, Trace* trace) {
+    std::vector<std::vector<System>> systems;
     size_t total = 0, done = 0;
-    for (const auto& s : systems) total += s.staves.size();
+    for (const auto& page : pages) {
+        systems.push_back(repairSystems(page.systems));
+        for (const auto& s : systems.back()) total += s.staves.size();
+    }
+    if (total == 0) return "";
+    Model encoder = models->load("reading_encoder"), decoder = models->load("reading_decoder"), numbers = models->load("numbers");
 
-    const auto parts = readParts(systems, [&](const Staff& staff, const std::vector<System>& all) {
-        const StaffImage image = flattenStaff(staff, all, page.image);
-        auto symbols = readStaff(encoder, decoder, image.image);
-        if (!staff.grand) std::erase_if(symbols, [](const Symbol& s) { return s.isLower(); });
-        symbols = readNumbers(numbers, image, std::move(symbols));
-        for (auto& s : symbols) {
-            if (!s.place || s.is("chord")) continue;
-            const cv::Point2d p = image.toPage(*s.place);
-            s.onPhoto = {p.x * page.scaleX + page.cropOrigin.x, p.y * page.scaleY + page.cropOrigin.y};
-        }
-        if (trace) {
-            trace->staffImages.push_back(image.image);
-            for (const auto& s : symbols) trace->symbols.push_back(s.text());
-            trace->symbols.emplace_back("newline");
-        }
-        if (progress) progress(static_cast<double>(++done) / static_cast<double>(total));
-        return symbols;
-    });
-    return toMusicXml(parts);
+    std::vector<std::vector<Part>> read;
+    for (size_t i = 0; i < pages.size(); i++) {
+        const Page& page = pages[i];
+        read.push_back(readParts(systems[i], [&](const Staff& staff, const std::vector<System>& all) {
+            const StaffImage image = flattenStaff(staff, all, page.image);
+            auto symbols = readStaff(encoder, decoder, image.image);
+            if (!staff.grand) std::erase_if(symbols, [](const Symbol& s) { return s.isLower(); });
+            symbols = readNumbers(numbers, image, std::move(symbols));
+            for (auto& s : symbols) {
+                if (!s.place || s.is("chord")) continue;
+                const cv::Point2d p = image.toPage(*s.place);
+                s.onPhoto = {p.x * page.scaleX + page.cropOrigin.x, p.y * page.scaleY + page.cropOrigin.y};
+                s.page = static_cast<int>(i);
+            }
+            if (trace) {
+                trace->staffImages.push_back(image.image);
+                for (const auto& s : symbols) trace->symbols.push_back(s.text());
+                trace->symbols.emplace_back("newline");
+            }
+            if (progress) progress(static_cast<double>(++done) / static_cast<double>(total));
+            return symbols;
+        }));
+    }
+    return toMusicXml(joinPages(read));
 }
 
 }  // namespace clefcatch

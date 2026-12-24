@@ -2,11 +2,11 @@
 
 A C++ library that reads sheet music from a photo. It is a port of the parts of [homr](https://github.com/liebharc/homr) (AGPL-3.0) that the app needs, because Python is hard to ship on phones.
 
-It goes all the way from an upright photo to a MusicXML score. Still missing are turning photos upright, reading titles, and the builds for Android and iOS.
+It goes all the way from one or more photos to a MusicXML score. It can tell when a photo lies on its side, but not when it is upside down. Still missing are reading titles and the build for iOS.
 
 ## Build
 
-You need CMake 3.24 or newer and a C++20 compiler. Only Macs with an Apple chip are set up so far. The first build downloads and compiles OpenCV, which takes a few minutes.
+You need CMake 3.24 or newer and a C++20 compiler. Macs with an Apple chip and 64-bit ARM Android phones are set up. The Android build runs as part of [the app](../README.md#build-the-android-app). The first build downloads and compiles OpenCV, which takes a few minutes.
 
 ```bash
 cmake -S . -B build/out
@@ -32,7 +32,7 @@ They are licensed CC BY-SA 4.0 by the homr authors. This version follows homr co
 build/out/bin/clefcatch-engine --clean models photo.jpg score.musicxml
 ```
 
-`--clean` removes print that shows through from the back of the page. Leave it out for clean scans. To compare every step with homr on a folder of photos, run this with the Python of a homr installation:
+`--clean` removes print that shows through from the back of the page. Leave it out for clean scans. For a piece with several pages, add `--next page2.jpg` for each further page. To compare every step with homr on a folder of photos, run this with the Python of a homr installation:
 
 ```bash
 python tools/compare.py HOMR_FOLDER build/out/bin/clefcatch-engine models PHOTO_FOLDER
@@ -50,7 +50,9 @@ Three differences from homr are on purpose. The engine looks at one tile of the 
 
 ## Privacy
 
-The ready-made packages of ONNX Runtime report usage to Microsoft by default. The engine switches this off before ONNX Runtime starts (`startOnnxRuntime()` in `src/model.h`). Always create the environment through that function. For the app we should use a package built with `--no_telemetry`, so that the code isn't there at all.
+The ready-made packages of ONNX Runtime report usage to Microsoft from version 1.29 on. We therefore stay on 1.28.0, which doesn't contain that code. Before updating, build a package with `--no_telemetry`. As a second safeguard, `startOnnxRuntime()` in `src/model.h` switches reporting off, so always create the environment through that function.
+
+homr itself uses a newer version. The two can differ by rounding, which now and then tips a symbol the model was unsure about. With the same version on both sides, the results are identical.
 
 ## How it works
 

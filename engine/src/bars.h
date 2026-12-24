@@ -46,6 +46,7 @@ struct Note {
     std::vector<std::string> ties, tuplets, ornaments, articulations, direct;
     std::vector<Slur> slurs;
     std::optional<cv::Point> onPhoto;
+    int page = 0;
 
     int end() const { return start + duration.value_or(0); }
     bool isRest() const { return !pitch; }

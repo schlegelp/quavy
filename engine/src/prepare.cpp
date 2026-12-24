@@ -246,6 +246,20 @@ cv::Mat scaleToModelWidth(const cv::Mat& image) {
     return result;
 }
 
+bool isSideways(const cv::Mat& photo) {
+    cv::Mat grey, small, ink;
+    cv::cvtColor(photo, grey, cv::COLOR_BGR2GRAY);
+    const double scale = 1200.0 / std::max(grey.cols, grey.rows);
+    cv::resize(grey, small, {}, scale, scale, cv::INTER_AREA);
+    cv::adaptiveThreshold(small, ink, 1, cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY_INV, 15, 8);
+    // Staff lines are by far the most common long thin lines on a page.
+    constexpr int length = 31;
+    cv::Mat across, upright;
+    cv::morphologyEx(ink, across, cv::MORPH_OPEN, cv::Mat::ones(1, length, CV_8U));
+    cv::morphologyEx(ink, upright, cv::MORPH_OPEN, cv::Mat::ones(length, 1, CV_8U));
+    return cv::countNonZero(upright) > cv::countNonZero(across);
+}
+
 cv::Mat removeFaintMarks(const cv::Mat& photo) {
     // Compared with the paper around it. The upper limit is delicate: with our
     // first ten photos, 0.88 lost staff lines and 0.96 left ghost staves.

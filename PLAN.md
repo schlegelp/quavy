@@ -127,10 +127,10 @@ A test page for the two playback layouts is in [prototypes/playback](prototypes/
 | Ribbon and lines playback, sound, tempo and note size remembered for each piece | Built |
 | Jumping to a bar, repeating a section | Built |
 | Sharing a piece as `.mxl` | Built |
-| Opening a file directly from another app, such as a chat | Not yet: Expo Go cannot do this, so it needs our own installable build |
-| Test on real phones | Started on a Pixel: importing works. Sound, sharing and restarting still to be checked |
+| Opening a file directly from another app, such as a chat | Not yet. Possible now that we have our own Android build |
+| Test on real phones | Started on a Pixel: importing works. Playing, the share menu and restarting work on a virtual Pixel |
 
-The screens and player were tested in Chrome and WebKit (the engine behind Safari) at phone sizes. Saving files and the share menu use phone-only code, which has not been run yet.
+The screens and player were also tested in Chrome and WebKit (the engine behind Safari) at phone sizes. Nothing has been tested on an iPhone.
 
 ### Milestone 2: status on 24 December 2026
 
@@ -139,10 +139,34 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 - **Same results as homr.** On 31 images, every step was identical when both used the same settings: the ten photos after preparation, the same ten only turned upright, three sideways originals, and eight public-domain scans of songs. In a stress test with about 2,800 randomly altered inputs, there was no difference either. So milestone 2's test is passed on the Mac.
 - **Removing show-through** is now part of the engine. With it, 173 of the 175 bars in our ten photos have the same notes as with the Python script. The other two were already misread or uncertain before.
 - **Speed and memory:** about 6 seconds and 0.7 GB for a dense page on an M3 Max, using the processor only. Phones will be slower. Memory was 1.4 GB at first and may still be too high for older phones.
-- **Privacy:** the ready-made ONNX Runtime reports usage to Microsoft by default. The engine switches that off. The app should use a build without this code.
-- **Not included:** reading titles (homr needs two more models for that) and joining several pages into one piece.
+- **Privacy:** the ready-made ONNX Runtime reports usage to Microsoft by default. We use version 1.28.0, the last one without this code. It rounds slightly differently from the version homr uses, which changed a few uncertain symbols on 2 of 33 test images.
+- **Not included:** reading titles (homr needs two more models for that).
 
-Next: build the engine for Android, connect it to the app, and measure speed and memory on a real phone.
+### Milestone 3: status on 24 December 2026
+
+| Part | State |
+|---|---|
+| Android app with the engine inside | Built. Works on a virtual Pixel; not yet tried on a real phone |
+| Camera and choosing existing photos | Built |
+| Turning photos upright | Built. Right on all 30 test photos. It assumes the usual direction, so an upside-down photo has to be turned by hand |
+| Several pages become one piece | Built. Right on all 6 two-page songs tested |
+| Removing show-through | Built, always on |
+| Keeping the photos with the piece | Built. They are not shown yet |
+| Finding the page edges, flattening the whole page, blur and light warnings | Not yet |
+| Reading in the background | Not yet: the app must stay open |
+| PDF import | Not yet |
+| iPhone | Not yet |
+
+A two-page song took 23 seconds and 620 MB on the virtual phone, which runs on the Mac's fast processor. A real phone will be slower. The result had the same 32 bars as on the Mac.
+
+**Twenty new photos** (three books, evening light, curled pages) tested the settings on material they were not chosen on:
+
+- 17 of 20 pages have the right staves and bars with show-through removed, about 12 without.
+- The three failures: a short closing section printed next to another line of music, a cello staff above the piano, and a page photographed at an angle.
+- In 412 of 434 bars the note lengths add up. Half of the 22 flagged bars were read correctly: beams there cross between the hands.
+- Wrong pitches were not counted.
+
+Next: measure speed and memory on a real phone, then start on the correction screen.
 
 For test images that we may keep in the repository, [scan-bench](https://github.com/fermata-music/scan-bench) looks suitable: public-domain scans with checked transcriptions.
 
@@ -160,7 +184,7 @@ Tested on 24 December 2026 with homr 1.0.0 on a Mac, using ten phone photos of p
 - **Print showing through from the back of the page** was read as extra staves. Turning faint marks white fixed this, but the setting is delicate: slightly weaker or stronger settings each broke at least one page. It was also chosen using these same photos, so it needs testing on new ones.
 - **Notes:** after preparation, a comparison by eye found about 15 wrong or missing notes, plus some missing ties. They were all in bars where the page curls towards the spine. Flattening the page is therefore the next thing to try.
 - **Bar-length check:** checking each hand separately caught two of the damaged bars, but it also flagged two correct bars where notes cross between the staves. It cannot find wrong pitches.
-- **Still open:** speed and memory use on phones, handling of poor light, and older or denser prints.
+- **Still open:** speed and memory use on real phones, and older or denser prints.
 
 The preparation script is in [prototypes/recognition](prototypes/recognition/).
 

@@ -1,8 +1,8 @@
 # clefcatch
 
-An open-source app for Android and iOS that turns photos of sheet music into scores you can play from on a small screen. It is at an early stage: the player and library work, scanning is not built yet. See the [plan](PLAN.md).
+An open-source app for Android and iOS that turns photos of sheet music into scores you can play from on a small screen. It is at an early stage: the player, the library and scanning work on Android. The iPhone version can't scan yet, and mistakes in a scan can't be corrected in the app yet. See the [plan](PLAN.md).
 
-## Run it on a phone
+## Try it without scanning
 
 You need Node.js on the computer, the free **Expo Go** app on the phone, and both on the same Wi-Fi.
 
@@ -13,7 +13,30 @@ npm start
 
 Scan the QR code with Expo Go (Android) or the camera (iPhone). To run it in a desktop browser instead, press `w`; the browser version forgets everything when reloaded.
 
-The app comes with [four example scores](app/assets/examples/). You can import your own MusicXML files (`.mxl` or `.musicxml`).
+The app comes with [four example scores](app/assets/examples/). You can import your own MusicXML files (`.mxl` or `.musicxml`). Scanning needs the app's own build, because Expo Go can't contain the engine.
+
+## Build the Android app
+
+You need:
+
+- JDK 17
+- the Android SDK with `platforms;android-37.0`, `build-tools;37.0.0`, `ndk;27.1.12297006` and `cmake;3.30.5`, and `ANDROID_HOME` pointing to it
+- the recognition models in `engine/models` (see [engine](engine/README.md#build))
+
+```bash
+npm install
+npm run build -w score-view
+cd app
+npx expo prebuild --platform android --no-install
+echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+cd android
+NODE_ENV=production ./gradlew :app:assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+The first build also compiles OpenCV, which takes several minutes. The app is about 200 MB, mostly models, and runs on phones with a 64-bit ARM processor. It is signed with a test key, which is fine for your own phone but not for a store.
+
+The app has no internet permission, so photos can't leave the phone unless you share them.
 
 ## Folders
 
@@ -21,11 +44,12 @@ The app comes with [four example scores](app/assets/examples/). You can import y
 |---|---|
 | [app](app/) | The app: library, details, sharing (React Native, Expo) |
 | [score-view](score-view/) | The page that draws, scrolls and plays a score. It is packed into one file inside the app, so it works offline |
-| [engine](engine/) | C++ library that turns a photo into a MusicXML score. It runs on a Mac so far; the app does not use it yet |
+| [engine](engine/) | C++ library that turns a photo into a MusicXML score. It runs on Macs and Android |
+| [app/modules/clefcatch-engine](app/modules/clefcatch-engine/) | Connects the engine to the app on Android |
 | [prototypes](prototypes/) | Early experiments, not part of the app |
 
 `npm test` runs the tests and `npm run check` checks the types. After changing `score-view`, run `npm run build -w score-view` and reload the app.
 
 ## Licence
 
-[AGPL-3.0](LICENSE). Scores are drawn and played by [alphaTab](https://github.com/CoderLine/alphaTab) (MPL-2.0), with the Bravura music font (OFL) and the Sonivox sounds (Apache 2.0).
+[AGPL-3.0](LICENSE). Scores are drawn and played by [alphaTab](https://github.com/CoderLine/alphaTab) (MPL-2.0), with the Bravura music font (OFL) and the Sonivox sounds (Apache 2.0). The engine is a port of [homr](https://github.com/liebharc/homr) (AGPL-3.0) and uses its models (CC BY-SA 4.0), [OpenCV](https://opencv.org) (Apache 2.0) and [ONNX Runtime](https://onnxruntime.ai) (MIT).

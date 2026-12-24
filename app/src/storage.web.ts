@@ -9,6 +9,9 @@ export const storage = {
     write(path: string, data: string | Uint8Array) {
         files.set(path, typeof data === 'string' ? new TextEncoder().encode(data) : data);
     },
+    async copyIn(uri: string, path: string) {
+        files.set(path, await readPicked(uri));
+    },
     removeFolder(path: string) {
         for (const file of [...files.keys()]) if (file.startsWith(`${path}/`)) files.delete(file);
     }

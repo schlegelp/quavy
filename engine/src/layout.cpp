@@ -451,6 +451,7 @@ private:
         }
         if (!s.articulation.starts_with("dynamic")) addArticulations(note, s.articulation);
         if (s.onPhoto) note.onPhoto = cv::Point(static_cast<int>(std::nearbyint(s.onPhoto->x)), static_cast<int>(std::nearbyint(s.onPhoto->y)));
+        note.page = s.page;
         return note;
     }
 

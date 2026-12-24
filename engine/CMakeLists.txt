@@ -13,6 +13,8 @@ set(FETCHCONTENT_QUIET OFF)
 
 # OpenCV, reduced to the parts we need and built from source, so that the same
 # recipe works for desktop, Android and iOS.
+set(BUILD_ANDROID_PROJECTS OFF CACHE BOOL "")
+set(BUILD_ANDROID_EXAMPLES OFF CACHE BOOL "")
 set(BUILD_LIST imgcodecs,imgproc CACHE STRING "")
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "")
 foreach(off BUILD_TESTS BUILD_PERF_TESTS BUILD_EXAMPLES BUILD_opencv_apps BUILD_JAVA BUILD_opencv_python3
@@ -30,18 +32,30 @@ FetchContent_Declare(opencv
   EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(opencv)
 
-# ONNX Runtime runs the models. Its makers publish ready-built packages; the
-# ones for Android and iOS will be added together with the app module.
-if(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64" AND NOT IOS)
+# ONNX Runtime runs the models. Its makers publish ready-built packages. Don't
+# use 1.29 or newer: those contain code that reports usage to Microsoft.
+set(ORT_VERSION 1.28.0)
+if(ANDROID)
   FetchContent_Declare(onnxruntime
-    URL https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-osx-arm64-1.32.0.tgz
-    URL_HASH SHA256=8ddca23f532b9d4fbb279ba9b08dab6c0ac94fdc9aec2eb44a1db7049216c043)
-  FetchContent_MakeAvailable(onnxruntime)
-  set(ORT_INCLUDE ${onnxruntime_SOURCE_DIR}/include)
-  set(ORT_LIBRARY ${onnxruntime_SOURCE_DIR}/lib/libonnxruntime.dylib)
+    URL https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/${ORT_VERSION}/onnxruntime-android-${ORT_VERSION}.aar
+    URL_HASH SHA256=f351a0638696f54b35184290dbc001d66daae17281ad0b548d2c70347d53b8a9
+    DOWNLOAD_NAME onnxruntime-android.zip)
+  set(ORT_INCLUDE_FOLDER headers)
+  set(ORT_FILE jni/${ANDROID_ABI}/libonnxruntime.so)
+elseif(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64" AND NOT IOS)
+  FetchContent_Declare(onnxruntime
+    URL https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-osx-arm64-${ORT_VERSION}.tgz
+    URL_HASH SHA256=1268b359718099bde2cedb55787f182a130067bc4f31e8c88478c445b850d3d8)
+  set(ORT_INCLUDE_FOLDER include)
+  set(ORT_FILE lib/libonnxruntime.dylib)
 else()
   message(FATAL_ERROR "No ONNX Runtime package is set up for this system yet.")
 endif()
+FetchContent_MakeAvailable(onnxruntime)
+add_library(onnxruntime SHARED IMPORTED GLOBAL)
+set_target_properties(onnxruntime PROPERTIES
+  IMPORTED_LOCATION ${onnxruntime_SOURCE_DIR}/${ORT_FILE}
+  INTERFACE_INCLUDE_DIRECTORIES ${onnxruntime_SOURCE_DIR}/${ORT_INCLUDE_FOLDER})
 
 add_library(clefcatch_engine STATIC
   src/prepare.cpp src/segment.cpp src/shapes.cpp src/staves.cpp src/notes.cpp src/systems.cpp src/repair.cpp src/flatten.cpp
@@ -49,12 +63,16 @@ add_library(clefcatch_engine STATIC
   src/layout.cpp src/complete.cpp src/musicxml.cpp src/engine.cpp)
 target_include_directories(clefcatch_engine PUBLIC include PRIVATE src)
 target_include_directories(clefcatch_engine SYSTEM PUBLIC
-  ${ORT_INCLUDE} ${OPENCV_CONFIG_FILE_INCLUDE_DIR}
+  ${OPENCV_CONFIG_FILE_INCLUDE_DIR}
   ${opencv_SOURCE_DIR}/modules/core/include ${opencv_SOURCE_DIR}/modules/imgproc/include
   ${opencv_SOURCE_DIR}/modules/imgcodecs/include ${opencv_SOURCE_DIR}/modules/geometry/include)
-target_link_libraries(clefcatch_engine PUBLIC opencv_imgproc opencv_geometry opencv_core ${ORT_LIBRARY})
+target_link_libraries(clefcatch_engine PUBLIC opencv_imgproc opencv_geometry opencv_core onnxruntime)
 # No fused multiply-add: results should not depend on the processor.
 target_compile_options(clefcatch_engine PRIVATE -Wall -Wextra -ffp-contract=off)
+
+if(ANDROID)
+  return()  # The app's own module links the library.
+endif()
 
 add_executable(clefcatch-engine src/main.cpp)
 target_link_libraries(clefcatch-engine PRIVATE clefcatch_engine opencv_imgcodecs)

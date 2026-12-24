@@ -35,6 +35,8 @@ struct Symbol {
     std::optional<cv::Point2d> place = {};
     /** The same place on the photo. */
     std::optional<cv::Point2d> onPhoto = {};
+    /** Which photo that is, counted from 0. */
+    int page = 0;
 
     bool is(const char* prefix) const { return rhythm.starts_with(prefix); }
     bool isTimed() const { return is("note") || is("rest"); }
@@ -58,6 +60,9 @@ std::vector<Symbol> fromChords(const std::vector<Chord>& chords);
 
 /** Fixes typical mistakes of the model in one part of a page. */
 std::vector<Symbol> cleanUp(const std::vector<Symbol>& symbols);
+
+/** Clefs, keys and time signatures are printed on every line. Keeps only the changes. */
+std::vector<Symbol> withoutRepeatedSigns(const std::vector<Symbol>& symbols);
 
 /** Finds triplets that are printed without a 3 and were read as plain notes. */
 std::vector<Symbol> restoreTriplets(std::vector<Symbol> symbols);

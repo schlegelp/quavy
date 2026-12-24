@@ -56,25 +56,41 @@ void save(const std::string& path, const std::string& text) {
 int main(int argc, char** argv) {
     std::vector<std::string> args(argv + 1, argv + argc);
     const bool clean = std::erase(args, "--clean") > 0;
+    std::vector<std::string> more;
+    for (auto it = args.begin(); it != args.end();) {
+        if (*it != "--next" || it + 1 == args.end()) {
+            ++it;
+            continue;
+        }
+        more.push_back(*(it + 1));
+        it = args.erase(it, it + 2);
+    }
     if (args.size() < 2 || args.size() > 4) {
-        std::cerr << "Usage: clefcatch-engine [--clean] MODEL_FOLDER PHOTO [SCORE.musicxml [TRACE_FOLDER]]\n"
+        std::cerr << "Usage: clefcatch-engine [--clean] [--next PHOTO]... MODEL_FOLDER PHOTO [SCORE.musicxml [TRACE_FOLDER]]\n"
                      "Reads an upright photo of sheet music. Without a score file, only finds the\n"
                      "staves and prints them. The trace folder must exist and gets the results of\n"
-                     "the steps in between. --clean first removes print showing through from the back.\n";
+                     "the steps in between. --clean first removes print showing through from the back.\n"
+                     "--next adds a further page of the same piece.\n";
         return 2;
     }
     try {
-        const cv::Mat photo = cv::imread(args[1], cv::IMREAD_COLOR);
-        if (photo.empty()) throw std::runtime_error("Cannot read " + args[1]);
         Engine engine(args[0]);
         const auto start = std::chrono::steady_clock::now();
         const auto seconds = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(); };
-        const Page page = engine.findStaves(clean ? removeFaintMarks(photo) : photo);
+        const auto find = [&](const std::string& path) {
+            const cv::Mat photo = cv::imread(path, cv::IMREAD_COLOR);
+            if (photo.empty()) throw std::runtime_error("Cannot read " + path);
+            if (isSideways(photo)) std::cerr << path << " seems to be sideways.\n";
+            return engine.findStaves(clean ? removeFaintMarks(photo) : photo);
+        };
+        std::vector<Page> pages{find(args[1])};
+        for (const auto& path : more) pages.push_back(find(path));
+        const Page& page = pages[0];
         if (args.size() != 3) printStaves(page, seconds());
         if (args.size() == 2) return 0;
 
         Engine::Trace trace;
-        const std::string score = engine.read(page, {}, &trace);
+        const std::string score = engine.read(pages, {}, &trace);
         if (score.empty()) throw std::runtime_error("No staves found.");
         save(args[2], score);
         std::cerr << "Read in " << seconds() << " s\n";

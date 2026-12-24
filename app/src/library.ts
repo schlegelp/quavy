@@ -15,6 +15,8 @@ export interface Details {
     added: string;
     lastOpened?: string;
     settings?: PlaySettings;
+    /** For pieces read from photos. */
+    scan?: { photos: number; seconds: number; peakMemoryMb: number };
 }
 
 export interface Piece extends Details {
@@ -91,6 +93,14 @@ export function addPiece(data: Uint8Array, fileName: string, tags: string[] = []
     save(piece);
     set([...(pieces ?? []), piece]);
     return piece;
+}
+
+/** Adds a piece that was read from photos, and keeps the photos with it. */
+export async function addScan(xml: string, title: string, photos: string[], scan: Details['scan']): Promise<Piece> {
+    const piece = addPiece(new TextEncoder().encode(xml), title);
+    for (const [i, uri] of photos.entries()) await storage.copyIn(uri, `${folder(piece.id)}/photo-${i + 1}.jpg`);
+    changePiece(piece.id, { scan });
+    return { ...piece, scan };
 }
 
 export function changePiece(id: string, changes: Partial<Details>) {

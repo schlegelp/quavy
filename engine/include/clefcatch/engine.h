@@ -74,6 +74,9 @@ struct Page {
  */
 cv::Mat removeFaintMarks(const cv::Mat& photo);
 
+/** True if the staff lines run up and down, so that the photo needs a quarter turn. */
+bool isSideways(const cv::Mat& photo);
+
 /** Called after each step with the share of the work that is done, from 0 to 1. */
 using Progress = std::function<void(double)>;
 
@@ -92,8 +95,8 @@ public:
         std::vector<std::string> symbols;
     };
 
-    /** Returns MusicXML, or an empty text when the page has no staves. */
-    std::string read(const Page& page, const Progress& progress = {}, Trace* trace = nullptr);
+    /** Reads the pages of one piece. Returns MusicXML, or an empty text when there are no staves. */
+    std::string read(const std::vector<Page>& pages, const Progress& progress = {}, Trace* trace = nullptr);
 
 private:
     struct Models;
