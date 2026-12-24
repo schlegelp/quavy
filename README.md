@@ -21,7 +21,7 @@ The app comes with [four example scores](app/assets/examples/). You can import y
 |---|---|
 | [app](app/) | The app: library, details, sharing (React Native, Expo) |
 | [score-view](score-view/) | The page that draws, scrolls and plays a score. It is packed into one file inside the app, so it works offline |
-| [engine](engine/) | C++ library that will read the photos. It finds the staves so far; the app does not use it yet |
+| [engine](engine/) | C++ library that turns a photo into a MusicXML score. It runs on a Mac so far; the app does not use it yet |
 | [prototypes](prototypes/) | Early experiments, not part of the app |
 
 `npm test` runs the tests and `npm run check` checks the types. After changing `score-view`, run `npm run build -w score-view` and reload the app.

@@ -9,7 +9,7 @@ namespace clefcatch {
 
 cv::Mat segment(Model& model, const cv::Mat& grey) {
     constexpr int window = 320;
-    constexpr size_t batchSize = 8;
+    constexpr size_t batchSize = 1;
     constexpr size_t area = static_cast<size_t>(window) * window;
     std::vector<cv::Point> places;
     // The last window of each row and column is moved back to fit, so it overlaps its neighbour.
@@ -36,7 +36,7 @@ cv::Mat segment(Model& model, const cv::Mat& grey) {
         }
         std::vector<Ort::Value> values;
         values.push_back(Model::tensor(input, {static_cast<int64_t>(n), 3, window, window}));
-        const auto output = model.run({"input"}, values, "output");
+        const auto output = model.run({"input"}, values, {"output"});
         const auto* labels = output[0].GetTensorData<uint8_t>();
         for (size_t i = 0; i < n; i++) {
             const cv::Rect part = cv::Rect(places[start + i], cv::Size(window, window)) & cv::Rect({0, 0}, grey.size());

@@ -1,0 +1,71 @@
+// The musical symbols that the note-reading model produces.
+#pragma once
+
+#include <opencv2/core.hpp>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "fraction.h"
+
+namespace clefcatch {
+
+/** Marks a property that a symbol doesn't have, such as the pitch of a bar line. */
+inline const std::string none = ".";
+/** Marks a property that is not set, such as a note without accidental. */
+inline const std::string blank = "_";
+
+struct Duration {
+    /** In whole notes, with dots and tuplets worked in. 0 for grace notes. */
+    Fraction length;
+    int dots = 0;
+    /** 3 and 2 for a triplet: three notes in the time of two. 1 and 1 otherwise. */
+    int actual = 1, normal = 1;
+    /** The printed kind: 1 for a whole note, 4 for a quarter and so on. 0 for a rest that fills the bar. */
+    int kind = 1;
+};
+
+struct Symbol {
+    /** Kind and length, for example note_4, rest_8., clef_G2, barline. */
+    std::string rhythm;
+    std::string pitch = none, lift = none, articulation = none, slur = none;
+    /** upper, upper2, lower or lower2: the staff, and the second voice on it. */
+    std::string position = none;
+    /** Roughly where the symbol is, in the staff picture. */
+    std::optional<cv::Point2d> place = {};
+    /** The same place on the photo. */
+    std::optional<cv::Point2d> onPhoto = {};
+
+    bool is(const char* prefix) const { return rhythm.starts_with(prefix); }
+    bool isTimed() const { return is("note") || is("rest"); }
+    bool isGrace() const { return rhythm.find('G') != std::string::npos; }
+    bool isBarline() const { return rhythm.find("barline") != std::string::npos || rhythm.find("repeat") != std::string::npos; }
+    /** A rest over several bars. */
+    bool isMultiRest() const { return is("rest_") && rhythm.ends_with("m"); }
+    bool isLower() const { return position.starts_with("lower"); }
+    /** Only for notes and rests. */
+    Duration duration() const;
+    /** All properties in one line. */
+    std::string text() const;
+};
+
+/** Symbols that start at the same time. */
+using Chord = std::vector<Symbol>;
+
+/** The model writes the word "chord" between symbols that belong together. */
+std::vector<Chord> toChords(const std::vector<Symbol>& symbols);
+std::vector<Symbol> fromChords(const std::vector<Chord>& chords);
+
+/** Fixes typical mistakes of the model in one part of a page. */
+std::vector<Symbol> cleanUp(const std::vector<Symbol>& symbols);
+
+/** Finds triplets that are printed without a 3 and were read as plain notes. */
+std::vector<Symbol> restoreTriplets(std::vector<Symbol> symbols);
+
+/** The words that the model knows, in the order of its outputs. */
+struct Vocabulary {
+    std::vector<std::string> rhythm, pitch, lift, articulation, slur, position;
+    Vocabulary();
+};
+
+}  // namespace clefcatch

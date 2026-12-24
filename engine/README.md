@@ -2,7 +2,7 @@
 
 A C++ library that reads sheet music from a photo. It is a port of the parts of [homr](https://github.com/liebharc/homr) (AGPL-3.0) that the app needs, because Python is hard to ship on phones.
 
-So far it does the first half of the job: from an upright photo to the staves, bar lines and note heads, grouped into systems. Reading the notes and writing MusicXML come next.
+It goes all the way from an upright photo to a MusicXML score. Still missing are turning photos upright, reading titles, and the builds for Android and iOS.
 
 ## Build
 
@@ -20,20 +20,37 @@ The models are not in this repository. Install homr, run `homr --init`, and copy
 | `homr/segmentation/segnet_308-…_fp16.onnx` | `segmentation.onnx` |
 | `homr/staff_relations/staff_pieces_h1-….onnx` | `staff_pieces.onnx` |
 | `homr/staff_relations/staff_relations_pdmx2-….onnx` | `staff_relations.onnx` |
+| `homr/transformer/encoder_pytorch_model_617-….onnx` | `reading_encoder.onnx` |
+| `homr/transformer/decoder_pytorch_model_617-….onnx` | `reading_decoder.onnx` |
+| `homr/number_recognition/numbers_v1.onnx` | `numbers.onnx` |
 
 They are licensed CC BY-SA 4.0 by the homr authors. This version follows homr commit `36cd065`.
 
 ## Use and compare
 
 ```bash
-build/out/bin/clefcatch-engine models photo.jpg
+build/out/bin/clefcatch-engine --clean models photo.jpg score.musicxml
 ```
 
-prints the staves as JSON. To compare with homr on a folder of photos, run this with the Python of a homr installation:
+`--clean` removes print that shows through from the back of the page. Leave it out for clean scans. To compare every step with homr on a folder of photos, run this with the Python of a homr installation:
 
 ```bash
 python tools/compare.py HOMR_FOLDER build/out/bin/clefcatch-engine models PHOTO_FOLDER
 ```
+
+Real pages rarely contain hidden staves, long rests or triplets without a 3. The stress test covers those with thousands of randomly altered inputs. It starts from trace folders, which the program writes when given a fourth argument:
+
+```bash
+cmake --build build/out --target clefcatch-replay
+build/out/bin/clefcatch-engine models photo.jpg score.musicxml traces/photo
+python tools/stress.py HOMR_FOLDER build/out/bin/clefcatch-replay models traces
+```
+
+Three differences from homr are on purpose. The engine looks at one tile of the page at a time instead of eight, which saves memory but can change a few pixels through rounding; `compare.py` sets homr to one tile as well. Grace notes with an unusual length don't stop the program. And a rest over several bars always counts as a full bar when bar lengths are estimated.
+
+## Privacy
+
+The ready-made packages of ONNX Runtime report usage to Microsoft by default. The engine switches this off before ONNX Runtime starts (`startOnnxRuntime()` in `src/model.h`). Always create the environment through that function. For the app we should use a package built with `--no_telemetry`, so that the code isn't there at all.
 
 ## How it works
 
@@ -45,3 +62,11 @@ python tools/compare.py HOMR_FOLDER build/out/bin/clefcatch-engine models PHOTO_
 | `src/staves.cpp` | Finds and follows the staff lines, also on curled pages |
 | `src/notes.cpp` | Note heads and bar lines |
 | `src/systems.cpp` | Decides which staves belong together, with two small models |
+| `src/repair.cpp` | Corrects systems that don't match the rest of the page |
+| `src/flatten.cpp` | Cuts out each staff and straightens it |
+| `src/read.cpp` | Runs the model that reads the symbols on a staff |
+| `src/numbers.cpp` | Reads time signatures and the numbers of long rests |
+| `src/symbols.cpp`, `src/vocabulary.cpp`, `src/triplets.cpp` | The symbols, and fixes for typical mistakes of the model |
+| `src/parts.cpp` | Puts the staves together into parts |
+| `src/layout.cpp`, `src/complete.cpp`, `src/musicxml.cpp` | Bars, voices, ties, accidentals and beams, and the MusicXML file |
+| `src/engine.cpp` | Runs all the steps |

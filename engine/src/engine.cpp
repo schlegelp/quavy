@@ -1,13 +1,19 @@
 // The steps from photo to staves, in the order of homr's main.py.
 #include "clefcatch/engine.h"
 
+#include <filesystem>
 #include <opencv2/imgproc.hpp>
 #include <stdexcept>
 
 #include "maths.h"
 #include "model.h"
 #include "notes.h"
+#include "numbers.h"
+#include "parts.h"
 #include "prepare.h"
+#include "read.h"
+#include "repair.h"
+#include "score.h"
 #include "segment.h"
 #include "staves.h"
 #include "systems.h"
@@ -40,11 +46,19 @@ const StaffPoint* Staff::at(double x) const {
 }
 
 struct Engine::Models {
-    Ort::Env env{ORT_LOGGING_LEVEL_ERROR, "clefcatch"};
-    Model segmentation, pieces, relations;
+    Ort::Env env = startOnnxRuntime();
+    std::string folder;
 
-    explicit Models(const std::string& folder)
-        : segmentation(env, folder + "/segmentation.onnx"), pieces(env, folder + "/staff_pieces.onnx"), relations(env, folder + "/staff_relations.onnx") {}
+    explicit Models(const std::string& path) : folder(path) {
+        for (const char* name : {"segmentation", "staff_pieces", "staff_relations", "reading_encoder", "reading_decoder", "numbers"})
+            if (!std::filesystem::exists(fileOf(name))) throw std::runtime_error("Missing model file: " + fileOf(name));
+    }
+
+    /** Models are loaded when needed and dropped afterwards, because phones have little memory. */
+    Model load(const char* name) { return {env, fileOf(name)}; }
+
+private:
+    std::string fileOf(const char* name) const { return folder + "/" + name + ".onnx"; }
 };
 
 Engine::Engine(const std::string& modelFolder) : models(std::make_unique<Models>(modelFolder)) {}
@@ -57,7 +71,10 @@ Page Engine::findStaves(const cv::Mat& photo) {
     page.image = evenOutContrast(scaleToModelWidth(cropped));
     page.scaleX = static_cast<double>(cropped.cols) / page.image.cols;
     page.scaleY = static_cast<double>(cropped.rows) / page.image.rows;
-    page.classes = segment(models->segmentation, page.image);
+    {
+        Model segmentation = models->load("segmentation");
+        page.classes = segment(segmentation, page.image);
+    }
     const Masks masks = splitClasses(page.classes, page.image);
 
     const auto heads = findEllipses(masks.noteHeads, {.minWidth = 4, .minHeight = 4});
@@ -85,8 +102,37 @@ Page Engine::findStaves(const cv::Mat& photo) {
     auto staves = clefcatch::findStaves(fragments, clefs, barLines, masks.staff, masks.symbols);
     addBarLines(staves, barLines);
     addNotes(staves, notes, masks.noteHeads);
-    page.systems = groupStaves(models->relations, joinPieces(models->pieces, staves, masks, page.image), masks, page.image);
+    Model pieces = models->load("staff_pieces"), relations = models->load("staff_relations");
+    page.systems = groupStaves(relations, joinPieces(pieces, staves, masks, page.image), masks, page.image);
     return page;
+}
+
+std::string Engine::read(const Page& page, const Progress& progress, Trace* trace) {
+    if (page.systems.empty()) return "";
+    const auto systems = repairSystems(page.systems);
+    Model encoder = models->load("reading_encoder"), decoder = models->load("reading_decoder"), numbers = models->load("numbers");
+    size_t total = 0, done = 0;
+    for (const auto& s : systems) total += s.staves.size();
+
+    const auto parts = readParts(systems, [&](const Staff& staff, const std::vector<System>& all) {
+        const StaffImage image = flattenStaff(staff, all, page.image);
+        auto symbols = readStaff(encoder, decoder, image.image);
+        if (!staff.grand) std::erase_if(symbols, [](const Symbol& s) { return s.isLower(); });
+        symbols = readNumbers(numbers, image, std::move(symbols));
+        for (auto& s : symbols) {
+            if (!s.place || s.is("chord")) continue;
+            const cv::Point2d p = image.toPage(*s.place);
+            s.onPhoto = {p.x * page.scaleX + page.cropOrigin.x, p.y * page.scaleY + page.cropOrigin.y};
+        }
+        if (trace) {
+            trace->staffImages.push_back(image.image);
+            for (const auto& s : symbols) trace->symbols.push_back(s.text());
+            trace->symbols.emplace_back("newline");
+        }
+        if (progress) progress(static_cast<double>(++done) / static_cast<double>(total));
+        return symbols;
+    });
+    return toMusicXml(parts);
 }
 
 }  // namespace clefcatch

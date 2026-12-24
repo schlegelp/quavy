@@ -105,7 +105,7 @@ std::vector<double> plus(std::vector<double> values, double by) {
 
 /** Runs the network and turns its output into one set of probabilities per pair. */
 std::vector<std::vector<double>> predict(Model& model, const std::vector<const char*>& names, std::vector<Ort::Value> values) {
-    const auto output = model.run(names, values, "logits");
+    const auto output = model.run(names, values, {"logits"});
     const auto shape = output[0].GetTensorTypeAndShapeInfo().GetShape();
     const float* data = output[0].GetTensorData<float>();
     std::vector<std::vector<double>> result;
@@ -200,30 +200,25 @@ void addMarks(Staff& to, const Staff& from) {
     to.notes.insert(to.notes.end(), from.notes.begin(), from.notes.end());
 }
 
-Staff mergeGrandStaff(const Staff& upper, const Staff& lower) {
+/** One point of a grand staff. */
+StaffPoint joinPoint(const StaffPoint& p, const std::vector<double>& ys, double angle) {
+    auto all = p.y;
+    all.insert(all.end(), ys.begin(), ys.end());
+    std::sort(all.begin(), all.end());
+    return {p.x, std::move(all), (p.angle + angle) / 2};
+}
+
+std::vector<StaffPoint> sharedPlaces(const Staff& upper, const Staff& lower) {
     std::map<int, const StaffPoint*> a, b;
     for (const auto& p : upper.grid) a[roundEven(p.x)] = &p;
     for (const auto& p : lower.grid) b[roundEven(p.x)] = &p;
     std::vector<StaffPoint> grid;
-    const auto join = [&](const StaffPoint& p, const std::vector<double>& ys, double angle) {
-        auto all = p.y;
-        all.insert(all.end(), ys.begin(), ys.end());
-        std::sort(all.begin(), all.end());
-        grid.emplace_back(p.x, std::move(all), (p.angle + angle) / 2);
-    };
     for (const auto& [x, p] : a)
-        if (const auto other = b.find(x); other != b.end()) join(*p, other->second->y, other->second->angle);
-    if (grid.size() < 2) {
-        // The staves were measured at different places, so work out the lower one at those of the upper.
-        grid.clear();
-        for (const auto& p : upper.grid) {
-            if (p.x < lower.minX || p.x > lower.maxX) continue;
-            std::vector<double> ys;
-            for (size_t line = 0; line < lower.grid[0].y.size(); line++) ys.push_back(lineAt(lower, line, {p.x})[0]);
-            join(p, ys, p.angle);
-        }
-        if (grid.empty()) return upper;
-    }
+        if (const auto other = b.find(x); other != b.end()) grid.push_back(joinPoint(*p, other->second->y, other->second->angle));
+    return grid;
+}
+
+Staff grandStaff(std::vector<StaffPoint> grid, const Staff& upper, const Staff& lower) {
     Staff result(std::move(grid));
     result.grand = true;
     addMarks(result, upper);
@@ -231,7 +226,25 @@ Staff mergeGrandStaff(const Staff& upper, const Staff& lower) {
     return result;
 }
 
+Staff mergeGrandStaff(const Staff& upper, const Staff& lower) {
+    auto grid = sharedPlaces(upper, lower);
+    if (grid.size() < 2) {
+        // The staves were measured at different places, so work out the lower one at those of the upper.
+        grid.clear();
+        for (const auto& p : upper.grid) {
+            if (p.x < lower.minX || p.x > lower.maxX) continue;
+            std::vector<double> ys;
+            for (size_t line = 0; line < lower.grid[0].y.size(); line++) ys.push_back(lineAt(lower, line, {p.x})[0]);
+            grid.push_back(joinPoint(p, ys, p.angle));
+        }
+        if (grid.empty()) return upper;
+    }
+    return grandStaff(std::move(grid), upper, lower);
+}
+
 }  // namespace
+
+Staff mergeAtSharedPlaces(const Staff& upper, const Staff& lower) { return grandStaff(sharedPlaces(upper, lower), upper, lower); }
 
 std::vector<Staff> joinPieces(Model& model, const std::vector<Staff>& staves, const Masks& masks, const cv::Mat& grey) {
     const auto pairs = sideBySide(staves);

@@ -44,14 +44,21 @@ else()
 endif()
 
 add_library(clefcatch_engine STATIC
-  src/prepare.cpp src/segment.cpp src/shapes.cpp src/staves.cpp src/notes.cpp src/systems.cpp src/engine.cpp)
+  src/prepare.cpp src/segment.cpp src/shapes.cpp src/staves.cpp src/notes.cpp src/systems.cpp src/repair.cpp src/flatten.cpp
+  src/vocabulary.cpp src/symbols.cpp src/triplets.cpp src/read.cpp src/numbers.cpp src/parts.cpp
+  src/layout.cpp src/complete.cpp src/musicxml.cpp src/engine.cpp)
 target_include_directories(clefcatch_engine PUBLIC include PRIVATE src)
 target_include_directories(clefcatch_engine SYSTEM PUBLIC
   ${ORT_INCLUDE} ${OPENCV_CONFIG_FILE_INCLUDE_DIR}
   ${opencv_SOURCE_DIR}/modules/core/include ${opencv_SOURCE_DIR}/modules/imgproc/include
   ${opencv_SOURCE_DIR}/modules/imgcodecs/include ${opencv_SOURCE_DIR}/modules/geometry/include)
 target_link_libraries(clefcatch_engine PUBLIC opencv_imgproc opencv_geometry opencv_core ${ORT_LIBRARY})
-target_compile_options(clefcatch_engine PRIVATE -Wall -Wextra)
+# No fused multiply-add: results should not depend on the processor.
+target_compile_options(clefcatch_engine PRIVATE -Wall -Wextra -ffp-contract=off)
 
 add_executable(clefcatch-engine src/main.cpp)
 target_link_libraries(clefcatch-engine PRIVATE clefcatch_engine opencv_imgcodecs)
+
+add_executable(clefcatch-replay EXCLUDE_FROM_ALL tools/replay.cpp)
+target_include_directories(clefcatch-replay PRIVATE src)
+target_link_libraries(clefcatch-replay PRIVATE clefcatch_engine opencv_imgcodecs)

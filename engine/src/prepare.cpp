@@ -1,6 +1,8 @@
 // Follows homr's autocrop.py, resize.py and color_adjust.py.
 #include "prepare.h"
 
+#include "clefcatch/engine.h"
+
 #include <array>
 #include <opencv2/geometry.hpp>
 #include <opencv2/imgproc.hpp>
@@ -241,6 +243,29 @@ cv::Mat scaleToModelWidth(const cv::Mat& image) {
             for (size_t i = 0; i < sums.size(); i++) to[i] = toByte(sums[i]);
         }
     });
+    return result;
+}
+
+cv::Mat removeFaintMarks(const cv::Mat& photo) {
+    // Compared with the paper around it. The upper limit is delicate: with our
+    // first ten photos, 0.88 lost staff lines and 0.96 left ghost staves.
+    constexpr float black = 0.25f, white = 0.92f;
+    cv::Mat grey, small, paper;
+    cv::cvtColor(photo, grey, cv::COLOR_BGR2GRAY);
+    cv::resize(grey, small, {}, 0.25, 0.25, cv::INTER_AREA);
+    cv::dilate(small, small, cv::Mat::ones(9, 9, CV_8U));
+    cv::medianBlur(small, small, 51);
+    cv::resize(small, paper, grey.size());
+    cv::Mat result(grey.size(), CV_8U);
+    for (int y = 0; y < grey.rows; y++) {
+        const auto *from = grey.ptr<uchar>(y), *around = paper.ptr<uchar>(y);
+        auto* to = result.ptr<uchar>(y);
+        for (int x = 0; x < grey.cols; x++) {
+            const float brightness = static_cast<float>(from[x]) / static_cast<float>(std::max<int>(around[x], 1));
+            to[x] = static_cast<uchar>(std::clamp((brightness - black) / (white - black), 0.f, 1.f) * 255);
+        }
+    }
+    cv::cvtColor(result, result, cv::COLOR_GRAY2BGR);
     return result;
 }
 

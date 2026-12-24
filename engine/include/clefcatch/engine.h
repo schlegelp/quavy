@@ -1,7 +1,8 @@
-// Clefcatch engine: finds the staves on a photo of sheet music.
+// Clefcatch engine: turns a photo of sheet music into MusicXML.
 // The method and the models come from homr (https://github.com/liebharc/homr, AGPL-3.0).
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <opencv2/core.hpp>
 #include <string>
@@ -66,6 +67,16 @@ struct Page {
     std::vector<System> systems;
 };
 
+/**
+ * Evens out the lighting and turns faint marks white. This removes print that
+ * shows through from the back of the page, which can look like extra staves.
+ * Use it on photos before findStaves(). Expects and returns a BGR image.
+ */
+cv::Mat removeFaintMarks(const cv::Mat& photo);
+
+/** Called after each step with the share of the work that is done, from 0 to 1. */
+using Progress = std::function<void(double)>;
+
 class Engine {
 public:
     /** Loads the models from a folder. Throws std::exception if one is missing. */
@@ -74,6 +85,15 @@ public:
 
     /** Expects an upright photo in OpenCV's usual colour order (BGR, 8 bits). */
     Page findStaves(const cv::Mat& photo);
+
+    /** The staves with the note-reading model's symbols, one per line. For finding mistakes. */
+    struct Trace {
+        std::vector<cv::Mat> staffImages;
+        std::vector<std::string> symbols;
+    };
+
+    /** Returns MusicXML, or an empty text when the page has no staves. */
+    std::string read(const Page& page, const Progress& progress = {}, Trace* trace = nullptr);
 
 private:
     struct Models;

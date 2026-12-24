@@ -14,4 +14,7 @@ std::vector<Staff> joinPieces(Model& model, const std::vector<Staff>& staves, co
 /** Groups staves into systems and pairs of staves into grand staves. */
 std::vector<System> groupStaves(Model& model, const std::vector<Staff>& staves, const Masks& masks, const cv::Mat& grey);
 
+/** Joins two staves into a grand staff, at the places where both were measured. */
+Staff mergeAtSharedPlaces(const Staff& upper, const Staff& lower);
+
 }  // namespace clefcatch

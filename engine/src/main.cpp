@@ -1,6 +1,7 @@
 // Command-line tool, used to compare the engine with homr.
 #include <chrono>
 #include <cstdio>
+#include <fstream>
 #include <iostream>
 #include <opencv2/imgcodecs.hpp>
 
@@ -25,34 +26,65 @@ void print(const Staff& staff) {
     std::printf("]}");
 }
 
+void printStaves(const Page& page, double seconds) {
+    std::printf("{\"seconds\": %.3f, \"size\": [%d, %d], \"crop\": [%d, %d], \"systems\": [", seconds, page.image.cols, page.image.rows, page.cropOrigin.x,
+                page.cropOrigin.y);
+    for (size_t s = 0; s < page.systems.size(); s++) {
+        const auto& system = page.systems[s];
+        std::printf("%s{\"certain\": %s, \"staves\": [", s ? ", " : "", system.certain ? "true" : "false");
+        for (size_t i = 0; i < system.staves.size(); i++) {
+            if (i) std::printf(", ");
+            print(system.staves[i]);
+        }
+        std::printf("]}");
+    }
+    std::printf("]}\n");
+}
+
+void save(const std::string& path, const cv::Mat& image) {
+    if (!cv::imwrite(path, image)) throw std::runtime_error("Cannot write " + path);
+}
+
+void save(const std::string& path, const std::string& text) {
+    std::ofstream file(path, std::ios::binary);
+    file << text;
+    if (!file.flush()) throw std::runtime_error("Cannot write " + path);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 3) {
-        std::cerr << "Usage: clefcatch-engine MODEL_FOLDER PHOTO [IMAGE_OUT.png CLASSES_OUT.png]\n"
-                     "Finds the staves and prints them as JSON.\n";
+    std::vector<std::string> args(argv + 1, argv + argc);
+    const bool clean = std::erase(args, "--clean") > 0;
+    if (args.size() < 2 || args.size() > 4) {
+        std::cerr << "Usage: clefcatch-engine [--clean] MODEL_FOLDER PHOTO [SCORE.musicxml [TRACE_FOLDER]]\n"
+                     "Reads an upright photo of sheet music. Without a score file, only finds the\n"
+                     "staves and prints them. The trace folder must exist and gets the results of\n"
+                     "the steps in between. --clean first removes print showing through from the back.\n";
         return 2;
     }
     try {
-        const cv::Mat photo = cv::imread(argv[2], cv::IMREAD_COLOR);
-        if (photo.empty()) throw std::runtime_error(std::string("Cannot read ") + argv[2]);
-        Engine engine(argv[1]);
+        const cv::Mat photo = cv::imread(args[1], cv::IMREAD_COLOR);
+        if (photo.empty()) throw std::runtime_error("Cannot read " + args[1]);
+        Engine engine(args[0]);
         const auto start = std::chrono::steady_clock::now();
-        const Page page = engine.findStaves(photo);
-        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-        if (argc > 4 && !(cv::imwrite(argv[3], page.image) && cv::imwrite(argv[4], page.classes))) throw std::runtime_error("Cannot write the images");
-        std::printf("{\"seconds\": %.3f, \"size\": [%d, %d], \"crop\": [%d, %d], \"systems\": [", seconds, page.image.cols, page.image.rows,
-                    page.cropOrigin.x, page.cropOrigin.y);
-        for (size_t s = 0; s < page.systems.size(); s++) {
-            const auto& system = page.systems[s];
-            std::printf("%s{\"certain\": %s, \"staves\": [", s ? ", " : "", system.certain ? "true" : "false");
-            for (size_t i = 0; i < system.staves.size(); i++) {
-                if (i) std::printf(", ");
-                print(system.staves[i]);
-            }
-            std::printf("]}");
-        }
-        std::printf("]}\n");
+        const auto seconds = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(); };
+        const Page page = engine.findStaves(clean ? removeFaintMarks(photo) : photo);
+        if (args.size() != 3) printStaves(page, seconds());
+        if (args.size() == 2) return 0;
+
+        Engine::Trace trace;
+        const std::string score = engine.read(page, {}, &trace);
+        if (score.empty()) throw std::runtime_error("No staves found.");
+        save(args[2], score);
+        std::cerr << "Read in " << seconds() << " s\n";
+        if (args.size() < 4) return 0;
+        save(args[3] + "/image.png", page.image);
+        save(args[3] + "/classes.png", page.classes);
+        for (size_t i = 0; i < trace.staffImages.size(); i++) save(args[3] + "/staff" + std::to_string(i) + ".png", trace.staffImages[i]);
+        std::string lines;
+        for (const auto& s : trace.symbols) lines += s + "\n";
+        save(args[3] + "/symbols.txt", lines);
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;

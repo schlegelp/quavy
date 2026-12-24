@@ -2,18 +2,29 @@
 
 #include <onnxruntime_cxx_api.h>
 
+#include <cstdlib>
 #include <string>
 #include <vector>
 
 namespace clefcatch {
+
+/**
+ * Starts ONNX Runtime. Its ready-made packages report usage to Microsoft unless
+ * this variable is set first. Clefcatch must not send anything anywhere.
+ */
+inline Ort::Env startOnnxRuntime() {
+    setenv("ORT_DISABLE_TELEMETRY", "1", 1);
+    return Ort::Env(ORT_LOGGING_LEVEL_ERROR, "clefcatch");
+}
 
 /** One neural network, loaded from an .onnx file. */
 class Model {
 public:
     Model(Ort::Env& env, const std::string& path) : session(env, path.c_str(), options()) {}
 
-    std::vector<Ort::Value> run(const std::vector<const char*>& inputs, const std::vector<Ort::Value>& values, const char* output) {
-        return session.Run(Ort::RunOptions{nullptr}, inputs.data(), values.data(), values.size(), &output, 1);
+    std::vector<Ort::Value> run(const std::vector<const char*>& inputs, const std::vector<Ort::Value>& values,
+                                const std::vector<const char*>& outputs) {
+        return session.Run(Ort::RunOptions{nullptr}, inputs.data(), values.data(), values.size(), outputs.data(), outputs.size());
     }
 
     template <typename T>
@@ -26,6 +37,7 @@ private:
     static Ort::SessionOptions options() {
         Ort::SessionOptions result;
         result.SetLogSeverityLevel(3);
+        result.DisableCpuMemArena();
         return result;
     }
     Ort::Session session;
