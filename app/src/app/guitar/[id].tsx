@@ -1,8 +1,8 @@
 import { defaultSettings, type FromView, type PlaySettings, type ToView, type Version } from '@clefcatch/score-view/messages';
 import { useKeepAwake } from 'expo-keep-awake';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../Button';
 import { Chip, ChipField } from '../../Chip';
@@ -30,6 +30,12 @@ export default function ArrangeForGuitar() {
     /** While another one is being made, the last one stays. */
     const [arrangement, setArrangement] = useState<Extract<FromView, { type: 'arranged' }> | null>(null);
     const isReady = arrangement?.asked.version === version && arrangement.asked.semitones === semitones;
+    /** A second tap must not add it twice. */
+    const isAdded = useRef(false);
+    // Another screen can open on top, such as the player with a piece from another app.
+    const isFocused = useIsFocused();
+    const { width, height } = useWindowDimensions();
+    const isWide = width > height;
     const settings = useRef<PlaySettings>({ ...defaultSettings, tempo: piece?.settings?.tempo ?? null, countIn: false });
     const reply = useRef<((message: ToView) => void) | null>(null);
 
@@ -53,19 +59,22 @@ export default function ArrangeForGuitar() {
         setSemitones(semitones);
         start(version, semitones);
     };
-    const add = () =>
-        attempt('Could not add the arrangement', () => {
-            const { id } = addVersion(piece!, `${piece!.title} (guitar)`, 'guitar', arrangement!.xml, settings.current.tempo);
+    const add = () => {
+        if (isAdded.current) return;
+        isAdded.current = attempt('Could not add the arrangement', () => {
+            const { id } = addVersion(piece!, `${piece!.title} (guitar)`, 'guitar', arrangement!.xml, settings.current.tempo ?? arrangement!.tempo);
             // The way back from the player leads to the list, not to this screen.
             router.replace({ pathname: '/piece/[id]', params: { id } });
         });
+    };
 
     if (!piece) return null;
     if (problem) return <Text style={texts.empty}>{problem}</Text>;
     const keys = arrangement?.keys ?? [];
+    const button = <Button kind="main" label="Add to library" disabled={!isReady} onPress={add} />;
     return (
-        <View style={[styles.screen, { paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}>
-            <View style={styles.choices}>
+        <View style={[styles.screen, isWide && styles.wide, { paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}>
+            <View style={[styles.choices, isWide && styles.beside]}>
                 <ChipField label="Version" isChoice>
                     {(Object.keys(versions) as Version[]).map(v => (
                         <Chip key={v} role="radio" label={versions[v]} isChosen={v === version} onPress={() => choose(v, semitones)} />
@@ -83,18 +92,19 @@ export default function ArrangeForGuitar() {
                         />
                     ))}
                 </ChipField>
+                {isWide && button}
             </View>
-            <View style={styles.score}>{xml !== null && <ScoreView onMessage={onMessage} />}</View>
-            <View style={styles.actions}>
-                <Button kind="main" label="Add to library" disabled={!isReady} onPress={add} />
-            </View>
+            <View style={styles.score}>{xml !== null && isFocused && <ScoreView onMessage={onMessage} />}</View>
+            {!isWide && <View style={styles.actions}>{button}</View>}
         </View>
     );
 }
 
 const useStyles = makeStyles(colours => ({
     screen: { flex: 1 },
+    wide: { flexDirection: 'row' },
     choices: { padding: 16, gap: 12 },
+    beside: { width: 250 },
     score: { flex: 1, borderTopWidth: 1, borderColor: colours.line },
     actions: { padding: 12, backgroundColor: colours.panel }
 }));

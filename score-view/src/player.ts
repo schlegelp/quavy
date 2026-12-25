@@ -267,7 +267,7 @@ export function openArrangement({ xml, mark, version, semitones, settings, look 
         send({ type: 'failed', problem: error instanceof Error ? error.message : String(error) });
         return;
     }
-    openScore({ type: 'open', xml: arrangement.xml, settings, instrument: 'guitar', look });
+    openScore({ type: 'open', xml: arrangement.xml, settings: { ...settings, tempo: settings.tempo ?? arrangement.tempo }, instrument: 'guitar', look });
     send({ type: 'arranged', asked: { version, semitones }, ...arrangement });
 }
 

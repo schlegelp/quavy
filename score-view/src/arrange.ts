@@ -3,12 +3,13 @@
  * melody and the bass come first. Whatever else fits under one hand fills the
  * space between them.
  */
-import { alterOf, barLength, beamAgain, closestLength, type Event, firstStaff, handOver, hasTie, insert, isRest, lineOf, midiOf, midiOfLine, put, QUARTER, readBar, remove, removeNotation, setLength, setPitch, steps, type Voice, writeBar } from './bar';
+import { alterOf, barLength, beamAgain, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, lineOf, midiOf, midiOfLine, put, QUARTER, readBar, remove, removeNotation, setLength, setPitch, steps, type Voice, writeBar } from './bar';
 import { findPositions, handFor, LAST_FRET, type Times } from './fingering';
 import type { Arrangement, Key, Version } from './messages';
 import { parseScore, writeScore } from './score';
 import { beamBeatIn, fifthsIn, readTime, semitonesIn, type State, stateAfter, stateAtStart, writeSign } from './signs';
 import { instruments, setProgram } from './strings';
+import { suggestTempo } from './tempo';
 import { all, child, children, make, textOf } from './xml';
 
 const { tuning, program } = instruments.guitar;
@@ -42,12 +43,13 @@ function meanPitch(voice: Voice): number {
     return notes.reduce((sum, n) => sum + n, 0) / notes.length;
 }
 
-/** Moves notes into an event with the same start. What is left stays behind. */
+/** Moves notes into an event with the same start. Those that sound longer stay behind, and so do tied ones unless they fit exactly. */
 function mergeInto(target: Voice, from: Voice, sameLength: boolean) {
     for (const event of from.events) {
         const notes = sounding(event);
         if (!notes.length || event.isGrace) continue;
-        const twin = target.events.find(e => !e.isGrace && e.start === event.start && e.notes.length && (!sameLength || e.length === event.length));
+        const isFree = !sameLength && !notes.some(n => hasTie(n, 'start') || hasTie(n, 'stop'));
+        const twin = target.events.find(e => !e.isGrace && e.start === event.start && e.notes.length && (e.length === event.length || (isFree && e.length > event.length)));
         if (!twin) continue;
         const known = sounding(twin).map(midiOf);
         // Only the rhythm of the event counts now.
@@ -72,8 +74,12 @@ function takeApart(measures: Element[], staves: number[], state: State): Bar {
     const length = barLength({ voices: voices.map(v => v.voice), extras: [] });
     const playing = voices.filter(({ voice }) => voice.events.some(e => sounding(e).length));
     const on = (staff: number) => playing.filter(v => v.staff === staff).map(v => v.voice);
-    const upper = on(1).sort((a, b) => meanPitch(b) - meanPitch(a))[0] ?? null;
-    const lower = on(count).filter(v => v !== upper).sort((a, b) => meanPitch(a) - meanPitch(b))[0] ?? null;
+    const staffs = playing.map(v => v.staff);
+    // While a singer rests, the right hand of the piano has the melody. The left hand never does, so that its low notes stay together.
+    const highest = count === 1 ? 1 : Math.min(...staffs.filter(s => s < count));
+    const lowest = Math.max(...staffs.filter(s => s > highest || count === 1 || highest === Infinity), 0);
+    const upper = on(highest).sort((a, b) => meanPitch(b) - meanPitch(a))[0] ?? null;
+    const lower = on(lowest).filter(v => v !== upper).sort((a, b) => meanPitch(a) - meanPitch(b))[0] ?? null;
     const others = playing.map(v => v.voice).filter(v => v !== upper && v !== lower);
     for (const voice of others) {
         if (upper) mergeInto(upper, voice, true);
@@ -120,10 +126,10 @@ function simplify(bar: Bar) {
     if (!played.length) return;
     const melody = bar.upper?.events.filter(e => sounding(e).length) ?? [];
 
-    const kept: { start: number; note: Element }[] = [];
+    const kept: { start: number; length: number; note: Element }[] = [];
     for (let start = 0; start < bar.length; start += beat) {
         const within = played.filter(e => e.start >= start && e.start < start + beat);
-        const lowest = within.map(e => ({ start: e.start, note: sounding(e).sort(byPitch)[0] })).filter(({ start, note }) => !start || !hasTie(note, 'stop'));
+        const lowest = within.map(e => ({ start: e.start, length: e.length, note: sounding(e).sort(byPitch)[0] })).filter(({ start, note }) => !start || !hasTie(note, 'stop'));
         if (!lowest.length) continue;
         // Without a melody, these notes are the music.
         if (!melody.some(e => e.start < start + beat && e.start + e.length > start)) {
@@ -141,20 +147,27 @@ function simplify(bar: Bar) {
     const [model] = played[0].notes;
     const events: Event[] = [];
     let now = 0;
-    for (const [i, { start, note }] of kept.entries()) {
+    for (const [i, { start, length, note }] of kept.entries()) {
         const next = kept[i + 1]?.start ?? bar.length;
         const end = Math.max(...played.filter(e => e.start < next).map(e => e.start + e.length));
         events.push(...silence(now, start, model));
         const copy = make(model, 'note');
         setPitch(copy, lineOf(note)!, alterOf(note));
         const event: Event = { start, length: 0, notes: [copy], isGrace: false };
+        const wanted = Math.min(next, end) - start;
+        if (wanted === length) {
+            // Such as in a triplet.
+            copyLength(note, copy);
+            event.length = length;
+        }
         // The rest of a length that cannot be written as one note is silent.
-        setLength(event, closestLength(Math.min(next, end) - start));
+        else setLength(event, closestLength(wanted));
         events.push(event);
         now = start + event.length;
     }
     events.push(...silence(now, bar.length, model));
     bar.lower = { name: bar.lower.name, events };
+    beamAgain(bar.lower, bar.beamBeat);
 }
 
 // ------------------------------------------------------- Choosing the notes
@@ -429,18 +442,49 @@ function cleanSigns(measure: Element, fifths: number, semitones: number) {
         if (!attributes.children.length) attributes.remove();
     }
     for (const name of ['octave-shift', 'pedal', 'staff-divide']) for (const el of all(measure, name)) el.parentElement!.remove();
-    const seen = new Set<string>();
     for (const direction of children(measure, 'direction')) {
-        remove(direction, 'staff', 'voice');
-        const text = new XMLSerializer().serializeToString(direction);
-        // Both hands often have the same sign.
-        const isAgain = seen.has(text);
-        seen.add(text);
-        if (isAgain || (!child(direction, 'direction-type') && !child(direction, 'sound'))) direction.remove();
+        if (!child(direction, 'direction-type') && !child(direction, 'sound')) direction.remove();
         // The standard asks for at least one.
         else if (!child(direction, 'direction-type')) direction.prepend(make(direction, 'direction-type', ''));
     }
     for (const harmony of children(measure, 'harmony')) moveChordName(harmony, fifths, semitones);
+}
+
+/** Both hands often have the same sign at the same time. */
+function dropDoubleSigns(extras: Extra[]): Extra[] {
+    const seen = new Set<string>();
+    return extras.filter(({ at, node }) => {
+        if ((node as Element).tagName !== 'direction') return true;
+        remove(node as Element, 'staff', 'voice');
+        const text = `${at} ${new XMLSerializer().serializeToString(node)}`;
+        const isAgain = seen.has(text);
+        seen.add(text);
+        return !isAgain;
+    });
+}
+
+const controls = ['tempo', 'dacapo', 'dalsegno', 'segno', 'coda', 'tocoda', 'fine'];
+
+/** Repeats, jumps and speeds count for all parts, but may be written in only one of them. The others are about to go. */
+function signsFromOthers(own: Extra[], others: Element[]): Extra[] {
+    const isElement = (e: Extra) => e.node.nodeType === 1;
+    const kindsOf = ({ node }: Extra) => {
+        const el = node as Element;
+        if (el.tagName === 'barline') return all(el, 'repeat').length || all(el, 'ending').length ? [`barline ${el.getAttribute('location') ?? 'right'}`] : [];
+        return controls.filter(name => all(el, 'sound').some(s => s.hasAttribute(name)));
+    };
+    const known = new Set(own.filter(isElement).flatMap(kindsOf));
+    let result = [...own];
+    for (const extra of others.flatMap(measure => readBar(measure).extras.filter(isElement))) {
+        const kinds = kindsOf(extra);
+        if (!kinds.length || kinds.some(k => known.has(k))) continue;
+        for (const kind of kinds) known.add(kind);
+        const side = (e: Extra) => isElement(e) && (e.node as Element).tagName === 'barline' && ((e.node as Element).getAttribute('location') ?? 'right');
+        // A bar has only one line on each side.
+        if (side(extra)) result = result.filter(e => side(e) !== side(extra));
+        result.push({ at: extra.at, node: extra.node.cloneNode(true) });
+    }
+    return result;
 }
 
 function describePart(doc: Document, part: Element) {
@@ -471,6 +515,8 @@ export function arrange(source: string, version: Version, semitones: number | nu
     const parts = used.map(p => score.bars[p]);
     const staves = parts.map(measures => Math.max(1, ...measures.flatMap(m => all(m, 'staff')).map(s => Number(s.textContent) || 1)));
 
+    // With fewer notes, the guess would be another one.
+    const tempo = suggestTempo(score.bars, mark);
     // Instruments that sound higher or lower than written.
     for (const measures of parts) soundAsWritten(measures);
     let state: State = new Map();
@@ -498,7 +544,7 @@ export function arrange(source: string, version: Version, semitones: number | nu
     for (const [i, bar] of bars.entries()) {
         const measure = parts[0][i];
         // Before the notes change, because this reads the same elements.
-        const { extras } = readBar(measure);
+        const extras = dropDoubleSigns(signsFromOthers(readBar(measure).extras, score.bars.filter(b => b !== parts[0]).map(b => b[i])));
         const voices = voicesOf(bar);
         for (const [v, voice] of voices.entries()) {
             let hasGaps = false;
@@ -522,7 +568,7 @@ export function arrange(source: string, version: Version, semitones: number | nu
     for (const other of score.parts) if (other !== part) other.remove();
     part.replaceChildren(...parts[0]);
     describePart(score.doc, part);
-    return { xml: writeScore(score.doc), keys, semitones: chosenKey.semitones };
+    return { xml: writeScore(score.doc), keys, semitones: chosenKey.semitones, tempo };
 }
 
 /** In the space of one staff, most rests would get in the way of other voices. */
@@ -562,6 +608,6 @@ function soundAsWritten(measures: Element[]) {
         } else if (el.tagName === 'note' && shift && !isRest(el)) {
             const { line, alter } = transpose(lineOf(el)!, alterOf(el), fifths, shift);
             setPitch(el, line, alter);
-        }
+        } else if (el.tagName === 'harmony' && shift) moveChordName(el, fifths, shift);
     }
 }

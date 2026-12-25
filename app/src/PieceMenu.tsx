@@ -3,7 +3,7 @@ import { Modal, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { deletePiece, sharePiece } from './actions';
 import type { Piece } from './library';
-import { type Choice, MenuCard, menuHeight } from './MenuCard';
+import { type Choice, MenuCard, useMenuHeight } from './MenuCard';
 
 export interface OpenMenu {
     piece: Piece;
@@ -25,7 +25,7 @@ export function PieceMenu({ piece, y, onClose }: OpenMenu & { onClose(): void })
         if (instrument === 'piano') choices.push({ label: 'Arrange for guitar', onPress: () => router.push({ pathname: '/guitar/[id]', params: { id } }) });
     }
     choices.push({ label: 'Delete', isDanger: true, onPress: () => void deletePiece(piece) });
-    const lowest = height - bottom - MARGIN - menuHeight({ title, choices });
+    const lowest = height - bottom - MARGIN - useMenuHeight({ title, choices });
     return (
         <Modal transparent statusBarTranslucent navigationBarTranslucent animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={onClose}>
             <MenuCard title={title} choices={choices} style={{ top: Math.max(top + MARGIN, Math.min(y, lowest)), right: right + MARGIN }} onClose={onClose} />

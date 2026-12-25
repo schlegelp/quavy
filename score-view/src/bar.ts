@@ -22,7 +22,7 @@ export interface Voice {
 }
 
 /** Anything between the notes: clefs, dynamics, bar lines and so on. */
-interface Extra {
+export interface Extra {
     at: number;
     node: Node;
 }
@@ -163,9 +163,10 @@ export function removeNotation(note: Element, name: string, type?: string) {
     }
 }
 
-/** Beams, slurs and other signs belong to a chord. They are written on its first note, so another one takes them over. */
+/** Beams, slurs, words and other signs belong to a chord. They are written on its first note, so another one takes them over. */
 export function handOver(from: Element, to: Element) {
     for (const beam of children(from, 'beam')) insert(to, beam);
+    if (!child(to, 'lyric')) for (const lyric of children(from, 'lyric')) insert(to, lyric);
     for (const el of children(from, 'notations').flatMap(n => [...n.children])) {
         if (el.tagName === 'tied' || el.tagName === 'technical') continue;
         let notations = child(to, 'notations');

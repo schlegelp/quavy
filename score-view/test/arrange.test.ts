@@ -3,6 +3,7 @@ import { arrange } from '../src/arrange';
 import { barLength, midiOf, QUARTER, readBar } from '../src/bar';
 import { readInstrument } from '../src/musicxml';
 import { parseScore } from '../src/score';
+import { unfold } from '../src/unfold';
 import { children, textOf } from '../src/xml';
 
 const types: Record<number, string> = { 1: 'eighth', 2: 'quarter', 4: 'half', 8: 'whole' };
@@ -108,15 +109,67 @@ describe('arranging for guitar', () => {
     });
     it('moves the key and the notes of instruments that sound lower than written', () => {
         // For clarinet in B flat: written in D, it sounds in C.
-        const source = piano([bar(play('D5', 8, 1), play('A3', 8, 2))], 2, 'major').replace('</clef></attributes>', '</clef><transpose><chromatic>-2</chromatic></transpose></attributes>');
+        const source = piano([`<harmony><root><root-step>D</root-step></root><kind>major</kind></harmony>${bar(play('D5', 8, 1), play('A3', 8, 2))}`], 2, 'major').replace('</clef></attributes>', '</clef><transpose><chromatic>-2</chromatic></transpose></attributes>');
         const { xml, keys } = arrange(source, 'full', null);
         expect(keys[0].name).toBe('C major');
+        expect(xml).toContain('<root><root-step>C</root-step></root>');
         expect(read(xml).voices.flat().map(e => Number(e.split(':')[1]) % 12)).toEqual([0, 7]);
         expect(xml).not.toContain('<alter>');
     });
     it('copes with a left hand that has only grace notes', () => {
         const grace = '<note><grace/><pitch><step>C</step><octave>3</octave></pitch><voice>2</voice><type>eighth</type><staff>2</staff></note>';
         expect(read(arrange(piano([bar(melody, grace)]), 'simple', null).xml).length).toBe(8);
+    });
+    it('keeps the same sign at another time, but not twice at the same time', () => {
+        const sign = (staff: number) => `<direction><direction-type><dynamics><sf/></dynamics></direction-type><staff>${staff}</staff></direction>`;
+        const upper = sign(1) + play('E5', 4, 1) + sign(1) + play('C5', 4, 1);
+        const { xml } = arrange(piano([bar(upper, sign(2) + play('C3', 8, 2))]), 'full', null);
+        expect(xml.match(/<sf\/>/g)).toHaveLength(2);
+    });
+    it('gives the melody to the piano while a singer rests', () => {
+        const voice = (notes: string) => piano(['', '']).replace(/<measure[\s\S]*<\/measure>/, notes);
+        const first = `<measure number="1"><attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes><note><rest measure="yes"/><duration>8</duration></note></measure>`;
+        const second = `<measure number="2">${play('G5', 8, 1)}</measure>`;
+        const song = piano([bar(melody, broken), bar(melody, broken)])
+            .replace('P1"><part-name>Piano</part-name></score-part>', 'P1"><part-name>Voice</part-name></score-part><score-part id="P2"><part-name>Piano</part-name></score-part>')
+            .replace('<part id="P1">', `${/<part id="P1">[\s\S]*<\/part>/.exec(voice(first + second))![0]}<part id="P2">`);
+        const { xml } = arrange(song, 'simple', null);
+        const names = (at: number) => read(xml, at).voices[0].map(e => Number(e.split(':')[1]) % 12);
+        expect(names(0)).toEqual([4, 2, 0]);
+        expect(names(1)).toEqual([7]);
+    });
+    it('does not shorten a tied note to the length of the bass', () => {
+        const inner = back + play('C4', 8, 1, '<tie type="start"/>').replace('<voice>1</voice>', '<voice>3</voice>');
+        const { voices, measure } = read(arrange(piano([bar(play('E5', 4, 1) + play('E5', 4, 1), broken) + inner]), 'full', 0).xml);
+        const tied = readBar(measure).voices.flatMap(v => v.events).filter(e => e.notes.some(n => children(n, 'tie').length));
+        expect(tied.every(e => e.length === 4 * QUARTER)).toBe(true);
+        expect(voices[1]).toHaveLength(8);
+    });
+    it('keeps triplets where the left hand plays alone', () => {
+        const triplet = (name: string) => play(name, 2, 2).replace('<type>quarter</type>', '<type>eighth</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>');
+        const source = piano([['C3', 'E3', 'G3', 'C3', 'E3', 'G3', 'C3', 'E3', 'G3', 'C3', 'E3', 'G3'].map(triplet).join('')]).replace('<divisions>2', '<divisions>6');
+        const { measure, length } = read(arrange(source, 'simple', null).xml);
+        const events = readBar(measure).voices.flatMap(v => v.events);
+        expect(events.map(e => textOf(e.notes[0], 'type'))).toEqual(Array(12).fill('eighth'));
+        expect(length).toBeCloseTo(8);
+    });
+    it('keeps the words when their note is left out', () => {
+        const words = play('E4 C5', 8, 1).replace('</staff></note>', '</staff><lyric><text>Lord</text></lyric></note>');
+        expect(arrange(piano([bar(words, play('C3', 8, 2))]), 'simple', null).xml).toContain('<text>Lord</text>');
+    });
+    it('keeps repeats and speeds that only another part has', () => {
+        const two = piano([bar(melody, broken)]);
+        const other = `<part id="P2"><measure number="1"><attributes><divisions>2</divisions></attributes><direction><direction-type><words>Lento</words></direction-type><sound tempo="50"/></direction>${play('C4', 8, 1)}<barline location="right"><repeat direction="backward"/></barline></measure></part>`;
+        const source = two.replace('</part>', `</part>${other}`).replace('</part-list>', '<score-part id="P2"><part-name>Flute</part-name></score-part></part-list>');
+        const { xml } = arrange(source, 'full', null);
+        expect(xml).toContain('<repeat direction="backward"/>');
+        expect(xml).toContain('tempo="50"');
+        expect(xml.match(/<part /g)).toHaveLength(1);
+    });
+    it('tells the speed that the original would have', () => {
+        const source = piano([bar(melody, broken)]);
+        const { tempo } = arrange(source, 'simple', null, 'Allegro');
+        expect(tempo).toBe(unfold(source, 'Allegro').tempo);
     });
     it('shows the speed mark of a scan', () => {
         expect(arrange(piano([bar(melody, broken)]), 'simple', null, 'Andante').xml).toContain('<words>Andante</words>');

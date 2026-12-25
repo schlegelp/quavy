@@ -44,6 +44,8 @@ export interface Arrangement {
     keys: Key[];
     /** The key of this arrangement. */
     semitones: number;
+    /** The speed of the original, if its file does not say it. */
+    tempo: number | null;
 }
 
 /** What the user has chosen, and what this means now. */

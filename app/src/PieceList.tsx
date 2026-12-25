@@ -81,7 +81,8 @@ const Row = memo(function Row({ piece, number, onMenu }: { piece: Piece; number?
                 accessibilityRole="button"
                 accessibilityLabel={`More for ${title}`}
                 style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-                onPress={({ nativeEvent }) => onMenu({ piece, y: nativeEvent.pageY })}
+                // A screen reader presses it without telling where.
+                onPress={({ nativeEvent }) => onMenu({ piece, y: nativeEvent.pageY ?? 0 })}
             >
                 <Text style={styles.dots}>⋯</Text>
             </Pressable>
