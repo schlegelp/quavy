@@ -26,6 +26,11 @@ describe('title and composer above the music', () => {
         expect(names(line('THE OLD HOUSE', 30, 16, 3.2), line('BY THE RIVER', 30, 12, 3.1)).title).toBe('The Old House By The River');
         expect(names(line('La Bayadère', 30, 16, 3.2), line('Variation de Nikya', 30, 13, 2.4)).title).toBe('La Bayadère');
     });
+    it('joins lines of the same print, although some letters are taller', () => {
+        expect(names(line('My Heart Will', 30, 20, 6), line('Go On', 30, 13, 5)).title).toBe('My Heart Will Go On');
+        expect(names(line('FÜR', 30, 20, 6), line('ELISE', 30, 13, 5)).title).toBe('Für Elise');
+        expect(names(line('Les Tendres Plaintes', 30, 20, 2.7), line('Pièces de Clavecin', 30, 16, 2.2)).title).toBe('Les Tendres Plaintes');
+    });
     it('follows credits over several lines and leaves out the arranger', () => {
         const title = line('Home', 30, 16, 3.4);
         expect(names(title, right('Words & Music by Ann Lee, Bo Hill,', 10), right('Cy Moss & Di Ford', 8.5), right('Arr.: Ed Stone', 7)).composer).toBe('Ann Lee, Bo Hill, Cy Moss & Di Ford');
@@ -39,28 +44,30 @@ describe('title and composer above the music', () => {
         expect(names(line('Sonatine', 30, 12, 3), ...pieces).composer).toBe('L. van Beethoven');
     });
     it('is not confused by titles that look like something else', () => {
-        for (const title of ['Für Elise', 'English Suite II: Bourrée', 'Piano Sonata', 'Lyric Piece', 'Arrival', 'Music of the Night', 'Allegretto', 'Water Music: Air', 'Musica de Camara', 'No. 5 Mazurka', 'Nr. 1 Der Wanderer', '(Sittin On) The Dock of the Bay', 'Side by Side']) expect(names(line(title, 30, 12, 3)).title).toBe(title);
+        for (const title of ['Für Elise', 'English Suite II: Bourrée', 'Piano Sonata', 'Lyric Piece', 'Arrival', 'Music of the Night', 'Allegretto', 'Water Music: Air', 'Musica de Camara', 'No. 5 Mazurka', 'Nr. 1 Der Wanderer', '(Sittin On) The Dock of the Bay', 'Do-Re-Mi', 'Side by Side']) expect(names(line(title, 30, 12, 3)).title).toBe(title);
     });
     it('tells credits apart, also on one line', () => {
         const of = (text: string) => names(line('Home', 30, 16, 3.4), right(text, 8)).composer;
-        for (const text of ['Music by Ann Lee, Words by Bo Hill', 'Words by Bo Hill, Music by Ann Lee', 'Music by Ann Lee Arranged by Ed Stone', 'Musik: Ann Lee, Text: Bo Hill', 'Text und Musik: Ann Lee', 'Komp.: Ann Lee', 'Comp. Ann Lee', 'by Ann Lee, arr. Ed Stone', 'Written by ANN LEE', 'Musica di Ann Lee', 'Words andM ic by ANN LEE']) expect(of(text), text).toBe('Ann Lee');
-        for (const text of ['Copyright 1920 by G. Schirmer', 'As recorded by ADELE', 'Fingered by Ed Stone', "Arr'd by Ed Stone", 'Arr. Ed Stone', 'Übertragen von Ed Stone', '© 1999 Big Publisher']) expect(of(text), text).toBe('');
+        for (const text of ['Music by Ann Lee, Words by Bo Hill', 'Words by Bo Hill, Music by Ann Lee', 'Music by Ann Lee Arranged by Ed Stone', 'Musik: Ann Lee, Text: Bo Hill', 'Text und Musik: Ann Lee', 'Komp.: Ann Lee', 'Comp. Ann Lee', 'by Ann Lee, arr. Ed Stone', 'Written by ANN LEE', 'Musica di Ann Lee', 'Words andM ic by ANN LEE', 'ic by ANN LEE', 'Music by Ann Lee and Lyrics by Bo Hill', 'Music by Ann Lee / Words by Bo Hill', 'Music by ANN LEE & Lyrics by BO HILL', 'Paroles et Musique de Ann Lee', 'Letra y música de Ann Lee', 'Testo e musica di Ann Lee', 'Text u. Musik: Ann Lee', 'Musik u. Text von Ann Lee', 'Komposition: Ann Lee', 'Ann Lee, arr. Ed Stone', 'Ann Lee arr. Ed Stone', 'Ann Lee (arr. Ed Stone)']) expect(of(text), text).toBe('Ann Lee');
+        for (const text of ['Copyright 1920 by G. Schirmer', 'As recorded by ADELE', 'Fingered by Ed Stone', "Arr'd by Ed Stone", 'Arr. Ed Stone', 'Übertragen von Ed Stone', '© 1999 Big Publisher', 'Satz: Ed Stone', 'Transkription: Ed Stone', 'Unbekannt: Ed Stone', 'As played by Ed Stone', 'Made famous by Ed Stone', 'Typeset by Ed Stone', 'Paroles de Bo Hill', 'Concert Version']) expect(of(text), text).toBe('');
         expect(names(line('Home', 30, 16, 3.4), line('The Sound of Music: Act One', 30, 12)).composer).toBe('');
         expect(names(line('Home', 30, 16, 3.4), right('Music by', 10), right('Moderately', 8)).composer).toBe('');
+        expect(names(line('Home', 30, 16, 3.4), right('Arranged by', 10), right('ED STONE', 8)).composer).toBe('');
+        expect(names(line('Home', 30, 16, 3.4), right('BEETHOVEN', 12), right('arr. by', 10), right('ED STONE', 8)).composer).toBe('Beethoven');
     });
     it('passes over other text at the right edge', () => {
-        for (const text of ['Easy Piano', 'Full Score', 'Intermediate', 'Swing', 'Violin', 'From Frozen', 'Op. 9 No. 2', 'BWV 846', 'Anh. 41 (375g)']) {
+        for (const text of ['Easy Piano', 'Full Score', 'Intermediate', 'Swing', 'Violin', 'From Frozen', 'Op. 9 No. 2', 'BWV 846', 'BWV 1007', 'Anh. 41 (375g)', 'Alto Saxophone', 'Double Bass', 'Late Elementary']) {
             expect(names(line('Home', 30, 16, 3.4), right(text, 14), right('Gabriel Fauré', 8)).composer, text).toBe('Gabriel Fauré');
             expect(names(line('Home', 30, 16, 3.4), right(text, 14)).composer, text).toBe('');
         }
     });
     it('knows many kinds of names', () => {
         const of = (text: string) => names(line('Home', 30, 16, 3.4), right(text, 8)).composer;
-        const kept = ["Vincent d'Indy", 'Joaquim dos Santos', 'Cornelis ten Holt', 'Per Nørgård', 'Anh Tran', 'Johann Strauss II', 'S. D. S. & J. Hullah', 'S. Vincent', 'D. Ivanov', 'K. Xavier', 'C. M. von Weber', 'Madonna'];
+        const kept = ["Vincent d'Indy", 'Joaquim dos Santos', 'Cornelis ten Holt', 'Per Nørgård', 'Anh Tran', 'Johann Strauss II', 'S. D. S. & J. Hullah', 'S. Vincent', 'D. Ivanov', 'K. Xavier', 'C. M. von Weber', 'C. M. v. Weber', 'L. v. Beethoven', 'Madonna'];
         for (const name of kept) expect(of(name)).toBe(name);
         expect(of("VINCENT D'INDY")).toBe("Vincent d'Indy");
         expect(of("TURLOUGH O'CAROLAN")).toBe("Turlough O'Carolan");
-        for (const text of ['Ann Lee, 2015', 'Ann Lee, Op. 9 No. 2', 'Ann Lee, BWV 846', 'Ann Lee (*1971)', 'Music by Ann Lee, 2015', 'Music by Ann Lee, Op. 9', 'Ann Lee, Hob. XVI:37']) expect(of(text), text).toBe('Ann Lee');
+        for (const text of ['Ann Lee, 2015', 'Ann Lee, Op. 9 No. 2', 'Ann Lee, BWV 846', 'Ann Lee (*1971)', 'Music by Ann Lee, 2015', 'Music by Ann Lee, Op. 9', 'Ann Lee, Hob. XVI:37', 'Ann Lee, BWV 1007', 'ANN LEE BWV 1068', 'Ann Lee, BWV Anh. 114', 'Ann Lee [1810–1849]']) expect(of(text), text).toBe('Ann Lee');
         expect(of('Words and Music by Ann Lee (BMI) and Bo Hill')).toBe('Ann Lee and Bo Hill');
         expect(of('Music by Ann Lee (1900-1980) and Bo Hill')).toBe('Ann Lee and Bo Hill');
     });

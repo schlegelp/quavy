@@ -71,7 +71,7 @@ export default function Scan() {
         let id: string;
         try {
             const { collections = [], favourite } = old ?? {};
-            const piece = await addScan(photos, { title: title.trim(), composer: typed.composer ?? '', collections, favourite });
+            const piece = await addScan(photos, { title: title.trim() || undefined, composer: typed.composer, collections, favourite });
             id = piece.id;
         } catch (error) {
             setBusy(null);

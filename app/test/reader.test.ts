@@ -42,8 +42,8 @@ const found = (title: string, composer: string) => {
     const line = (text: string, left: number, right: number, height: number) => ({ text, confidence: 1, left, right, above: 9, height, slope: 0 });
     listeners.heading({ json: JSON.stringify({ width: 60, lines: [line(title, 20, 40, 3), line(composer, 48, 60, 1.5)] }) });
 };
-const add = async (title: string) => {
-    const piece = await library.addScan([{ uri: 'data:,photo', turns: 3 }], { title, composer: '', collections: [] });
+const add = async (title?: string) => {
+    const piece = await library.addScan([{ uri: 'data:,photo', turns: 3 }], { title, collections: [] });
     void reader.readWaiting();
     await settle();
     return piece.id;
@@ -66,7 +66,7 @@ describe('reading scans in the background', () => {
         expect(await library.readScore(id)).toBe(xml);
     });
     it('fills in the title and composer from the page', async () => {
-        const id = await add('');
+        const id = await add();
         found('Les Matelots', 'Gabriel Fauré');
         expect(find(id)).toMatchObject({ title: 'Les Matelots', composer: 'Gabriel Fauré' });
         // Reading the photos again must not bring back what the user has corrected since.
@@ -83,7 +83,7 @@ describe('reading scans in the background', () => {
         expect(find(mine)).toMatchObject({ title: 'My title', composer: 'Gabriel Fauré' });
         started[0].done();
         await settle();
-        const id = await add('');
+        const id = await add();
         found('', '');
         listeners.heading({ json: 'nonsense' });
         const write = fillPhone();
@@ -93,6 +93,14 @@ describe('reading scans in the background', () => {
         started[1].done();
         await settle();
         expect(find(id)?.unread).toBeUndefined();
+    });
+    it('does not bring back a composer that the user has cleared, when a piece gets new photos', async () => {
+        const photos = [{ uri: 'data:,photo', turns: 0 }];
+        const piece = await library.addScan(photos, { composer: '', collections: [] });
+        void reader.readWaiting();
+        await settle();
+        found('Les Matelots', 'Somebody Else');
+        expect(find(piece.id)).toMatchObject({ title: 'Les Matelots', composer: '', automatic: ['title'] });
     });
     it('reads one piece at a time, the oldest first', async () => {
         const first = await add('One');
