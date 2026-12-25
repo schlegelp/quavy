@@ -1,26 +1,28 @@
-import { defaultSettings, type FromView, type PlaySettings, type ToView, type Version } from '@clefcatch/score-view/messages';
+import { defaultSettings, type FromView, type PlaySettings, type StringInstrument, type ToView, type Version } from '@clefcatch/score-view/messages';
 import { useKeepAwake } from 'expo-keep-awake';
-import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../Button';
 import { Chip, ChipField } from '../../Chip';
 import { attempt, messageOf } from '../../dialogs';
+import { instrumentNames } from '../../InstrumentField';
 import { addVersion, loadScore, usePiece } from '../../library';
 import { ScoreView } from '../../ScoreView';
 import { makeStyles, useLook, useTexts } from '../../theme';
 
 const versions: Record<Version, string> = { simple: 'Melody and bass', full: 'As full as possible' };
 
-/** Turns a piece for piano into one for guitar. The player shows how it will be, and the original stays as it is. */
-export default function ArrangeForGuitar() {
+/** Turns a piece for piano into one for guitar or ukulele. The player shows how it will be, and the original stays as it is. */
+export default function ArrangementScreen() {
     const styles = useStyles();
     const texts = useTexts();
     const look = useLook();
     useKeepAwake();
     const { bottom, left, right } = useSafeAreaInsets();
-    const { id } = useLocalSearchParams<{ id: string }>();
+    const { id, instrument } = useLocalSearchParams<{ id: string; instrument: StringInstrument }>();
+    const name = instrumentNames[instrument].toLowerCase();
     const piece = usePiece(id);
     const [xml, setXml] = useState<string | null>(null);
     const [problem, setProblem] = useState('');
@@ -44,7 +46,7 @@ export default function ArrangeForGuitar() {
     }, [id]);
 
     const start = (version: Version, semitones: number | null) => {
-        reply.current?.({ type: 'arrange', xml: xml!, mark: piece?.scan?.mark, version, semitones, settings: settings.current, look });
+        reply.current?.({ type: 'arrange', xml: xml!, mark: piece?.scan?.mark, instrument, version, semitones, settings: settings.current, look });
     };
     const onMessage = (message: FromView, answer: (message: ToView) => void) => {
         if (message.type === 'ready') {
@@ -62,7 +64,7 @@ export default function ArrangeForGuitar() {
     const add = () => {
         if (isAdded.current) return;
         isAdded.current = attempt('Could not add the arrangement', () => {
-            const { id } = addVersion(piece!, `${piece!.title} (guitar)`, 'guitar', arrangement!.xml, settings.current.tempo ?? arrangement!.tempo);
+            const { id } = addVersion(piece!, `${piece!.title} (${name})`, instrument, arrangement!.xml, settings.current.tempo ?? arrangement!.tempo);
             // The way back from the player leads to the list, not to this screen.
             router.replace({ pathname: '/piece/[id]', params: { id } });
         });
@@ -74,6 +76,7 @@ export default function ArrangeForGuitar() {
     const button = <Button kind="main" label="Add to library" disabled={!isReady} onPress={add} />;
     return (
         <View style={[styles.screen, isWide && styles.wide, { paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}>
+            <Stack.Screen options={{ title: `Arrange for ${name}` }} />
             <ScrollView style={isWide ? styles.beside : styles.above} contentContainerStyle={styles.choices}>
                 <ChipField label="Version" isChoice>
                     {(Object.keys(versions) as Version[]).map(v => (

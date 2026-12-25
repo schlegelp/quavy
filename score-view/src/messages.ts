@@ -57,8 +57,8 @@ export interface LookState {
 export type ToView =
     /** "at" is the bar to start from, as shown (with repeats written out). "mark" is the speed mark printed on the page, for scans. */
     | { type: 'open'; xml: string; mark?: string; settings: PlaySettings; at?: number; favourite?: boolean; instrument: Instrument; look: LookState }
-    /** Arranges a piece for guitar and shows the result, with fewer controls. "semitones" is null for the easiest key. */
-    | { type: 'arrange'; xml: string; mark?: string; version: Version; semitones: number | null; settings: PlaySettings; look: LookState }
+    /** Arranges a piece for another instrument and shows the result, with fewer controls. "semitones" is null for the easiest key. */
+    | { type: 'arrange'; xml: string; mark?: string; instrument: StringInstrument; version: Version; semitones: number | null; settings: PlaySettings; look: LookState }
     /** The answer to a tap on the star: whether the piece is a favourite now. */
     | { type: 'favourite'; favourite: boolean }
     /** Shows one bar at a time next to its photo. "turns" has one entry per photo; see the engine's Photo. */

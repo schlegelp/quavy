@@ -199,7 +199,7 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 |---|---|
 | Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. The lists show an icon for it. There is no ukulele sound, so it uses the nylon guitar |
 | Tablature worked out from the notes, shown below them or alone | Built. Positions printed in an imported file are kept |
-| Arranging piano music for guitar, as a new piece | First version built: melody and bass, or as full as one hand can hold, in the original or an easier key. See [below](#arranging-piano-music-for-guitar-status-on-25-december-2026) |
+| Arranging piano music for guitar or ukulele, as a new piece | First version built: melody and bass, or as full as one hand can hold, in the original or an easier key. See [below](#arranging-piano-music-for-guitar-and-ukulele-status-on-25-december-2026) |
 | Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on 60 clean or drawn pages, some altered to look like photos |
 | Fingering numbers beside the notes, which are read as flats | Not yet |
 | Chord names above the staff | Not yet. The text models can read them |
@@ -208,15 +208,16 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 
 Ten first pages of classical guitar music by different composers (Mutopia, clean files, no photos) were compared with their MIDI files. On nine of them, 99.7 to 100% of the notes have the right pitch, although one of these can only be compared by hand because its MIDI file plays the repeats. The tenth has many fingering numbers: 80% right. The rhythm is right for 96 to 100% of the notes on seven of them, and less on the others. No photos of guitar music have been tested, and "Follow me" has not been tried with a guitar.
 
-### Arranging piano music for guitar: status on 25 December 2026
+### Arranging piano music for guitar and ukulele: status on 25 December 2026
 
-"Arrange for guitar" in the menu of a piano piece opens a screen with a preview that can be played. The result is kept as a new piece, and the original stays as it is.
+"Arrange for guitar" and "Arrange for ukulele" in the menu of a piano piece open a screen with a preview that can be played. The result is kept as a new piece, and the original stays as it is.
 
-- **Which notes:** the melody always stays. The bass comes next, moved up an octave where the guitar has no such low notes. A low left hand moves up bar by bar, so that broken chords keep their shape. Other notes fill the space only if one hand can hold them together with the long notes.
+- **Which notes:** the melody always stays. The bass comes next, moved up by octaves where the instrument has no such low notes. A low left hand moves up bar by bar, so that broken chords keep their shape, but never above the melody of the bar. Other notes fill the space only if one hand can hold them together with the long notes.
 - **Simple version:** the melody, and bass notes in place of chords and broken chords.
-- **Key and octave:** chosen by how many notes stay, how high up the neck they lie, how often the hand jumps, and how many open strings there are. Another key is suggested only if the original is not already a good one for the guitar, and only if it is clearly easier.
-- **Tests:** on 168 arrangements of examples, scans and test pages, every note can be played, and all bars keep their length except in one badly read scan. No guitarist has judged the results yet.
-- **Not yet:** the speed of the piece does not count. The strings are chosen by the app and cannot be changed. Ukulele, and a melody with chord names, could come later.
+- **Key and octave:** chosen by how many notes stay, how high up the neck they lie, how often the hand jumps, and how many open strings there are. Another key is suggested only if the original is not already a good one for the instrument, and only if it is clearly easier.
+- **Ukulele:** it has only four strings and nothing below middle C, so the bass becomes a second voice close to the melody. Only the first 12 frets are used, because small ukuleles have no more. The fourth string is tuned high (G4), as is usual.
+- **Tests:** on 168 arrangements for each instrument of examples, scans and test pages, every note can be played, and all bars keep their length except in one badly read scan. No guitarist has judged the results yet.
+- **Not yet:** the speed of the piece does not count. The strings are chosen by the app and cannot be changed. A melody with chord names could come later, and so could arranging guitar music for ukulele.
 
 ### Pages with tablature only: draft plan
 

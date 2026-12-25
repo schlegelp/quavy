@@ -1,20 +1,43 @@
 /**
- * Arranges music for piano, or for several instruments, for one guitar. The
+ * Arranges music for piano, or for several instruments, for one guitar or ukulele. The
  * melody and the bass come first. Whatever else fits under one hand fills the
  * space between them.
  */
 import { alterOf, barLength, beamAgain, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, lineOf, midiOf, midiOfLine, put, QUARTER, readBar, remove, removeNotation, setLength, setPitch, steps, type Voice, writeBar } from './bar';
 import { findPositions, handFor, LAST_FRET, type Times } from './fingering';
-import type { Arrangement, Key, Version } from './messages';
+import type { Arrangement, Key, StringInstrument, Version } from './messages';
 import { parseScore, writeScore } from './score';
 import { beamBeatIn, fifthsIn, readTime, semitonesIn, type State, stateAfter, stateAtStart, writeSign } from './signs';
 import { instruments, setProgram } from './strings';
 import { suggestTempo } from './tempo';
 import { all, child, children, make, textOf } from './xml';
 
-const { tuning, program } = instruments.guitar;
-const LOWEST = Math.min(...tuning);
-const HIGHEST = Math.max(...tuning) + LAST_FRET;
+/** What the music is arranged for. */
+interface Target {
+    name: string;
+    tuning: number[];
+    program: number;
+    lowest: number;
+    highest: number;
+    /** With as many open strings as possible: the numbers of flats (below zero) and sharps from which to which a key is easy. */
+    easyKeys: Record<'major' | 'minor', [number, number]>;
+    /** A small 8 below the clef tells that the notes sound an octave lower than on a piano. */
+    hasLowClef: boolean;
+    /** Results of handFor(), by the notes. */
+    hands: Map<string, number | null>;
+}
+
+function target(instrument: StringInstrument, frets: number, rest: Pick<Target, 'name' | 'easyKeys' | 'hasLowClef'>): Target {
+    const { tuning, program } = instruments[instrument];
+    return { ...rest, tuning, program, lowest: Math.min(...tuning), highest: Math.max(...tuning) + frets, hands: new Map() };
+}
+
+const targets: Record<StringInstrument, Target> = {
+    // C, G, D, A and E major; D, A and E minor.
+    guitar: target('guitar', LAST_FRET, { name: 'Guitar', easyKeys: { major: [0, 4], minor: [-1, 1] }, hasLowClef: true }),
+    // F, C, G, D and A major; G, D, A and E minor. Small ones have only 12 frets.
+    ukulele: target('ukulele', 12, { name: 'Ukulele', easyKeys: { major: [-1, 3], minor: [-2, 1] }, hasLowClef: false })
+};
 
 // ----------------------------------------------------------- Taking apart
 
@@ -187,13 +210,12 @@ function simplify(bar: Bar) {
 
 // ------------------------------------------------------- Choosing the notes
 
-const knownHands = new Map<string, number | null>();
 /** As handFor(), whatever the order of the notes. */
-function hand(notes: number[]): number | null {
+function handOn({ tuning, hands }: Target, notes: number[]): number | null {
     const sorted = [...new Set(notes)].sort((a, b) => a - b);
     const name = sorted.join();
-    let result = knownHands.get(name);
-    if (result === undefined) knownHands.set(name, (result = handFor(sorted, tuning)));
+    let result = hands.get(name);
+    if (result === undefined) hands.set(name, (result = handFor(sorted, tuning)));
     return result;
 }
 /** Up to this fret, chords are comfortable. */
@@ -257,13 +279,15 @@ interface Result {
     melody: number;
     bass: number;
     all: number;
-    /** The notes that begin together, as the guitar plays them. */
+    /** The notes that begin together, as they are played. */
     groups: number[][];
     times: Times[];
 }
 
 /** Finds a pitch for the notes that stay, moved by some semitones. */
-function choose(bars: Reading[], semitones: number): Result {
+function choose(bars: Reading[], semitones: number, target: Target): Result {
+    const { lowest, highest } = target;
+    const hand = (notes: number[]) => handOn(target, notes);
     const count = { melody: 0, bass: 0, all: 0, melodyKept: 0, bassKept: 0 };
     const pitches = new Map<Element, number>();
     const groups: number[][] = [];
@@ -275,11 +299,13 @@ function choose(bars: Reading[], semitones: number): Result {
         let held: Held[] = [];
         for (const { note, midi } of bar.graces) {
             const pitch = midi + semitones;
-            if (pitch >= LOWEST && pitch <= HIGHEST) pitches.set(note, pitch);
+            if (pitch >= lowest && pitch <= highest) pitches.set(note, pitch);
         }
         // Notes that are too low move up together with the rest of the left hand, so that broken chords keep their shape.
-        const lowest = bar.lowest + semitones;
-        const up = lowest < LOWEST ? Math.ceil((LOWEST - lowest) / 12) * 12 : 0;
+        const up = Math.max(0, Math.ceil((lowest - bar.lowest - semitones) / 12) * 12);
+        // But not above the melody, also while that is silent.
+        const top = Math.max(...bar.moments.flatMap(m => m.notes).filter(n => n.role === 'melody').map(n => n.midi)) + semitones;
+        const mayBe = (pitch: number, from: number) => pitch <= from + semitones || top === -Infinity || pitch <= top;
         const goesOn = new Map<number, number | null>();
         for (const { start, notes } of bar.moments) {
             held = held.filter(h => h.end > start);
@@ -303,17 +329,17 @@ function choose(bars: Reading[], semitones: number): Result {
             count.all += notes.length;
             for (const note of waiting.filter(n => n.role === 'melody')) {
                 let pitch = note.midi + semitones;
-                while (pitch > HIGHEST) pitch -= 12;
-                while (pitch < LOWEST) pitch += 12;
+                while (pitch > highest) pitch -= 12;
+                while (pitch < lowest) pitch += 12;
                 count.melody++;
                 count.melodyKept += pitch === note.midi + semitones ? 1 : 0;
                 finish(note, pitch);
             }
             const melodies = held.filter(h => h.isMelody).map(h => h.pitch);
-            const melody = melodies.length ? Math.max(...melodies) : HIGHEST + 1;
+            const melody = melodies.length ? Math.max(...melodies) : highest + 1;
             /** Tries other octaves too. Without "isNeeded", it must not get in the way of long notes, or move the hand far up. */
-            const place = ({ midi, isLower }: Note, isNeeded: boolean, above = LOWEST - 1) => {
-                const options = [0, 12, -12, 24].map(o => midi + semitones + (isLower ? up : 0) + o).filter(p => p > above && p < melody && !chosen.includes(p));
+            const place = ({ midi, isLower }: Note, isNeeded: boolean, above = lowest - 1) => {
+                const options = [0, 12, -12, 24].map(o => midi + semitones + (isLower ? up : 0) + o).filter(p => p > above && p < melody && mayBe(p, midi) && !chosen.includes(p));
                 if (!options.length) return null;
                 const long = held.map(h => h.pitch);
                 const limit = isNeeded ? LAST_FRET : Math.max(COMFORTABLE, hand([...chosen, ...long]) ?? 0);
@@ -326,9 +352,9 @@ function choose(bars: Reading[], semitones: number): Result {
                 count.bassKept += pitch === null ? 0 : 1;
                 finish(note, pitch);
             }
-            const bass = Math.min(...held.filter(h => !h.isMelody).map(h => h.pitch), HIGHEST);
+            const bass = Math.min(...held.filter(h => !h.isMelody).map(h => h.pitch), highest);
             const inner = waiting.filter(n => n.role === 'inner').sort((a, b) => b.midi - a.midi);
-            for (const note of inner) finish(note, place(note, false, bass < HIGHEST ? bass : undefined));
+            for (const note of inner) finish(note, place(note, false, bass < highest ? bass : undefined));
             if (!chosen.length) continue;
             groups.push(chosen);
             times.push({ start: barStart + start, ends });
@@ -348,10 +374,10 @@ type Mode = 'major' | 'minor' | null;
 /** With as few sharps or flats as possible. */
 const moveKey = (fifths: number, semitones: number) => (semitones % 12 ? ((((fifths + 7 * semitones + 5) % 12) + 12) % 12) - 5 : fifths);
 
-/** How well the piece lies on the guitar in a key. The numbers are percentages, weighed by how much they matter. */
-function ease(bars: Reading[], semitones: number): number {
-    const { melody, bass, all, groups, times } = choose(bars, semitones);
-    const frets = findPositions(groups, tuning, [], times).map(positions => positions.flatMap(p => (p ? [p.fret] : [])));
+/** How well the piece lies on the instrument in a key. The numbers are percentages, weighed by how much they matter. */
+function ease(bars: Reading[], semitones: number, target: Target): number {
+    const { melody, bass, all, groups, times } = choose(bars, semitones, target);
+    const frets = findPositions(groups, target.tuning, [], times).map(positions => positions.flatMap(p => (p ? [p.fret] : [])));
     const hands = frets.map(f => f.filter(Boolean)).flatMap(pressed => (pressed.length ? [Math.min(...pressed)] : []));
     const percent = (part: number, whole: number) => (100 * part) / Math.max(1, whole);
     const jumps = percent(hands.filter((h, i) => i > 0 && Math.abs(h - hands[i - 1]) > 5).length, hands.length);
@@ -361,12 +387,14 @@ function ease(bars: Reading[], semitones: number): number {
     return 300 * melody + 200 * bass + 100 * all - jumps - 2 * high + open / 2;
 }
 
-/** These use many open strings: C, G, D, A and E major, and D, A and E minor. Without knowing the mode, both should be fine. */
-const isEasyKey = (fifths: number, mode: Mode) => fifths >= (mode === 'minor' ? -1 : 0) && fifths <= (mode === 'major' ? 4 : 1);
+/** Without knowing the mode, both should be easy. */
+const isEasyKey = ({ easyKeys }: Target, fifths: number, mode: Mode) =>
+    (['major', 'minor'] as const).every(m => (mode && mode !== m) || (fifths >= easyKeys[m][0] && fifths <= easyKeys[m][1]));
 /** Another key has to be this much easier to be worth it. */
 const WORTH_IT = 6;
 
-const best = (bars: Reading[], choices: number[]) => choices.map(semitones => ({ semitones, ease: ease(bars, semitones) })).reduce((a, b) => (b.ease > a.ease ? b : a));
+const best = (bars: Reading[], choices: number[], target: Target) =>
+    choices.map(semitones => ({ semitones, ease: ease(bars, semitones, target) })).reduce((a, b) => (b.ease > a.ease ? b : a));
 
 function keyName(fifths: number, mode: Mode): string {
     const tonic = (f: number) => `${'FCGDAEB'[(f + 1 + 14) % 7]}${f > 5 ? '♯' : f < -1 ? '♭' : ''}`;
@@ -504,27 +532,29 @@ function signsFromOthers(own: Extra[], others: Element[]): Extra[] {
     return result;
 }
 
-function describePart(doc: Document, part: Element) {
+function describePart(doc: Document, part: Element, { name, program }: Target) {
     const [list] = all(doc.documentElement, 'part-list');
     if (!list) return;
     const entry = make(list, 'score-part');
     entry.setAttribute('id', part.getAttribute('id') ?? 'P1');
     const instrument = make(entry, 'score-instrument');
-    instrument.append(make(instrument, 'instrument-name', 'Guitar'));
-    entry.append(make(entry, 'part-name', 'Guitar'), instrument);
+    instrument.append(make(instrument, 'instrument-name', name));
+    entry.append(make(entry, 'part-name', name), instrument);
     setProgram(entry, program);
     list.replaceChildren(entry);
 }
 
-/** Sound and file have the same pitch, and the small 8 below the clef tells that they are written an octave higher. */
-function guitarClef(parent: Element): Element {
+/** The notes are in the file as they sound. */
+function clefFor(parent: Element, { hasLowClef }: Target): Element {
     const clef = make(parent, 'clef');
-    clef.append(make(clef, 'sign', 'G'), make(clef, 'line', '2'), make(clef, 'clef-octave-change', '-1'));
+    clef.append(make(clef, 'sign', 'G'), make(clef, 'line', '2'));
+    if (hasLowClef) clef.append(make(clef, 'clef-octave-change', '-1'));
     return clef;
 }
 
-/** "semitones" is null for the key that suits the guitar best. The two versions can lie in different octaves. "mark" is the speed mark printed on the page, for scans. */
-export function arrange(source: string, version: Version, semitones: number | null, mark = ''): Arrangement {
+/** "semitones" is null for the key that suits the instrument best. The two versions can lie in different octaves. "mark" is the speed mark printed on the page, for scans. */
+export function arrange(source: string, instrument: StringInstrument, version: Version, semitones: number | null, mark = ''): Arrangement {
+    const target = targets[instrument];
     const score = parseScore(source);
     const isPlayed = (part: Element) => all(part, 'pitch').length > 0;
     const used = score.parts.flatMap((part, p) => (isPlayed(part) ? [p] : []));
@@ -548,15 +578,15 @@ export function arrange(source: string, version: Version, semitones: number | nu
 
     const { fifths } = bars[0];
     const mode = findMode(parts, bars.findLast(b => b.upper || b.lower)!);
-    const original = best(notes, [0, 12, -12]);
+    const original = best(notes, [0, 12, -12], target);
     const keys: Key[] = [{ semitones: original.semitones, name: keyName(fifths, mode) }];
-    if (!isEasyKey(fifths, mode)) {
-        const other = best(notes, Array.from({ length: 23 }, (_, i) => i - 11).filter(s => isEasyKey(moveKey(fifths, s), mode)));
+    if (!isEasyKey(target, fifths, mode)) {
+        const other = best(notes, Array.from({ length: 23 }, (_, i) => i - 11).filter(s => isEasyKey(target, moveKey(fifths, s), mode)), target);
         if (other.ease > original.ease + WORTH_IT) keys.push({ semitones: other.semitones, name: keyName(moveKey(fifths, other.semitones), mode) });
     }
     const chosenKey = keys.find(k => semitones !== null && (k.semitones - semitones) % 12 === 0) ?? keys.at(-1)!;
 
-    const { pitches } = choose(notes, chosenKey.semitones);
+    const { pitches } = choose(notes, chosenKey.semitones, target);
     const part = score.parts[used[0]];
     for (const [i, bar] of bars.entries()) {
         const measure = parts[0][i];
@@ -580,11 +610,11 @@ export function arrange(source: string, version: Version, semitones: number | nu
         writeBar(measure, { voices: shown, extras });
         cleanSigns(measure, bar.fifths, chosenKey.semitones);
     }
-    writeSign(parts[0][0], guitarClef(part), null);
+    writeSign(parts[0][0], clefFor(part, target), null);
     if (mark) parts[0][0].prepend(wordsFor(part, mark));
     for (const other of score.parts) if (other !== part) other.remove();
     part.replaceChildren(...parts[0]);
-    describePart(score.doc, part);
+    describePart(score.doc, part, target);
     return { xml: writeScore(score.doc), keys, semitones: chosenKey.semitones, tempo };
 }
 

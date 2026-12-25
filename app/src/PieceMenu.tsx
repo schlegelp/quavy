@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Modal, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { deletePiece, sharePiece } from './actions';
+import { instrumentNames } from './InstrumentField';
 import type { Piece } from './library';
 import { type Choice, MenuCard, useMenuHeight } from './MenuCard';
 
@@ -22,7 +23,9 @@ export function PieceMenu({ piece, y, onClose }: OpenMenu & { onClose(): void })
     // There is nothing to share or arrange before the music has been read.
     if (!unread) {
         choices.push({ label: 'Share', onPress: () => void sharePiece(piece) });
-        if (instrument === 'piano') choices.push({ label: 'Arrange for guitar', onPress: () => router.push({ pathname: '/guitar/[id]', params: { id } }) });
+        for (const other of instrument === 'piano' ? (['guitar', 'ukulele'] as const) : []) {
+            choices.push({ label: `Arrange for ${instrumentNames[other].toLowerCase()}`, onPress: () => router.push({ pathname: '/arrangement/[id]', params: { id, instrument: other } }) });
+        }
     }
     choices.push({ label: 'Delete', isDanger: true, onPress: () => void deletePiece(piece) });
     const lowest = height - bottom - MARGIN - useMenuHeight({ title, choices });

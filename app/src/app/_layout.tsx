@@ -44,7 +44,7 @@ export default function Layout() {
                 <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Clefcatch' }} />
                 <Stack.Screen name="piece/[id]" options={{ headerShown: false }} />
                 <Stack.Screen name="correct/[id]" options={{ headerShown: false, gestureEnabled: false }} />
-                <Stack.Screen name="guitar/[id]" options={{ title: 'Arrange for guitar' }} />
+                <Stack.Screen name="arrangement/[id]" options={{ title: 'Arrange' }} />
                 <Stack.Screen name="scan" options={{ title: 'Scan sheet music' }} />
                 <Stack.Screen name="details/[id]" options={{ title: 'Details' }} />
                 <Stack.Screen name="photos/[id]" options={{ title: 'Photos' }} />
