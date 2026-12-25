@@ -5,7 +5,7 @@
 
 #include "maths.h"
 
-namespace clefcatch {
+namespace quavy {
 
 std::vector<Shape> stemsOf(const std::vector<Shape>& heads, const std::vector<Shape>& stems) {
     std::vector<Shape> result;
@@ -43,4 +43,4 @@ void addBarLines(std::vector<Staff>& staves, const std::vector<Shape>& barLines)
     }
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

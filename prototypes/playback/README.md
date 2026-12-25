@@ -1,6 +1,6 @@
 # Playback test page
 
-A small web page to try the main idea of Clefcatch on a real phone: a piano score that fits a small screen and scrolls by itself. It is a throwaway prototype for milestone 0 of the [plan](../../PLAN.md), not the app.
+A small web page to try the main idea of Quavy on a real phone: a piano score that fits a small screen and scrolls by itself. It is a throwaway prototype for milestone 0 of the [plan](../../PLAN.md), not the app.
 
 ## Run it
 

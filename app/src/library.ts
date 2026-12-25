@@ -4,9 +4,9 @@
  * been read. All details are kept in memory, which is fast enough for a
  * personal library, so there is no database to keep in step with the folders.
  */
-import { type Instrument, type PlaySettings } from '@clefcatch/score-view/messages';
-import { readHeader, readInstrument, readMusicXml, writeMxl } from '@clefcatch/score-view/musicxml';
-import type { Photo, Reading } from '../modules/clefcatch-engine';
+import { type Instrument, type PlaySettings } from '@quavy/score-view/messages';
+import { readHeader, readInstrument, readMusicXml, writeMxl } from '@quavy/score-view/musicxml';
+import type { Photo, Reading } from '../modules/quavy-engine';
 import type { Names } from './heading';
 import { storage } from './storage';
 import { createStore } from './store';

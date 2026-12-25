@@ -2,7 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { BackHandler, Image, PermissionsAndroid, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { engine, type Photo } from '../../modules/clefcatch-engine';
+import { engine, type Photo } from '../../modules/quavy-engine';
 import { Button } from '../Button';
 import { replaceInOrders } from '../collections';
 import { attempt, messageOf, tell } from '../dialogs';

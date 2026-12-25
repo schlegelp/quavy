@@ -1,10 +1,10 @@
 // Finds the staves among the pieces of staff line.
 #pragma once
 
-#include "clefcatch/engine.h"
+#include "quavy/engine.h"
 #include "shapes.h"
 
-namespace clefcatch {
+namespace quavy {
 
 /** Splits long, curved pieces of staff line into short, nearly straight ones. */
 std::vector<Shape> splitWideFragments(const std::vector<Shape>& fragments);
@@ -16,4 +16,4 @@ double unitFromClefs(const std::vector<Shape>& fragments, const std::vector<Shap
 std::vector<Staff> findStaves(std::vector<Shape> fragments, const std::vector<Shape>& clefs, const std::vector<Shape>& barLines,
                               const cv::Mat& staffMask, const cv::Mat& symbolMask);
 
-}  // namespace clefcatch
+}  // namespace quavy

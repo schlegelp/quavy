@@ -7,7 +7,7 @@
 #include "bars.h"
 #include "maths.h"
 
-namespace clefcatch::xml {
+namespace quavy::xml {
 namespace {
 
 /** Symbols that start together, and when, in whole notes from the start of the bar. */
@@ -85,7 +85,7 @@ void setStartTimes(std::vector<Group>& groups) {
     }
 }
 
-std::vector<Group> toGroups(const clefcatch::Part& symbols) {
+std::vector<Group> toGroups(const quavy::Part& symbols) {
     std::vector<Group> groups;
     bool splitBarline = false;
     for (auto chord : toChords(symbols)) {
@@ -172,7 +172,7 @@ int staffOf(const Symbol& s) { return s.isLower() ? 2 : 1; }
 
 class Builder {
 public:
-    explicit Builder(const clefcatch::Part& symbols) : groups(toGroups(symbols)), lengths(measureLengths(groups)), barLength(lengths.leading) {
+    explicit Builder(const quavy::Part& symbols) : groups(toGroups(symbols)), lengths(measureLengths(groups)), barLength(lengths.leading) {
         part.twoStaves = hasLowerStaff(symbols);
         part.divisions = static_cast<int>(lengths.division / 4);
         lowerShown.push_back(false);
@@ -492,6 +492,6 @@ Barline& Bar::barline(bool left) {
     return std::get<Barline>(items.back());
 }
 
-Part layOut(const clefcatch::Part& symbols) { return Builder(symbols).build(); }
+Part layOut(const quavy::Part& symbols) { return Builder(symbols).build(); }
 
-}  // namespace clefcatch::xml
+}  // namespace quavy::xml

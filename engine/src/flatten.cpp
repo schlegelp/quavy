@@ -11,7 +11,7 @@
 #include "maths.h"
 #include "shapes.h"
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 using Triangle = std::array<cv::Point2f, 3>;
@@ -252,4 +252,4 @@ StaffImage flattenStaff(const Staff& staff, const std::vector<System>& systems, 
             }};
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

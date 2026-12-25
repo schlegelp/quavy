@@ -685,6 +685,6 @@ window.addEventListener('resize', () => {
 // iPhones otherwise mute web audio when the silent switch is on.
 if (audioSession) audioSession.type = 'playback';
 
-Object.assign(window, { clefcatch: { api, state, clock } });
+Object.assign(window, { quavy: { api, state, clock } });
 api.loadSoundFont(soundFont());
 requestAnimationFrame(drawFrame);

@@ -3,9 +3,9 @@
 
 #include <opencv2/imgproc.hpp>
 
-#include "clefcatch/engine.h"
+#include "quavy/engine.h"
 
-namespace clefcatch {
+namespace quavy {
 
 cv::Mat segment(Model& model, const cv::Mat& grey) {
     constexpr int window = 320;
@@ -101,4 +101,4 @@ Masks splitClasses(const cv::Mat& classes, cv::Mat& grey) {
     return masks;
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

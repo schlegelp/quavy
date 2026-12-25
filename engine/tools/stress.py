@@ -4,7 +4,7 @@ Looks for differences between the engine and homr on made-up input.
     python stress.py HOMR_FOLDER REPLAY_PROGRAM MODEL_FOLDER TRACE_FOLDER [--cases 500] [--seed 1]
 
 Real pages rarely contain hidden staves, long rests or unmarked triplets. This
-takes the symbols read from a real page (a trace folder of clefcatch-engine),
+takes the symbols read from a real page (a trace folder of quavy-engine),
 alters them at random, and compares the MusicXML of both programs.
 """
 

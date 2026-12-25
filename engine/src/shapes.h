@@ -5,7 +5,7 @@
 #include <opencv2/core.hpp>
 #include <vector>
 
-namespace clefcatch {
+namespace quavy {
 
 struct Shape {
     double x = 0, y = 0, width = 0, height = 0;
@@ -55,4 +55,4 @@ std::vector<std::vector<cv::Point>> contoursOf(const cv::Mat& mask);
 std::vector<Shape> findBoxes(const cv::Mat& mask, const SizeLimits& limits, bool merge);
 std::vector<Shape> findEllipses(const cv::Mat& mask, const SizeLimits& limits);
 
-}  // namespace clefcatch
+}  // namespace quavy

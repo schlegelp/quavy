@@ -1,6 +1,6 @@
 /** Music files that come from other apps: tapped in the list of downloads, or passed on through their "Share" menu. */
 import { router } from 'expo-router';
-import { engine } from '../modules/clefcatch-engine';
+import { engine } from '../modules/quavy-engine';
 import { ask, messageOf, tell } from './dialogs';
 import { addScore, loadLibrary, openScore, type Piece, type Score } from './library';
 import { readPicked } from './storage';

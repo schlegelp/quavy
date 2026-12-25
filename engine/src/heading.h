@@ -1,11 +1,11 @@
 // The text above the first staff.
 #pragma once
 
-#include "clefcatch/engine.h"
+#include "quavy/engine.h"
 #include "model.h"
 
-namespace clefcatch {
+namespace quavy {
 
 Heading readHeading(const ModelLoader& load, const Page& page);
 
-}  // namespace clefcatch
+}  // namespace quavy

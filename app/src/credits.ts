@@ -1,4 +1,4 @@
-/** Who made what Clefcatch is built on. The complete list of libraries is in assets/licences.json. */
+/** Who made what Quavy is built on. The complete list of libraries is in assets/licences.json. */
 export interface Credit {
     name: string;
     text: string;

@@ -6,7 +6,7 @@
 #include <numeric>
 #include <stdexcept>
 
-namespace clefcatch {
+namespace quavy {
 
 class Fraction {
 public:
@@ -34,4 +34,4 @@ private:
     int64_t n, d;
 };
 
-}  // namespace clefcatch
+}  // namespace quavy

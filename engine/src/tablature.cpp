@@ -6,7 +6,7 @@
 #include "maths.h"
 #include "repair.h"
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 /** Five lines were found, but the tablature of a guitar has six. The line that was skipped can change along the staff. */
@@ -107,4 +107,4 @@ void removeTablature(Page& page) {
     std::erase_if(page.systems, [](const System& system) { return system.staves.empty(); });
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

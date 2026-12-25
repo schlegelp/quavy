@@ -7,7 +7,7 @@
 #include <opencv2/geometry.hpp>
 #include <opencv2/imgproc.hpp>
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 using Contour = std::shared_ptr<const std::vector<cv::Point>>;
@@ -170,4 +170,4 @@ std::vector<Shape> findEllipses(const cv::Mat& mask, const SizeLimits& limits) {
     return mergeTouching(result, Shape::ellipseFrom);
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

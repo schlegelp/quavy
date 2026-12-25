@@ -2,10 +2,10 @@
 #pragma once
 
 
-#include "clefcatch/engine.h"
+#include "quavy/engine.h"
 #include "shapes.h"
 
-namespace clefcatch {
+namespace quavy {
 
 /** The first stem that touches each note head. */
 std::vector<Shape> stemsOf(const std::vector<Shape>& heads, const std::vector<Shape>& stems);
@@ -15,4 +15,4 @@ std::vector<Shape> pickBarLines(const std::vector<Shape>& lines, double unit);
 
 void addBarLines(std::vector<Staff>& staves, const std::vector<Shape>& barLines);
 
-}  // namespace clefcatch
+}  // namespace quavy

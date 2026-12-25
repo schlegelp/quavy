@@ -8,7 +8,7 @@
 
 #include "fraction.h"
 
-namespace clefcatch {
+namespace quavy {
 
 /** Marks a property that a symbol doesn't have, such as the pitch of a bar line. */
 inline const std::string none = ".";
@@ -78,4 +78,4 @@ struct Vocabulary {
     Vocabulary();
 };
 
-}  // namespace clefcatch
+}  // namespace quavy

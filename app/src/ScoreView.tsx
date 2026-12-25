@@ -1,5 +1,5 @@
-import { variablesOf } from '@clefcatch/score-view/looks';
-import type { FromView, ToView } from '@clefcatch/score-view/messages';
+import { variablesOf } from '@quavy/score-view/looks';
+import type { FromView, ToView } from '@quavy/score-view/messages';
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 import { useEffect, useRef, useState } from 'react';

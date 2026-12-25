@@ -1,4 +1,4 @@
-import type { Instrument } from '@clefcatch/score-view/messages';
+import type { Instrument } from '@quavy/score-view/messages';
 import { Chip, ChipField } from './Chip';
 
 export const instrumentNames: Record<Instrument, string> = { piano: 'Piano', guitar: 'Guitar', ukulele: 'Ukulele' };

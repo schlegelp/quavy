@@ -5,7 +5,7 @@
 #include "model.h"
 #include "symbols.h"
 
-namespace clefcatch {
+namespace quavy {
 
 /**
  * The note-reading model sees only the lower number of a time signature, and
@@ -13,4 +13,4 @@ namespace clefcatch {
  */
 std::vector<Symbol> readNumbers(Model& model, const StaffImage& staff, std::vector<Symbol> symbols);
 
-}  // namespace clefcatch
+}  // namespace quavy

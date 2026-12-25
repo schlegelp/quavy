@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Photo } from '../modules/clefcatch-engine';
+import type { Photo } from '../modules/quavy-engine';
 
 const xml = '<score-partwise><part id="P1"><measure number="1"/></part></score-partwise>';
 const result = { musicXml: xml, seconds: 30, peakMemoryMb: 500 };
@@ -23,7 +23,7 @@ async function restart() {
     const read = (photos: Photo[], _title: string, strings: boolean) =>
         new Promise((done, fail) => started.push({ photos, strings, done: () => done(result), fail: message => fail(new Error(message)) }));
     vi.doMock('../src/storage', () => ({ storage }));
-    vi.doMock('../modules/clefcatch-engine', () => ({ engine: { addListener: (name: string, listener: (event: unknown) => void) => void (listeners[name] = listener), read, stop, isSideways: async () => true, startWork, endWork } }));
+    vi.doMock('../modules/quavy-engine', () => ({ engine: { addListener: (name: string, listener: (event: unknown) => void) => void (listeners[name] = listener), read, stop, isSideways: async () => true, startWork, endWork } }));
     vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message, tell: vi.fn() }));
     library = await import('../src/library');
     reader = await import('../src/reader');

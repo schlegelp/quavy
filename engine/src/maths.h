@@ -6,7 +6,7 @@
 #include <cmath>
 #include <vector>
 
-namespace clefcatch {
+namespace quavy {
 
 /** Python's round(): halves go to the nearest even number. */
 inline int roundEven(double v) { return static_cast<int>(std::nearbyint(v)); }
@@ -48,4 +48,4 @@ std::vector<double> unitsOf(const std::vector<T>& items) {
     return units;
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

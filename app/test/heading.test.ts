@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TextLine } from '../modules/clefcatch-engine';
+import type { TextLine } from '../modules/quavy-engine';
 import { namesIn, tempoMarkIn } from '../src/heading';
 
 /** A line on a staff that is 60 long, placed by its middle. */

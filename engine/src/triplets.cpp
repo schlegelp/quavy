@@ -10,7 +10,7 @@
 
 #include "symbols.h"
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 struct Note {
@@ -228,4 +228,4 @@ std::vector<Symbol> restoreTriplets(std::vector<Symbol> symbols) {
     return symbols;
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

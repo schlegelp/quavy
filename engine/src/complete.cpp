@@ -8,7 +8,7 @@
 #include "bars.h"
 #include "maths.h"
 
-namespace clefcatch::xml {
+namespace quavy::xml {
 namespace {
 
 using Event = std::vector<Note*>;
@@ -307,4 +307,4 @@ void shortenPickupRests(std::vector<Part>& parts) {
     }
 }
 
-}  // namespace clefcatch::xml
+}  // namespace quavy::xml

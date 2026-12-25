@@ -3,7 +3,7 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
-group = 'app.clefcatch'
+group = 'app.quavy'
 version = '0.1.0'
 
 def engine = file('../../../../engine')
@@ -13,7 +13,7 @@ if (!['segmentation', 'text_finder', 'text_reader'].every { new File(engine, "mo
 }
 
 android {
-  namespace 'app.clefcatch.engine'
+  namespace 'app.quavy.engine'
   defaultConfig {
     versionCode 1
     versionName '0.1.0'
@@ -21,7 +21,7 @@ android {
     externalNativeBuild {
       cmake {
         arguments '-DANDROID_STL=c++_shared', '-DCMAKE_BUILD_TYPE=Release'
-        targets 'clefcatch'
+        targets 'quavy'
       }
     }
     ndk { abiFilters 'arm64-v8a' }

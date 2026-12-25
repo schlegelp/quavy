@@ -10,7 +10,7 @@
 #include "maths.h"
 #include "systems.h"
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 using StaffPtr = std::shared_ptr<const Staff>;
@@ -354,4 +354,4 @@ std::vector<System> repairSystems(const std::vector<System>& systems) {
     return result;
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

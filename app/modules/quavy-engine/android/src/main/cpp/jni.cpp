@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "clefcatch/engine.h"
+#include "quavy/engine.h"
 
 namespace {
 
@@ -35,12 +35,12 @@ auto guarded(JNIEnv* env, Work work) -> decltype(work()) {
 
 }  // namespace
 
-extern "C" JNIEXPORT jboolean JNICALL Java_app_clefcatch_engine_Native_isSideways(JNIEnv* env, jobject, jstring path, jint shrink) {
+extern "C" JNIEXPORT jboolean JNICALL Java_app_quavy_engine_Native_isSideways(JNIEnv* env, jobject, jstring path, jint shrink) {
     const int mode = shrink == 8 ? cv::IMREAD_REDUCED_COLOR_8 : shrink == 4 ? cv::IMREAD_REDUCED_COLOR_4 : shrink == 2 ? cv::IMREAD_REDUCED_COLOR_2 : cv::IMREAD_COLOR;
-    return guarded(env, [&]() -> jboolean { return clefcatch::isSideways(load(toString(env, path), mode)); });
+    return guarded(env, [&]() -> jboolean { return quavy::isSideways(load(toString(env, path), mode)); });
 }
 
-extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEnv* env, jobject, jstring models, jobjectArray paths, jintArray turns, jboolean strings,
+extern "C" JNIEXPORT jstring JNICALL Java_app_quavy_engine_Native_read(JNIEnv* env, jobject, jstring models, jobjectArray paths, jintArray turns, jboolean strings,
                                                                            jobject listener) {
     return guarded(env, [&]() -> jstring {
         const jmethodID report = env->GetMethodID(env->GetObjectClass(listener), "onProgress", "(D)V");
@@ -53,8 +53,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEn
         std::vector<jint> quarterTurns(static_cast<size_t>(count));
         env->GetIntArrayRegion(turns, 0, count, quarterTurns.data());
 
-        clefcatch::Engine engine(toString(env, models));
-        std::vector<clefcatch::Page> pages;
+        quavy::Engine engine(toString(env, models));
+        std::vector<quavy::Page> pages;
         // Finding the staves takes about a quarter of the time, reading them the rest.
         constexpr double finding = 0.25;
         progress(0);
@@ -62,17 +62,17 @@ extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEn
             cv::Mat photo = load(toString(env, static_cast<jstring>(env->GetObjectArrayElement(paths, i))));
             const int turn = quarterTurns[static_cast<size_t>(i)] % 4;
             if (turn) cv::rotate(photo, photo, turn == 1 ? cv::ROTATE_90_CLOCKWISE : turn == 2 ? cv::ROTATE_180 : cv::ROTATE_90_COUNTERCLOCKWISE);
-            photo = clefcatch::removeFaintMarks(photo);
+            photo = quavy::removeFaintMarks(photo);
             pages.push_back(engine.findStaves(std::move(photo), strings));
             if (i == 0) {
-                clefcatch::Heading heading;
+                quavy::Heading heading;
                 try {
                     heading = engine.readHeading(pages[0]);
                 } catch (const std::exception&) {
                     // The music can be read without it.
                 }
                 // As bytes, because NewStringUTF can't take all of UTF-8.
-                const std::string json = clefcatch::toJson(heading);
+                const std::string json = quavy::toJson(heading);
                 const auto size = static_cast<jsize>(json.size());
                 const jbyteArray bytes = env->NewByteArray(size);
                 env->SetByteArrayRegion(bytes, 0, size, reinterpret_cast<const jbyte*>(json.data()));

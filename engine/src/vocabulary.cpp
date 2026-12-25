@@ -1,7 +1,7 @@
 // Follows homr's vocabulary.py. The order must match the model exactly.
 #include "symbols.h"
 
-namespace clefcatch {
+namespace quavy {
 
 Vocabulary::Vocabulary() {
     const auto add = [](std::vector<std::string>& to, const std::string& prefix, const std::vector<std::string>& items) {
@@ -65,4 +65,4 @@ Vocabulary::Vocabulary() {
                            "fermata_mordent_staccato_trill", "fermata_staccatissimo", "mordent_staccato", "mordent_trill"});
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

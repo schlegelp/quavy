@@ -1,4 +1,4 @@
-import type { Colours } from '@clefcatch/score-view/looks';
+import type { Colours } from '@quavy/score-view/looks';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';

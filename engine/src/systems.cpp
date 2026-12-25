@@ -10,7 +10,7 @@
 #include "maths.h"
 #include "segment.h"
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 constexpr int pixelsPerUnit = 4;
@@ -371,4 +371,4 @@ std::vector<System> groupStaves(Model& model, const std::vector<Staff>& staves, 
     return result;
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

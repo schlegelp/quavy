@@ -61,7 +61,9 @@ export interface Placed {
 export type Pattern = 'chord' | 'beat' | 'even' | 'folk';
 
 /** The name of a field in our files that have chords to strum. It says how they were made. */
-export const STRUMMING = 'clefcatch-strumming';
+export const STRUMMING = 'quavy-strumming';
+/** From when the app was called Clefcatch. */
+export const OLD_STRUMMING = 'clefcatch-strumming';
 
 export interface Strumming {
     pattern: Pattern;

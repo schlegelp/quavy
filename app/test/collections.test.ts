@@ -1,4 +1,4 @@
-import { writeMxl } from '@clefcatch/score-view/musicxml';
+import { writeMxl } from '@quavy/score-view/musicxml';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const score = writeMxl('<score-partwise><part id="P1"><measure number="1"/></part></score-partwise>');

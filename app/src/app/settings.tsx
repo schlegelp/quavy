@@ -1,4 +1,4 @@
-import type { LookChoice } from '@clefcatch/score-view/looks';
+import type { LookChoice } from '@quavy/score-view/looks';
 import { router } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { Button } from '../Button';
@@ -37,7 +37,7 @@ export default function Settings() {
                 </ChipField>
                 <Text style={texts.quiet}>Skip takes the shortest way through: each passage once, with its last ending. You can choose differently for a piece in its player.</Text>
             </View>
-            <Button label="About Clefcatch" onPress={() => router.push('/about')} />
+            <Button label="About Quavy" onPress={() => router.push('/about')} />
         </ScrollView>
     );
 }

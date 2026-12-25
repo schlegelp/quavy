@@ -1,4 +1,4 @@
-import type { FromView, ToView } from '@clefcatch/score-view/messages';
+import type { FromView, ToView } from '@quavy/score-view/messages';
 import { useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';

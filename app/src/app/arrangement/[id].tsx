@@ -1,4 +1,4 @@
-import { defaultSettings, type FromView, type PlaySettings, type StringInstrument, type Strumming, type ToView, type Version } from '@clefcatch/score-view/messages';
+import { defaultSettings, type FromView, type PlaySettings, type StringInstrument, type Strumming, type ToView, type Version } from '@quavy/score-view/messages';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';

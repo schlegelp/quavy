@@ -10,7 +10,7 @@ You need CMake 3.24 or newer and a C++20 compiler. Macs with an Apple chip and 6
 
 ```bash
 cmake -S . -B build/out
-cmake --build build/out -j 8 --target clefcatch-engine
+cmake --build build/out -j 8 --target quavy-engine
 ```
 
 The models are not in this repository. Install homr, run `homr --init`, and copy its files to `models/`:
@@ -40,21 +40,21 @@ The homr models are licensed CC BY-SA 4.0 by the homr authors. This version foll
 ## Use and compare
 
 ```bash
-build/out/bin/clefcatch-engine --clean models photo.jpg score.musicxml
+build/out/bin/quavy-engine --clean models photo.jpg score.musicxml
 ```
 
 `--clean` removes print that shows through from the back of the page. Leave it out for clean scans. `--heading` prints the text above the first staff. `--strings` is for guitar and ukulele: it skips tablature and chord diagrams. For a piece with several pages, add `--next page2.jpg` for each further page. To compare every step with homr on a folder of photos, run this with the Python of a homr installation:
 
 ```bash
-python tools/compare.py HOMR_FOLDER build/out/bin/clefcatch-engine models PHOTO_FOLDER
+python tools/compare.py HOMR_FOLDER build/out/bin/quavy-engine models PHOTO_FOLDER
 ```
 
 Real pages rarely contain hidden staves, long rests or triplets without a 3. The stress test covers those with thousands of randomly altered inputs. It starts from trace folders, which the program writes when given a fourth argument:
 
 ```bash
-cmake --build build/out --target clefcatch-replay
-build/out/bin/clefcatch-engine models photo.jpg score.musicxml traces/photo
-python tools/stress.py HOMR_FOLDER build/out/bin/clefcatch-replay models traces
+cmake --build build/out --target quavy-replay
+build/out/bin/quavy-engine models photo.jpg score.musicxml traces/photo
+python tools/stress.py HOMR_FOLDER build/out/bin/quavy-replay models traces
 ```
 
 Three differences from homr are on purpose. The engine looks at one tile of the page at a time instead of eight, which saves memory but can change a few pixels through rounding; `compare.py` sets homr to one tile as well. Grace notes with an unusual length don't stop the program. And a rest over several bars always counts as a full bar when bar lengths are estimated.

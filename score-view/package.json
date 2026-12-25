@@ -1,5 +1,5 @@
 {
-  "name": "@clefcatch/score-view",
+  "name": "@quavy/score-view",
   "version": "0.1.0",
   "private": true,
   "type": "module",

@@ -15,7 +15,7 @@
 
 #include "maths.h"
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 constexpr size_t linesPerStaff = 5;
@@ -683,4 +683,4 @@ std::vector<Staff> findStaves(std::vector<Shape> fragments, const std::vector<Sh
     return staves;
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

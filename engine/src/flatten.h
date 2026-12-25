@@ -3,9 +3,9 @@
 
 #include <functional>
 
-#include "clefcatch/engine.h"
+#include "quavy/engine.h"
 
-namespace clefcatch {
+namespace quavy {
 
 struct StaffImage {
     static constexpr int width = 1280, height = 256;
@@ -21,4 +21,4 @@ struct StaffImage {
 /** The other staves of the page limit how much is cut out above and below. */
 StaffImage flattenStaff(const Staff& staff, const std::vector<System>& systems, const cv::Mat& page);
 
-}  // namespace clefcatch
+}  // namespace quavy

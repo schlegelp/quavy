@@ -1,6 +1,6 @@
 /** Colours, and styles that many screens share. */
-import { type Colours, type Look, type LookChoice, looks } from '@clefcatch/score-view/looks';
-import type { LookState } from '@clefcatch/score-view/messages';
+import { type Colours, type Look, type LookChoice, looks } from '@quavy/score-view/looks';
+import type { LookState } from '@quavy/score-view/messages';
 import { useMemo } from 'react';
 import { Appearance, StyleSheet, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

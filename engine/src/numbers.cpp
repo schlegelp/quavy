@@ -8,7 +8,7 @@
 
 #include "maths.h"
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 struct Lines {
@@ -286,4 +286,4 @@ std::vector<Symbol> readNumbers(Model& model, const StaffImage& staff, std::vect
     return symbols;
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

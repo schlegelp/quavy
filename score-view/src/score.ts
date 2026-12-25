@@ -1,6 +1,6 @@
 /** Reads a MusicXML score into a form that is easier to work with. */
 import { QUARTER } from './bar';
-import { STRUMMING } from './messages';
+import { OLD_STRUMMING, STRUMMING } from './messages';
 import { repeatsOf } from './signs';
 import { all, children, make } from './xml';
 
@@ -27,7 +27,7 @@ export function parseScore(source: string): Score {
     return { doc, parts, bars };
 }
 
-export const strummingField = (score: Element) => all(score, 'miscellaneous-field').find(f => f.getAttribute('name') === STRUMMING);
+export const strummingField = (score: Element) => all(score, 'miscellaneous-field').find(f => [STRUMMING, OLD_STRUMMING].includes(f.getAttribute('name') ?? ''));
 /** Whether the first part has chords to strum, and the second one the melody. */
 export const isStrummed = (score: Element) => !!strummingField(score) && children(score, 'part').length === 2;
 

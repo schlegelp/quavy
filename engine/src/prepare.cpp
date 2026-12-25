@@ -1,7 +1,7 @@
 // Follows homr's autocrop.py, resize.py and color_adjust.py.
 #include "prepare.h"
 
-#include "clefcatch/engine.h"
+#include "quavy/engine.h"
 
 #include <array>
 #include <opencv2/geometry.hpp>
@@ -9,7 +9,7 @@
 
 #include "maths.h"
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 // Light and shadow change how bright paper is, but hardly its colour.
@@ -286,4 +286,4 @@ cv::Mat evenOutContrast(const cv::Mat& image) {
     return result;
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

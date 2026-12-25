@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace clefcatch {
+namespace quavy {
 
 /**
  * Starts ONNX Runtime. The version we use sends nothing. From version 1.29 on, the
@@ -15,7 +15,7 @@ namespace clefcatch {
  */
 inline Ort::Env startOnnxRuntime() {
     setenv("ORT_DISABLE_TELEMETRY", "1", 1);
-    return Ort::Env(ORT_LOGGING_LEVEL_ERROR, "clefcatch");
+    return Ort::Env(ORT_LOGGING_LEVEL_ERROR, "quavy");
 }
 
 /** One neural network, loaded from an .onnx file. */
@@ -54,4 +54,4 @@ private:
 /** Loads a model by its name. For steps that keep only one of their models in memory at a time. */
 using ModelLoader = std::function<Model(const char*)>;
 
-}  // namespace clefcatch
+}  // namespace quavy

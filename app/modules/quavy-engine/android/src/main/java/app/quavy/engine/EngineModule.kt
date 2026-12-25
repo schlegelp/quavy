@@ -1,4 +1,4 @@
-package app.clefcatch.engine
+package app.quavy.engine
 
 import android.content.ComponentName
 import android.content.Context
@@ -33,7 +33,7 @@ internal interface ReadingListener {
 
 internal object Native {
   init {
-    System.loadLibrary("clefcatch")
+    System.loadLibrary("quavy")
   }
 
   /** "shrink" is 1, 2, 4 or 8, to open large photos at a part of their size. */
@@ -58,7 +58,7 @@ class EngineModule : Module() {
   @Volatile private var isStopped = false
 
   override fun definition() = ModuleDefinition {
-    Name("ClefcatchEngine")
+    Name("QuavyEngine")
     Events("progress", "heading", "received")
 
     OnCreate { ReceivedFiles.onArrival = { sendEvent("received") } }

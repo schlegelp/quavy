@@ -1,5 +1,5 @@
 // The steps from photo to staves, in the order of homr's main.py.
-#include "clefcatch/engine.h"
+#include "quavy/engine.h"
 
 #include <filesystem>
 #include <opencv2/imgproc.hpp>
@@ -20,7 +20,7 @@
 #include "systems.h"
 #include "tablature.h"
 
-namespace clefcatch {
+namespace quavy {
 
 StaffPoint::StaffPoint(double atX, std::vector<double> heights) : x(atX), y(std::move(heights)) {
     unit = (y.back() - y.front()) / static_cast<double>(y.size() - 1);
@@ -95,7 +95,7 @@ Page Engine::findStaves(cv::Mat photo, bool strings) {
 
     std::erase_if(lines, [&](const Shape& l) { return l.touchesAny(heads) || l.touchesAny(headStems); });
     const auto barLines = pickBarLines(lines, unit);
-    auto staves = clefcatch::findStaves(fragments, clefs, barLines, masks.staff, masks.symbols);
+    auto staves = quavy::findStaves(fragments, clefs, barLines, masks.staff, masks.symbols);
     addBarLines(staves, barLines);
     Model pieces = models->load("staff_pieces"), relations = models->load("staff_relations");
     page.systems = groupStaves(relations, joinPieces(pieces, staves, masks, page.image), masks, page.image);
@@ -104,7 +104,7 @@ Page Engine::findStaves(cv::Mat photo, bool strings) {
 }
 
 Heading Engine::readHeading(const Page& page) {
-    return clefcatch::readHeading([&](const char* name) { return models->load(name); }, page);
+    return quavy::readHeading([&](const char* name) { return models->load(name); }, page);
 }
 
 std::string Engine::read(const std::vector<Page>& pages, const Progress& progress, Trace* trace) {
@@ -143,4 +143,4 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
     return toMusicXml(joinPages(read));
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

@@ -7,7 +7,7 @@
 #include <optional>
 #include <set>
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 using Layout = std::vector<bool>;
@@ -185,4 +185,4 @@ std::vector<Part> joinPages(const std::vector<std::vector<Part>>& pages) {
     return result;
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

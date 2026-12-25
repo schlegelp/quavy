@@ -1,8 +1,10 @@
-# Clefcatch plan
+# Quavy plan
 
 *Draft, 24 December 2026*
 
-Clefcatch is an open-source app for Android and iOS. You photograph your sheet music, the app turns it into digital notation, and you can play from it anywhere, with a score that fits a small screen and scrolls by itself.
+Quavy is an open-source app for Android and iOS. You photograph your sheet music, the app turns it into digital notation, and you can play from it anywhere, with a score that fits a small screen and scrolls by itself.
+
+**The name.** Until 25 December 2026 the app was called Clefcatch. Quavy is a play on "quaver", an eighth note. The old name is left in three places: the app ID `app.clefcatch`, because Android and iOS would take a new one for another app with an empty library; the address of the GitHub repository; and a marker in older pieces with chords to strum, which the app still reads. The app ID can never change after the first release in a store, so this has to be decided before.
 
 ## Scope of version 1
 
@@ -229,7 +231,7 @@ The third version of an arrangement has two parts: chords to strum, with their n
 - **Patterns:** once per chord, every beat, a light one, and a folk pattern (a waltz in 3/4). They adapt to the time signature. A new chord always gets a stroke down.
 - **Changing chords:** a tap on a chord opens buttons for its root and kind, for any beat, both in the preview and in the saved piece. The pattern can be changed there too.
 - **Sound:** steel strings for the chords and a piano for the melody, about equally loud, so that they can be told apart. The melody can be switched off, and nylon strings can be chosen.
-- **In the file:** plain MusicXML with chord names, diagrams and strokes, so that other programs can read it. A field with the name of the pattern tells Clefcatch how to write the strummed part again after a change.
+- **In the file:** plain MusicXML with chord names, diagrams and strokes, so that other programs can read it. A field with the name of the pattern tells Quavy how to write the strummed part again after a change.
 - **Not yet:** reading printed chord names from photos, lyrics, patterns of one's own, a capo, and other shapes for a chord. No guitarist has judged the results yet.
 
 ### Pages with tablature only: draft plan
@@ -295,7 +297,7 @@ Status on 25 December 2026: step 1 is done. The app can open received pieces on 
 
 **Goal.** Two people sit next to each other, and one gives the other a piece, without an account, a server or a cable. The piece arrives with its title, composer, instrument and speed, and is ready to play.
 
-**Main idea.** Phones can now do the tapping themselves, so we don't build our own. The app already hands a piece to the phone's share menu. What was missing is the other half: Clefcatch could not open a piece that arrives.
+**Main idea.** Phones can now do the tapping themselves, so we don't build our own. The app already hands a piece to the phone's share menu. What was missing is the other half: Quavy could not open a piece that arrives.
 
 **What phones offer today**
 
@@ -316,7 +318,7 @@ The receiver has to accept. None of the pages says that tapping needs the intern
 
 **First tests**
 
-- **Receiving on Android 16 (virtual phone).** Android does not know music files and labels `.mxl` and `.musicxml` as "unknown type". Clefcatch therefore registers for unknown files. It is then offered under "Open with" when a music file is tapped in Downloads, and in the Share menu of other apps. The price is that it is also offered for other unknown files, and then says that they are not a score.
+- **Receiving on Android 16 (virtual phone).** Android does not know music files and labels `.mxl` and `.musicxml` as "unknown type". Quavy therefore registers for unknown files. It is then offered under "Open with" when a music file is tapped in Downloads, and in the Share menu of other apps. The price is that it is also offered for other unknown files, and then says that they are not a score.
 - **Size.** Pieces are tiny. The six examples have 2 to 14 KB, and a typical scanned page about 3 KB. This makes QR codes possible, see step 5.
 - **Not tested:** real tapping, which needs two phones with NFC, and anything on an iPhone.
 
@@ -324,13 +326,13 @@ The receiver has to accept. None of the pages says that tapping needs the intern
 
 1. **Give.** Tap Share in the menu of a piece, or later in the player, then hold the phones together or choose the other phone. A short hint explains this the first time, next to the copyright reminder.
 2. **Accept.** The other person accepts the file and taps it. On Android it is in Downloads, in the folder "Quick Share".
-3. **Add.** Clefcatch opens and shows title, composer and instrument, with the buttons "Add to library" and "Cancel". If the same piece is already there, it offers to open that one, or to keep both.
+3. **Add.** Quavy opens and shows title, composer and instrument, with the buttons "Add to library" and "Cancel". If the same piece is already there, it offers to open that one, or to keep both.
 
-Someone without Clefcatch can still open the file in MuseScore and similar apps.
+Someone without Quavy can still open the file in MuseScore and similar apps.
 
 **What is sent**
 
-- Still one `.mxl` file. It is a zip file, so it can hold a small extra file with Clefcatch's own details. Other apps should ignore it, which we test with MuseScore.
+- Still one `.mxl` file. It is a zip file, so it can hold a small extra file with Quavy's own details. Other apps should ignore it, which we test with MuseScore.
 - **Sent:** title, composer and instrument as the user sees them, the chosen speed, the speed mark read from the page, and an identifier to recognise the same piece. Today, a changed title or composer is kept only in the library and not written into the score, so the receiver can get the old one.
 - **Not sent:** favourite, collections, when it was last played, and the photos. Photos could become an option, but they are large, and copyright matters even more for them.
 - Files from others are checked before they are added. A limit on the unpacked size exists already. New is that only known details with sensible values are accepted.
@@ -346,7 +348,7 @@ Someone without Clefcatch can still open the file in MuseScore and similar apps.
 | 5. QR codes, for pairs of phones that the table leaves out | Works between any two phones with a camera | Only if step 1 shows that people need it |
 | 6. The same on iPhone, once there is an iPhone version. The menu of a piece must be closed completely before the share menu opens | iPhone to iPhone, and iPhone to Android | |
 
-**QR codes (step 5).** One phone shows a series of codes, and the other films them with Clefcatch until it has them all. This needs no connection at all. In a first test on drawn codes, altered to look like photos, codes with 400 to 700 bytes were read in 6 to 8 of 10 single pictures, and those with 1,000 bytes or more never. At 600 bytes each, a typical page needs 6 codes and the longest example 21. With several codes a second, that should take a few seconds, but this is an estimate and not a measurement. The app would need a live camera view, which it does not have yet.
+**QR codes (step 5).** One phone shows a series of codes, and the other films them with Quavy until it has them all. This needs no connection at all. In a first test on drawn codes, altered to look like photos, codes with 400 to 700 bytes were read in 6 to 8 of 10 single pictures, and those with 1,000 bytes or more never. At 600 bytes each, a typical page needs 6 codes and the longest example 21. With several codes a second, that should take a few seconds, but this is an estimate and not a measurement. The app would need a live camera view, which it does not have yet.
 
 **Main risks**
 

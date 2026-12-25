@@ -24,7 +24,7 @@ export default function TabsLayout() {
             <Tabs.Screen
                 name="index"
                 options={{
-                    title: 'Clefcatch',
+                    title: 'Quavy',
                     tabBarLabel: 'Library',
                     tabBarIcon: ({ color }) => <Icon name="library" colour={color} />,
                     headerRight: () => (

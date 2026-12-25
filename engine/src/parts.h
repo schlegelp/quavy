@@ -3,10 +3,10 @@
 
 #include <functional>
 
-#include "clefcatch/engine.h"
+#include "quavy/engine.h"
 #include "symbols.h"
 
-namespace clefcatch {
+namespace quavy {
 
 using Part = std::vector<Symbol>;
 
@@ -16,4 +16,4 @@ std::vector<Part> readParts(std::vector<System> systems, const std::function<Par
 /** Puts the pages of a piece together. A part that is missing on a page gets rests there. */
 std::vector<Part> joinPages(const std::vector<std::vector<Part>>& pages);
 
-}  // namespace clefcatch
+}  // namespace quavy

@@ -3,7 +3,7 @@
 
 #include <opencv2/core.hpp>
 
-namespace clefcatch {
+namespace quavy {
 
 /** Cuts off what surrounds the paper. Sets origin to the top left corner of the result. */
 cv::Mat cropToPaper(const cv::Mat& photo, cv::Point& origin);
@@ -14,4 +14,4 @@ cv::Mat scaleToModelWidth(const cv::Mat& image);
 /** Converts to grey and evens out the contrast. */
 cv::Mat evenOutContrast(const cv::Mat& image);
 
-}  // namespace clefcatch
+}  // namespace quavy

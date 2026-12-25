@@ -8,7 +8,7 @@
 
 #include "model.h"
 
-namespace clefcatch {
+namespace quavy {
 
 struct FoundText {
     /** In UTF-8. */
@@ -22,4 +22,4 @@ struct FoundText {
 /** Expects a grey picture with 8 bits per pixel. Text that runs up or down is left out. */
 std::vector<FoundText> readText(const ModelLoader& load, const cv::Mat& image);
 
-}  // namespace clefcatch
+}  // namespace quavy

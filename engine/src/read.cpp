@@ -3,7 +3,7 @@
 
 #include <array>
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 int64_t best(const Ort::Value& scores) {
@@ -76,4 +76,4 @@ std::vector<Symbol> readStaff(Model& encoder, Model& decoder, const cv::Mat& ima
     return symbols;
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

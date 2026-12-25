@@ -5,7 +5,7 @@
 
 #include "model.h"
 
-namespace clefcatch {
+namespace quavy {
 
 /** Returns a PixelClass for every pixel of a grey image. */
 cv::Mat segment(Model& model, const cv::Mat& grey);
@@ -21,4 +21,4 @@ struct Masks {
  */
 Masks splitClasses(const cv::Mat& classes, cv::Mat& grey);
 
-}  // namespace clefcatch
+}  // namespace quavy

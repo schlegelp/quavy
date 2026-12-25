@@ -6,7 +6,7 @@
 #include <set>
 #include <utility>
 
-namespace clefcatch {
+namespace quavy {
 
 Duration Symbol::duration() const {
     const auto start = rhythm.find('_');
@@ -184,4 +184,4 @@ std::vector<Symbol> cleanUp(const std::vector<Symbol>& symbols) {
     return restoreTriplets(fromChords(chords));
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

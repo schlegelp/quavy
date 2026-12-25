@@ -1,7 +1,7 @@
 /** Reads scanned pieces in the background, one after the other, because reading needs a lot of memory. */
-import { hasStrings } from '@clefcatch/score-view/messages';
+import { hasStrings } from '@quavy/score-view/messages';
 import { useSyncExternalStore } from 'react';
-import { engine, type Heading } from '../modules/clefcatch-engine';
+import { engine, type Heading } from '../modules/quavy-engine';
 import { messageOf, tell } from './dialogs';
 import { namesIn, tempoMarkIn } from './heading';
 import { allPieces, changePiece, changeUntilClosed, changeScan, findPiece, finishScan, nameScan, photosOf, type Piece } from './library';

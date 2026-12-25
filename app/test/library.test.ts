@@ -1,5 +1,5 @@
-import { defaultSettings } from '@clefcatch/score-view/messages';
-import { writeMxl } from '@clefcatch/score-view/musicxml';
+import { defaultSettings } from '@quavy/score-view/messages';
+import { writeMxl } from '@quavy/score-view/musicxml';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const xml = (title: string, composer = '') =>

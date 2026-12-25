@@ -1,4 +1,4 @@
-# clefcatch
+# Quavy
 
 An open-source app for Android and iOS that turns photos of sheet music into scores you can play from on a small screen. It is at an early stage: the player, the library and scanning work on Android. It is made for piano first; guitar and ukulele have begun. The player can also listen to a piano and follow along. Mistakes in a scan can be corrected next to the photo. The iPhone version can't scan yet. See the [plan](PLAN.md).
 
@@ -43,7 +43,7 @@ The app has no internet permission, so photos can't leave the phone unless you s
 | [app](app/) | The app: library, details, sharing (React Native, Expo) |
 | [score-view](score-view/) | The page that draws, scrolls, plays and corrects a score. It is packed into one file inside the app, so it works offline |
 | [engine](engine/) | C++ library that turns a photo into a MusicXML score. It runs on Macs and Android |
-| [app/modules/clefcatch-engine](app/modules/clefcatch-engine/) | Connects the engine to the app on Android |
+| [app/modules/quavy-engine](app/modules/quavy-engine/) | Connects the engine to the app on Android |
 | [prototypes](prototypes/) | Early experiments, not part of the app |
 
 `npm test` runs the tests and `npm run check` checks the types. After changing `score-view`, run `npm run build -w score-view` and reload the app. After adding or updating a library, make a release build and run `npm run licences -w app`, which [collects the licences](app/licences/README.md) for the "About" screen.

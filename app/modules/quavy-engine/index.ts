@@ -66,4 +66,4 @@ declare class EngineModule extends NativeModule<{
 }
 
 /** Null where the engine is not built in: in Expo Go, in a browser, and for now on iPhones. */
-export const engine = requireOptionalNativeModule<EngineModule>('ClefcatchEngine');
+export const engine = requireOptionalNativeModule<EngineModule>('QuavyEngine');

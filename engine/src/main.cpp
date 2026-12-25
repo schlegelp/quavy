@@ -5,9 +5,9 @@
 #include <iostream>
 #include <opencv2/imgcodecs.hpp>
 
-#include "clefcatch/engine.h"
+#include "quavy/engine.h"
 
-using namespace clefcatch;
+using namespace quavy;
 
 namespace {
 
@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
         it = args.erase(it, it + 2);
     }
     if (args.size() < 2 || args.size() > 4) {
-        std::cerr << "Usage: clefcatch-engine [--clean] [--heading] [--strings] [--next PHOTO]... MODEL_FOLDER PHOTO [SCORE.musicxml [TRACE_FOLDER]]\n"
+        std::cerr << "Usage: quavy-engine [--clean] [--heading] [--strings] [--next PHOTO]... MODEL_FOLDER PHOTO [SCORE.musicxml [TRACE_FOLDER]]\n"
                      "Reads an upright photo of sheet music. Without a score file, only finds the\n"
                      "staves and prints them. The trace folder must exist and gets the results of\n"
                      "the steps in between. --clean first removes print showing through from the back.\n"

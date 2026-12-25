@@ -7,7 +7,7 @@
 #include "maths.h"
 #include "text.h"
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 double topOf(const StaffPoint& p) { return p.y.front(); }
@@ -103,4 +103,4 @@ std::string toJson(const Heading& heading) {
     return json + "]}";
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

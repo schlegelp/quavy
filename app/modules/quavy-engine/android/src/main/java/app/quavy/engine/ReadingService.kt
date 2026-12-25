@@ -1,4 +1,4 @@
-package app.clefcatch.engine
+package app.quavy.engine
 
 import android.app.Notification
 import android.app.NotificationManager
@@ -29,7 +29,7 @@ class ReadingService : Service() {
 
   override fun onCreate() {
     super.onCreate()
-    wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "clefcatch:reading")
+    wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "quavy:reading")
     wakeLock.setReferenceCounted(false)
   }
 
@@ -77,7 +77,7 @@ class ReadingService : Service() {
     }
     val percent = (share * 100).toInt()
     return NotificationCompat.Builder(this, CHANNEL)
-      .setSmallIcon(R.drawable.clefcatch_reading)
+      .setSmallIcon(R.drawable.quavy_reading)
       .setContentTitle("Reading the music… $percent%")
       .setContentText(title)
       .setProgress(100, percent, false)

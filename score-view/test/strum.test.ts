@@ -123,6 +123,11 @@ describe('chords to strum', () => {
         expect(again.match(/miscellaneous-field /g)).toHaveLength(1);
         expect(strumAgain(again, 'guitar', strumming)).toBe(again);
     });
+    it('still knows pieces from when the app had another name', () => {
+        const xml = strum(piano([C, G]), 'ukulele').xml.replace('quavy-strumming', 'clefcatch-strumming');
+        expect(names(readStrumming(xml)!.chords)).toEqual(['0/0 C', '1/0 G']);
+        expect(readInstrument(xml)).toBe('ukulele');
+    });
     it('keeps the key and the chords that the user has chosen', () => {
         const source = piano([C, G]);
         const strumming = { pattern: 'even' as const, chords: [{ bar: 0, at: 0, chord: { root: 0, kind: 'minor' as const } }] };

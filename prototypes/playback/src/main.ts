@@ -390,4 +390,4 @@ requestAnimationFrame(drawFrame);
 void openPiece(lastPiece);
 
 // For automated checks.
-Object.assign(window, { clefcatch: { api, state, clock } });
+Object.assign(window, { quavy: { api, state, clock } });

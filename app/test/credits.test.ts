@@ -7,7 +7,7 @@ import { credits, paragraphs } from '../src/credits';
 describe('credits', () => {
     it('have a licence text for each entry', () => {
         const names = libraries.map(l => l.name);
-        expect(names).toContain('Clefcatch');
+        expect(names).toContain('Quavy');
         for (const { licence } of credits.flatMap(c => c.items)) if (licence) expect(names).toContain(licence);
         for (const { name, text } of libraries) expect(texts[text]?.length, name).toBeGreaterThan(400);
     });
@@ -18,7 +18,7 @@ describe('credits', () => {
     });
     it('cover the libraries that the app asks for', () => {
         // These only help to build the app, or show up as part of "Expo for Android".
-        const notInApp = ['@clefcatch/score-view', 'expo-build-properties', 'react-dom', 'react-native-web', 'expo-splash-screen'];
+        const notInApp = ['@quavy/score-view', 'expo-build-properties', 'react-dom', 'react-native-web', 'expo-splash-screen'];
         const names = libraries.map(l => (l.name === 'alphaTab' ? '@coderline/alphatab' : l.name));
         for (const name of Object.keys({ ...app.dependencies, ...scoreView.dependencies })) {
             if (!notInApp.includes(name)) expect(names, 'Run "npm run licences -w app"').toContain(name);

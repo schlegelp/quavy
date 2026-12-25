@@ -1,4 +1,4 @@
-import { hasStrings } from '@clefcatch/score-view/messages';
+import { hasStrings } from '@quavy/score-view/messages';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -42,7 +42,7 @@ function Form({ piece }: { piece: Piece }) {
     };
     const close = async () => {
         const isReadDifferently = !!piece.scan && !piece.unread && !piece.corrected && hasStrings(instrument) !== hasStrings(piece.instrument);
-        const text = 'Clefcatch leaves out printed tablature when it reads music for guitar or ukulele. It is worth reading the photos again if they show tablature.';
+        const text = 'Quavy leaves out printed tablature when it reads music for guitar or ukulele. It is worth reading the photos again if they show tablature.';
         if (isReadDifferently && (await ask('Read the photos again?', text, 'Read again'))) void readAgain(piece.id);
         goBack();
     };

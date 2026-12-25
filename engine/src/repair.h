@@ -4,9 +4,9 @@
 #include <memory>
 #include <vector>
 
-#include "clefcatch/engine.h"
+#include "quavy/engine.h"
 
-namespace clefcatch {
+namespace quavy {
 
 /**
  * Most systems on a page are built alike. Where one differs, for instance
@@ -17,4 +17,4 @@ std::vector<System> repairSystems(const std::vector<System>& systems);
 /** The upper and lower staff of a grand staff. Empty if it has none. */
 std::vector<std::shared_ptr<const Staff>> split(const Staff& staff);
 
-}  // namespace clefcatch
+}  // namespace quavy

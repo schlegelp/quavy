@@ -1,4 +1,4 @@
-import { writeMxl } from '@clefcatch/score-view/musicxml';
+import { writeMxl } from '@quavy/score-view/musicxml';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const score = (title: string) => writeMxl(`<score-partwise><work><work-title>${title}</work-title></work><part id="P1"><measure number="1"/></part></score-partwise>`);
@@ -27,7 +27,7 @@ beforeEach(async () => {
     vi.doMock('../src/storage', () => ({ storage, readPicked: async (uri: string) => files[uri] ?? Promise.reject(new Error('Gone.')) }));
     vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message, ask, tell }));
     vi.doMock('expo-router', () => ({ router: { push } }));
-    vi.doMock('../modules/clefcatch-engine', () => ({
+    vi.doMock('../modules/quavy-engine', () => ({
         engine: { addListener: (_: string, listener: () => unknown) => (arrive = listener), takeReceived: async () => waiting.splice(0) }
     }));
     library = await import('../src/library');

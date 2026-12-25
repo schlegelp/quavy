@@ -7,7 +7,7 @@
 #include "maths.h"
 #include "score.h"
 
-namespace clefcatch {
+namespace quavy {
 namespace xml {
 namespace {
 
@@ -281,7 +281,7 @@ std::string write(const std::vector<Part>& parts) {
     Writer out;
     out.text = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
     out.element("score-partwise", {{"version", "4.0"}}, [&] {
-        out.element("identification", {}, [&] { out.element("encoding", {}, [&] { out.value("software", "Clefcatch, based on homr"); }); });
+        out.element("identification", {}, [&] { out.element("encoding", {}, [&] { out.value("software", "Quavy, based on homr"); }); });
         out.element("part-list", {}, [&] {
             for (size_t i = 0; i < parts.size(); i++) {
                 const std::string id = "P" + std::to_string(i + 1), instrument = id + "-I1", name = parts[i].twoStaves ? "Piano" : "Voice";
@@ -327,4 +327,4 @@ std::string toMusicXml(const std::vector<Part>& symbols) {
     return xml::write(parts);
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

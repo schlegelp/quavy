@@ -1,6 +1,6 @@
 /** Finds the title, the composer and the speed mark among the lines of text above the music. */
-import { isOnlyTempoMark, isTempoMark, whole } from '@clefcatch/score-view/speed';
-import type { Heading, TextLine } from '../modules/clefcatch-engine';
+import { isOnlyTempoMark, isTempoMark, whole } from '@quavy/score-view/speed';
+import type { Heading, TextLine } from '../modules/quavy-engine';
 
 /** Either can be empty: a gap is easier to notice than a wrong name. */
 export interface Names {

@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "Clefcatch",
-    "slug": "clefcatch",
+    "name": "Quavy",
+    "slug": "quavy",
     "version": "0.1.0",
-    "scheme": "clefcatch",
+    "scheme": "quavy",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#fffdf8",
@@ -41,9 +41,9 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Clefcatch uses the camera to scan sheet music.",
-          "photosPermission": "Clefcatch reads the photos of sheet music that you choose.",
-          "microphonePermission": "Clefcatch listens to your playing, so that the score can follow you. The sound is not stored and never leaves the phone."
+          "cameraPermission": "Quavy uses the camera to scan sheet music.",
+          "photosPermission": "Quavy reads the photos of sheet music that you choose.",
+          "microphonePermission": "Quavy listens to your playing, so that the score can follow you. The sound is not stored and never leaves the phone."
         }
       ],
       ["expo-build-properties", { "android": { "buildArchs": ["arm64-v8a"] } }],

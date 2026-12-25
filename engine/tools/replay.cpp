@@ -11,7 +11,7 @@
 #include "repair.h"
 #include "score.h"
 
-using namespace clefcatch;
+using namespace quavy;
 
 namespace {
 

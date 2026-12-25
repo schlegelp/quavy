@@ -4,9 +4,9 @@
 #include "model.h"
 #include "symbols.h"
 
-namespace clefcatch {
+namespace quavy {
 
 /** Expects the picture from flattenStaff(). */
 std::vector<Symbol> readStaff(Model& encoder, Model& decoder, const cv::Mat& image);
 
-}  // namespace clefcatch
+}  // namespace quavy

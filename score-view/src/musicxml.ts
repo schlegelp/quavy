@@ -1,5 +1,5 @@
 /** Reading and writing MusicXML files. Used by the app, so no browser-only features here. */
-import { STRUMMING, type StringInstrument } from './messages';
+import { OLD_STRUMMING, STRUMMING, type StringInstrument } from './messages';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 /** Returns the MusicXML text of a .musicxml, .xml or compressed .mxl file. */
@@ -77,7 +77,7 @@ export function readHeader(xml: string): { title: string; composer: string } {
 export function readInstrument(xml: string): StringInstrument | undefined {
     const list = /<part-list[\s>][\s\S]*?<\/part-list>/.exec(xml)?.[0].replace(/<!--[\s\S]*?-->/g, '') ?? '';
     // Next to the melody, one part is strummed.
-    const isStrummed = new RegExp(`<miscellaneous-field[^>]*name\\s*=\\s*["']${STRUMMING}["']`).test(xml.slice(0, xml.search(/<measure[\s>]/) >>> 0));
+    const isStrummed = new RegExp(`<miscellaneous-field[^>]*name\\s*=\\s*["'](?:${STRUMMING}|${OLD_STRUMMING})["']`).test(xml.slice(0, xml.search(/<measure[\s>]/) >>> 0));
     const names = [...list.matchAll(/<(?:part-name|instrument-name|instrument-sound)[^>]*>([^<]*)</g)].map(m => m[1]).join('\n');
     // Pieces for several instruments are shown and played as they are.
     if ((list.match(/<score-part[\s>]/g)?.length ?? 0) > 1 && !isStrummed) return undefined;

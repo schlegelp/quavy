@@ -11,7 +11,7 @@ import { PieceList } from '../../PieceList';
 import { RecentlyPlayed } from '../../RecentlyPlayed';
 import { SearchField } from '../../SearchField';
 import { makeStyles, useTexts } from '../../theme';
-import { engine } from '../../../modules/clefcatch-engine';
+import { engine } from '../../../modules/quavy-engine';
 
 const canScan = engine !== null;
 

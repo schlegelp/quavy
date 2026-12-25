@@ -15,17 +15,17 @@ export default function About() {
     return (
         <ScrollView contentContainerStyle={[styles.page, padding]}>
             <View style={styles.item}>
-                <Text style={styles.app}>Clefcatch {Constants.expoConfig?.version}</Text>
+                <Text style={styles.app}>Quavy {Constants.expoConfig?.version}</Text>
                 <Text style={styles.text}>
                     Copyright © 2026 Philipp Schlegel. This is free software: you may use it, change it and pass it on under the terms of the GNU Affero
                     General Public License, version 3 (AGPL-3.0). It comes without any warranty.
                 </Text>
                 <View style={styles.links}>
-                    <Link label="Source code" of="Clefcatch" onPress={() => open(SOURCE)} />
-                    <Link label="Licence" of="Clefcatch" onPress={() => showLicence('Clefcatch')} />
+                    <Link label="Source code" of="Quavy" onPress={() => open(SOURCE)} />
+                    <Link label="Licence" of="Quavy" onPress={() => showLicence('Quavy')} />
                 </View>
             </View>
-            <Text style={styles.text}>Clefcatch would not exist without the work of many others, who share it with everyone. Thank you!</Text>
+            <Text style={styles.text}>Quavy would not exist without the work of many others, who share it with everyone. Thank you!</Text>
             {credits.map(({ title, items }) => (
                 <View key={title} style={styles.section}>
                     <Text accessibilityRole="header" style={styles.heading}>

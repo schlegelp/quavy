@@ -20,7 +20,7 @@ const expo = read(join(modules, 'expo/LICENSE'));
 
 /** Name, short name of the licence, text. */
 const found = [
-    ['Clefcatch', 'AGPL-3.0', read(join(root, 'LICENSE'))],
+    ['Quavy', 'AGPL-3.0', read(join(root, 'LICENSE'))],
     ['homr', 'AGPL-3.0', read(join(root, 'LICENSE'))],
     ['homr model weights', 'CC BY-SA 4.0', text('cc-by-sa-4.0')],
     ['PaddleOCR models and RapidOCR', 'Apache-2.0', text('rapidocr')],

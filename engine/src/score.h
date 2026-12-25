@@ -5,8 +5,8 @@
 
 #include "parts.h"
 
-namespace clefcatch {
+namespace quavy {
 
 std::string toMusicXml(const std::vector<Part>& parts);
 
-}  // namespace clefcatch
+}  // namespace quavy

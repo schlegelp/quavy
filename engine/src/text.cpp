@@ -13,7 +13,7 @@
 #include "maths.h"
 #include "shapes.h"
 
-namespace clefcatch {
+namespace quavy {
 namespace {
 
 using Corners = std::array<cv::Point2f, 4>;
@@ -161,4 +161,4 @@ std::vector<FoundText> readText(const ModelLoader& load, const cv::Mat& image) {
     return result;
 }
 
-}  // namespace clefcatch
+}  // namespace quavy

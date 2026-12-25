@@ -1,4 +1,4 @@
-import type { FromView, ToView } from '@clefcatch/score-view/messages';
+import type { FromView, ToView } from '@quavy/score-view/messages';
 import { Asset } from 'expo-asset';
 import { useEffect, useRef } from 'react';
 import page from '../assets/score-view.html';

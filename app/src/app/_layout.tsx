@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
-import { engine } from '../../modules/clefcatch-engine';
+import { engine } from '../../modules/quavy-engine';
 import { messageOf, tell } from '../dialogs';
 import { listAll, loadCollections } from '../collections';
 import { addNewExamples } from '../examples';
@@ -41,7 +41,7 @@ export default function Layout() {
                     contentStyle: { backgroundColor: colours.paper }
                 }}
             >
-                <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Clefcatch' }} />
+                <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Quavy' }} />
                 <Stack.Screen name="piece/[id]" options={{ headerShown: false }} />
                 <Stack.Screen name="correct/[id]" options={{ headerShown: false, gestureEnabled: false }} />
                 <Stack.Screen name="arrangement/[id]" options={{ title: 'Arrange' }} />
@@ -49,7 +49,7 @@ export default function Layout() {
                 <Stack.Screen name="details/[id]" options={{ title: 'Details' }} />
                 <Stack.Screen name="photos/[id]" options={{ title: 'Photos' }} />
                 <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-                <Stack.Screen name="about" options={{ title: 'About Clefcatch' }} />
+                <Stack.Screen name="about" options={{ title: 'About Quavy' }} />
                 <Stack.Screen name="licences" options={{ title: 'Licences' }} />
                 <Stack.Screen name="licence" options={{ title: 'Licence' }} />
             </Stack>

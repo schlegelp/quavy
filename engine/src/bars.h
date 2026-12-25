@@ -9,7 +9,7 @@
 
 #include "parts.h"
 
-namespace clefcatch::xml {
+namespace quavy::xml {
 
 struct Pitch {
     char step = 'C';
@@ -84,7 +84,7 @@ struct Part {
 };
 
 /** Lays the symbols of one part out into bars. */
-Part layOut(const clefcatch::Part& symbols);
+Part layOut(const quavy::Part& symbols);
 
 /** Completes voices, ties, accidentals, stems, beams and tuplets. */
 void complete(Part& part);
@@ -94,4 +94,4 @@ void shortenPickupRests(std::vector<Part>& parts);
 
 std::string write(const std::vector<Part>& parts);
 
-}  // namespace clefcatch::xml
+}  // namespace quavy::xml

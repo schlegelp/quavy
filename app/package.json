@@ -1,5 +1,5 @@
 {
-  "name": "@clefcatch/app",
+  "name": "@quavy/app",
   "version": "0.1.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -11,7 +11,7 @@
     "licences": "node scripts/licences.mjs"
   },
   "dependencies": {
-    "@clefcatch/score-view": "*",
+    "@quavy/score-view": "*",
     "expo": "~58.1.5",
     "expo-asset": "~58.0.21",
     "expo-build-properties": "~58.0.12",
