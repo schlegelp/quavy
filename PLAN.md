@@ -14,7 +14,7 @@ Clefcatch is an open-source app for Android and iOS. You photograph your sheet m
 | Recognition on the phone, offline | Cloud recognition |
 | Check and correct the result | Full notation editor |
 | Library with search, favourites, collections and setlists | Sync between devices |
-| Scrolling at a set tempo, with optional sound, or following a piano by microphone | Following other instruments |
+| Scrolling at a set tempo, with optional sound, or following a piano, guitar or ukulele by microphone | Following other instruments |
 | Sharing files through the phone's share menu | Accounts, groups, public library |
 
 The app needs no account and no server.
@@ -83,7 +83,7 @@ Behaviour in both:
 
 **Photo mode** is the backup when recognition is poor. homr records roughly where each note sits on the photo, so the app can scroll the original image too, as long as the rhythm was read reasonably well.
 
-**Following live playing** was planned for after version 1, but a first version for piano is built. See [below](#following-the-player-status-on-25-december-2026). Bluetooth page-turn pedals are a simpler hands-free option for noisy places.
+**Following live playing** was planned for after version 1, but a first version for piano, guitar and ukulele is built. See [below](#following-the-player-status-on-25-december-2026). Bluetooth page-turn pedals are a simpler hands-free option for noisy places.
 
 ## Sharing
 
@@ -206,7 +206,7 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 | Pages with tablature only | Not yet, and the app says so. See the [draft plan](#pages-with-tablature-only-draft-plan) |
 | Correcting a scan with strings and frets | Not yet. Notes can be corrected as for piano |
 
-Ten first pages of classical guitar music by different composers (Mutopia, clean files, no photos) were compared with their MIDI files. On nine of them, 99.7 to 100% of the notes have the right pitch, although one of these can only be compared by hand because its MIDI file plays the repeats. The tenth has many fingering numbers: 80% right. The rhythm is right for 96 to 100% of the notes on seven of them, and less on the others. No photos of guitar music have been tested, and "Follow me" has not been tried with a guitar.
+Ten first pages of classical guitar music by different composers (Mutopia, clean files, no photos) were compared with their MIDI files. On nine of them, 99.7 to 100% of the notes have the right pitch, although one of these can only be compared by hand because its MIDI file plays the repeats. The tenth has many fingering numbers: 80% right. The rhythm is right for 96 to 100% of the notes on seven of them, and less on the others. No photos of guitar music have been tested, and "Follow me" has been tested with a guitar only on recordings.
 
 ### Arranging piano music for guitar and ukulele: status on 25 December 2026
 
@@ -230,7 +230,7 @@ The third version of an arrangement has two parts: chords to strum, with their n
 - **Changing chords:** a tap on a chord opens buttons for its root and kind, for any beat, both in the preview and in the saved piece. The pattern can be changed there too.
 - **Sound:** steel strings for the chords and a piano for the melody, about equally loud, so that they can be told apart. The melody can be switched off, and nylon strings can be chosen.
 - **In the file:** plain MusicXML with chord names, diagrams and strokes, so that other programs can read it. A field with the name of the pattern tells Clefcatch how to write the strummed part again after a change.
-- **Not yet:** reading printed chord names from photos, lyrics, patterns of one's own, a capo, and other shapes for a chord. No guitarist has judged the results yet, and "Follow me" has not been tried with strumming.
+- **Not yet:** reading printed chord names from photos, lyrics, patterns of one's own, a capo, and other shapes for a chord. No guitarist has judged the results yet.
 
 ### Pages with tablature only: draft plan
 
@@ -379,24 +379,39 @@ For test images that we may keep in the repository, [scan-bench](https://github.
 
 "Follow me" in the player listens through the microphone and moves the score along with the playing. The sound is neither stored nor sent anywhere.
 
-**How it works.** The app knows which notes to expect. For every place in the piece and thirteen tempos it keeps a probability (a hidden Markov model). About 30 times per second it compares the new sound with what each place should sound like, and pays most attention to the start of notes. It allows for pauses, jumps to other bars, left-out repeats, and practising with one hand.
+**What it is for.** The player is expected to go through the piece in order. The score should stay roughly centred: it waits when they pause, and mistakes or noises in the room must not move it to another place. A first version found new places faster, but was too nervous in real use.
 
-**How well it works.** "Right" means that the marker is within one quarter note of the music.
+**How it works.** The app knows which notes to expect. For every place in the piece and thirteen tempos it keeps a probability (a hidden Markov model). About 30 times per second it compares the new sound with what each place should sound like, and pays most attention to the start of notes. Three things keep it calm:
 
-| Test recordings | Time in the right place |
-|---|---|
-| 88 real recordings: 22 pianists, four classical pieces ([Vienna 4x22](https://repo.mdw.ac.at/projects/IWK/the_vienna_4x22_piano_corpus/index.html)) | 98–100% |
-| Simulated: even playing | 99% |
-| Simulated: uneven tempo, some wrong notes, pauses | 99% |
-| Simulated: the same on a piano that is out of tune | 98% |
-| Simulated: many mistakes, pauses and restarts | 91%, back in place about 1.2 seconds after a restart |
-| Simulated: starting somewhere other than at the marked bar | 90% |
-| Simulated: one hand alone | 86% |
+- A knock has a bit of every pitch, but a note has narrow peaks. Sounds without peaks hardly count.
+- The marker goes on only after a sound that is like one of the next notes, and it glides instead of leaping.
+- It goes to another place only after that has fitted far better for two seconds, and only back by up to eight bars or on by two, or where a repeat can be left out.
 
-- On the real recordings, 98.6–100% of the notes are followed to within two seconds. The best method in a [comparison from 2025](https://arxiv.org/abs/2510.10087) reached about 87% on the same collection. The two tests are not identical: ours adds a quiet second at the start and gives a rough tempo for each piece.
-- The simulated recordings use the example scores and scanned songs, played with samples of two pianos, with echo, noise and the uneven sound of a phone. The settings were chosen on about half of all recordings; the others gave similar results, except for one hand alone (78%).
-- **Weak point:** the left hand alone, when it keeps repeating the same few notes. The sound then fits several places.
-- **Still open:** a real phone on a real piano, singing or talking during playing, other instruments. Nothing of this has been tested on an iPhone.
+**Piano: how well it works.** Tested on new recordings that were made after most of the tuning: 18 pieces with simulated players, and real recordings ([Vienna 4x22](https://repo.mdw.ac.at/projects/IWK/the_vienna_4x22_piano_corpus/index.html)) with noises added. The noises are talking, knocks, coughs, paper, chairs and ringing.
+
+| | First version | Now |
+|---|---|---|
+| Within four quarter notes of the right place | 91% | 96% |
+| Wrong leaps in ten minutes | 17.7 | 0.9 |
+| Back in place after going back some bars | 1.1 seconds | 3.1 seconds |
+
+- Real recordings without noises: within one quarter note for 99% of the time, as before.
+- **Weak points:** talking or ringing during a long pause can still move the marker on by some notes. One hand alone is right for about 80% of the time.
+
+**Guitar and ukulele, picked notes.** The same method works, tested with recorded guitar notes and on 30 real recordings of melodies ([GuitarSet](https://zenodo.org/records/3371780)): within one quarter note for 98 to 99% of the time.
+
+**Chords to strum** have a follower of their own ([chord-follower.ts](score-view/src/chord-follower.ts)). Hardly anyone strums exactly the pattern shown, and many sing along. So it compares the mix of all notes, whatever their octave, with the chord of each place, and expects strums on a steady beat. When the next strum is long overdue, it waits. It starts only on a sound like the first chord, or after several strums.
+
+| Within one quarter note, on songs and a guitarist not used for tuning | First method | Now |
+|---|---|---|
+| Real strumming, with only the chords known (10 recordings) | 23% | 78% |
+| Simulated guitar with an artificial singing voice | 32% | 82% |
+| Simulated ukulele with an artificial singing voice | 50% | 71% |
+| Simulated, other patterns than shown | 69–99% | 93–99% |
+
+**No settings.** Strumming is recognised from the piece. We tested a mode that never goes back (worse for everyone, because it stays lost after a slip) and one that goes back faster (1.4 seconds faster, but three to four times as many wrong leaps). Neither is worth a choice for the user.
+
+**Still open:** a real phone next to a real guitar, real singing, noises while strumming, and anything on an iPhone.
 
 ### Milestone 0: first recognition results
 

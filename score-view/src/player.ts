@@ -441,8 +441,9 @@ function follow() {
     let begun = false;
     const onHeard = ({ tick, ticksPerSecond, certainty }: Heard) => {
         Object.assign(clock, { tick: tick + ticksPerSecond * DELAY, at: performance.now(), perMs: ticksPerSecond / 1000, running: true });
-        begun ||= tick > start + 60;
-        showStatus(begun ? 'Listening' : 'Listening: start playing', certainty < 0.3);
+        // Chords may begin only after an upbeat, where the marker waits.
+        begun ||= ticksPerSecond > 0 && tick > start + 60;
+        showStatus(begun ? 'Listening' : state.strumming ? 'Start strumming, best without singing' : 'Listening: start playing', certainty < 0.3);
     };
     const onEnd = (error?: unknown) => {
         stopFollowing();

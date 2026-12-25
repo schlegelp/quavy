@@ -36,5 +36,5 @@ export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: num
     // The chosen tempo is for the start; later changes in the score are in proportion.
     const tempos = score.masterBars.flatMap(b => b.tempoAutomations.map(t => ({ from: b.start + t.ratioPosition * b.calculateDuration(), tempo: (t.value / score.tempo) * tempo })));
     if (!tempos.length || tempos[0].from > 0) tempos.unshift({ from: 0, tempo });
-    return { notes, bars, skips, end, tempos };
+    return { notes, bars, skips, end, tempos, ...(isStrummed && { isStrummed }) };
 }

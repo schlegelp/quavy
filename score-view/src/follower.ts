@@ -4,8 +4,12 @@
  * For every place in the piece and every likely tempo it keeps a probability
  * (a hidden Markov model). Each new bit of sound makes the places that would
  * sound like it more likely. So a wrong note does little harm, the player can
- * wait anywhere, and after a jump the right place wins within a few notes.
+ * wait anywhere. The piece is expected in order: a wrong note, a stumble or a
+ * noise in the room must not move the score. Only when another place has fitted
+ * far better for some seconds does it go there.
  */
+
+import { addTo, BANDS, centred, compress, dot, Ear, type Moment, shapeOfNote } from './ear';
 
 /** All times are in ticks, 960 per quarter note. */
 export interface Piece {
@@ -18,6 +22,8 @@ export interface Piece {
     end: number;
     /** Expected quarter notes per minute, from each of these places on. The real tempo may be from a third to about twice this. */
     tempos: { from: number; tempo: number }[];
+    /** Whether these are chords to strum, which need a follower of their own. */
+    isStrummed?: boolean;
 }
 
 export interface Heard {
@@ -30,53 +36,51 @@ export interface Heard {
 /** Tuned on recordings; see the "Following" part of the plan. */
 export const tuning = {
     /** How much the sound of the held notes counts, and how much the start of new ones. */
-    sound: 2.7,
-    start: 4.4,
+    sound: 2,
+    start: 6,
     /** The cost of hearing a new note where the piece has none. */
-    surprise: 4,
+    surprise: 3,
     /** A new note is expected to stand out this much. */
     expected: 0.125,
     /** A note counts as new for this many seconds. */
     fresh: 0.15,
-    tempoChange: 0.035,
-    pause: 0.0012,
+    tempoChange: 0.028,
+    pause: 0.001,
     /** Share that waits for a note instead of playing on without hearing it. */
-    wait: 0.34,
+    wait: 0.3,
     resume: 0.16,
-    /** Chance of a jump at each clear new note, to a bar nearby or anywhere. */
-    near: 4e-5,
-    far: 1e-7,
+    /** Chance of a jump at each clear new note, to one of the last bars. Very small: people play in order, and their mistakes must not move the score. */
+    near: 4e-9,
     handChange: 0.0005,
     handClarity: 0.3,
     oneHand: 0.05,
     /** How much the sound counts long after a new note, compared with just after it. */
-    later: 0.375,
+    later: 0.5,
     skip: 0.013,
-    /** Sound must be this much louder than the room. */
-    gate: 3.2,
-    /** The loudest tone of a note must be this much louder than the loudest of the room. */
-    room: 8,
-    /** Raises quiet parts of the sound; more makes them count more. */
-    contrast: 50,
     /** Loudness of a note after its end, because of the pedal. */
     ring: 0.38,
-    /** How fast held notes fade, and how fast overtones get weaker. */
+    /** How fast held notes fade. */
     decay: 2.3,
-    overtones: 0.94,
     /** A sound this clear is taken for a new note. */
     heard: 0.2,
+    /** The marker moves on only after a sound that is this much like one of the notes around it. */
+    alike: 0.3,
     /** Another place must be this many times as likely, for this many seconds. */
-    convince: 10,
-    patience: 0.5
+    convince: 150,
+    patience: 2,
+    /** Chance that a new sound is not from the piece at all. */
+    noise: 0.12,
+    /** The marker moves up to this many times as fast as the music. */
+    catchUp: 4,
+    /** Below the first, the sound fits nothing in the piece and does not count; from the second on it counts fully. */
+    poor: 0.15,
+    good: 0.5
 };
 
 const CELL = 80;
 /** Less likely places are left out, to save time. */
 const SMALL = 1e-15;
 const TEMPOS = Array.from({ length: 13 }, (_, i) => 0.36 * 1.16 ** i);
-const SIZE = 2048;
-const LOWEST = 28;
-const BANDS = 84;
 
 interface Expected {
     /** For each event, the sound of all notes held from then on. */
@@ -86,23 +90,8 @@ interface Expected {
 }
 
 export class Follower {
-    /** Seconds between two results. */
-    private readonly frame: number;
-    private readonly shrink: number;
-    private readonly filter: Float32Array;
-    private tail: Float32Array;
-    private readonly recent = new Float32Array(SIZE);
-    private waiting = 0;
-    private readonly hop: number;
-    private readonly window = Float32Array.from({ length: SIZE }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / SIZE));
-    /** For each band, the first frequency bin and the weight of each bin from there. */
-    private readonly bands: { first: number; weights: Float32Array }[] = [];
-    private peak = 1e-5;
-    /** The sound of the room, for each band. */
-    private floor: Float32Array | null = null;
-    private smooth: Float32Array | null = null;
+    private readonly ear: Ear;
     private novelty = 0;
-    private frames = 0;
     /** The frame in which something was first heard, or 0. */
     private begun = 0;
     /** The last frame that was louder than the room, and the last with a clear new note. */
@@ -118,7 +107,10 @@ export class Follower {
     private limit = Infinity;
     /** For how many results another place has been better. */
     private doubt = 0;
-    private history: Float32Array[] = [];
+    /** Where the marker is, in ticks. */
+    private shown = 0;
+    /** Another place has just been found. */
+    private jumped = false;
 
     /** Moments at which notes start, as cells, and what they should sound like. */
     private readonly events: number[];
@@ -133,12 +125,6 @@ export class Follower {
     private readonly nextEvent: Int32Array;
     private readonly cells: number;
     private readonly barCells: number[];
-    /**
-     * For each bar, the bars that a jump to anywhere may lead to. Music repeats
-     * itself, and a bar that begins like one of the next few would only cause
-     * confusion. Jumps to a bar nearby do not use this list.
-     */
-    private readonly targets: number[][];
     private readonly skipCells: { from: number; to: number }[];
     /** Cells per frame for each tempo, at the start of the piece. The first row is standing still. */
     private readonly speeds: number[];
@@ -150,14 +136,7 @@ export class Follower {
     private live: number[] = [];
 
     constructor(piece: Piece, rate: number) {
-        this.shrink = Math.max(1, Math.round(rate / 12000));
-        const slowRate = rate / this.shrink;
-        this.hop = Math.round(slowRate * 0.032);
-        this.frame = this.hop / slowRate;
-        this.filter = lowPass(this.shrink);
-        this.tail = new Float32Array(this.filter.length - 1);
-        this.makeBands(slowRate);
-
+        this.ear = new Ear(rate);
         this.cells = Math.ceil(piece.end / CELL) + 1;
         const cellOf = (tick: number) => this.cellOf(tick);
         this.barCells = [...new Set(piece.bars.map(cellOf))];
@@ -165,7 +144,7 @@ export class Follower {
         const { tempos } = piece;
         const ticksPerSecond = (tempos[0].tempo / 60) * 960;
         this.pace = Float64Array.from({ length: this.cells }, (_, cell) => (tempos.findLast(t => cellOf(t.from) <= cell) ?? tempos[0]).tempo / tempos[0].tempo);
-        this.speeds = [0, ...TEMPOS.map(t => t * (ticksPerSecond / CELL) * this.frame)];
+        this.speeds = [0, ...TEMPOS.map(t => t * (ticksPerSecond / CELL) * this.ear.frame)];
 
         const { notes } = piece;
         const starting = new Map<number, number[]>();
@@ -185,18 +164,8 @@ export class Follower {
             this.since[cell] = e < 0 ? 1e6 : (cell - this.events[e]) / this.pace[cell];
             this.nextEvent[cell] = this.events[e + 1] ?? 1e9;
         }
-        // The first few notes of each bar, to recognise bars that begin alike.
-        const names = this.events.map(cell => starting.get(cell)!.sort().join());
-        const openings = this.barCells.map(bar => {
-            const first = this.events.findIndex(e => e >= bar);
-            return first < 0 ? '' : names.slice(first, first + 3).join(' ');
-        });
-        this.targets = this.barCells.map((_, here) => {
-            const alike = new Set(openings.slice(here, here + 4));
-            return this.barCells.filter((_, i) => !alike.has(openings[i]));
-        });
         const hands = [0, 1].map(hand => notes.filter(n => n.hand === hand)).filter(some => some.length && some.length < notes.length);
-        const tones = new Map([...new Set(notes.map(n => n.midi))].map(midi => [midi, this.tone(midi, slowRate)]));
+        const tones = new Map([...new Set(notes.map(n => n.midi))].map(midi => [midi, this.ear.tone(midi)]));
         this.expected = [notes, ...hands].map(some => this.expect(some, tones, ticksPerSecond));
         this.chances = Float64Array.from(this.expected, (_, i) => (i ? tuning.oneHand : 1 - tuning.oneHand * hands.length));
         this.usual = this.chances.slice();
@@ -210,6 +179,7 @@ export class Follower {
     /** Expect the player at this place, for example after a tap on the screen. */
     goTo(tick: number) {
         this.start = this.place = this.cellOf(tick);
+        this.shown = this.start * CELL;
         for (const row of this.rows) row.fill(0);
         // Just before the note, so that it still has to be heard.
         const waiting = Math.max(0, this.start - 1);
@@ -224,56 +194,7 @@ export class Follower {
 
     /** Takes the next sound and gives the newest place, or null if there was too little sound for a new one. */
     push(samples: Float32Array): Heard | null {
-        const slow = this.slowDown(samples);
-        let heard: Heard | null = null;
-        for (let at = 0; at < slow.length; ) {
-            const take = Math.min(this.hop - this.waiting, slow.length - at);
-            this.recent.copyWithin(0, take);
-            this.recent.set(slow.subarray(at, at + take), SIZE - take);
-            at += take;
-            this.waiting += take;
-            if (this.waiting === this.hop) {
-                this.waiting = 0;
-                heard = this.step();
-            }
-        }
-        return heard;
-    }
-
-    // ------------------------------------------------------------ Sound
-
-    /** Keeps only every few samples, after removing the high tones that would disturb the result. */
-    private slowDown(samples: Float32Array): Float32Array {
-        const { filter, shrink } = this;
-        const all = new Float32Array(this.tail.length + samples.length);
-        all.set(this.tail);
-        all.set(samples, this.tail.length);
-        const count = Math.max(0, Math.floor((all.length - filter.length) / shrink) + 1);
-        const result = new Float32Array(count);
-        for (let i = 0; i < count; i++) {
-            let sum = 0;
-            for (let j = 0; j < filter.length; j++) sum += filter[j] * all[i * shrink + j];
-            result[i] = sum;
-        }
-        this.tail = all.slice(count * shrink);
-        return result;
-    }
-
-    /** One band per semitone, wide enough for the resolution of the spectrum. */
-    private makeBands(rate: number) {
-        const width = rate / SIZE;
-        for (let b = 0; b < BANDS; b++) {
-            const centre = frequency(LOWEST + b);
-            const reach = Math.max(centre * 0.0595, 1.5 * width);
-            const first = Math.max(1, Math.ceil((centre - reach) / width));
-            const last = Math.min(SIZE / 2 - 1, Math.floor((centre + reach) / width));
-            this.bands.push({ first, weights: Float32Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => 1 - Math.abs((first + i) * width - centre) / reach) });
-        }
-    }
-
-    private spectrum(): Float32Array {
-        const power = powerSpectrum(this.recent, this.window);
-        return Float32Array.from(this.bands, ({ first, weights }) => Math.sqrt(dot(weights, power.subarray(first))));
+        return this.ear.push(samples, moment => this.step(moment));
     }
 
     // ---------------------------------------------------- What to expect
@@ -304,83 +225,49 @@ export class Follower {
                 if (loudness > 0.02) addTo(held, tone, loudness ** 2);
             }
             result.held.push(centred(compress(held.map(Math.sqrt), Math.sqrt(Math.max(...held)))));
-            result.struck.push(isNew ? unit(compress(struck.map(Math.sqrt), Math.sqrt(Math.max(...struck)))) : null);
+            result.struck.push(isNew ? centred(compress(struck.map(Math.sqrt), Math.sqrt(Math.max(...struck)))) : null);
         }
         return result;
     }
 
-    /** The strength of each band for one piano note, with its overtones. */
-    private tone(midi: number, rate: number): Float32Array {
-        const power = new Float32Array(SIZE / 2);
-        const base = frequency(midi);
-        for (let h = 1; h <= 10; h++) {
-            // The strings are a little stiff, which makes the overtones slightly too high.
-            const place = (base * h * Math.sqrt(1 + 0.0004 * h * h) * SIZE) / rate;
-            // Phones hardly pick up the lowest tones.
-            const strength = (h ** -tuning.overtones) ** 2 / (1 + (90 / (base * h)) ** 4);
-            for (let bin = Math.max(1, Math.floor(place) - 2); bin <= Math.min(SIZE / 2 - 1, place + 3); bin++) {
-                power[bin] += strength * Math.max(0, Math.cos(((bin - place) / 4) * Math.PI)) ** 4;
-            }
-        }
-        return Float32Array.from(this.bands, ({ first, weights }) => dot(weights, power.subarray(first)));
-    }
-
     // ------------------------------------------------------------- Place
 
-    private step(): Heard | null {
-        const { sound, start, surprise, expected, fresh, later } = tuning;
-        // The first sound only fills the window; then come a few frames to learn how loud the room is.
-        const full = Math.ceil(SIZE / this.hop);
-        if (++this.frames <= full) return null;
-        const strengths = this.spectrum();
-        const smooth = (this.smooth ??= strengths.slice());
-        const floor = (this.floor ??= strengths.slice());
-        for (let b = 0; b < BANDS; b++) {
-            smooth[b] += (strengths[b] - smooth[b]) * 0.12;
-            floor[b] = Math.min(smooth[b], floor[b] * 1.003 + 1e-7);
-            strengths[b] = Math.sqrt(Math.max(0, strengths[b] ** 2 - (tuning.gate * floor[b]) ** 2));
-        }
-        const loudest = Math.max(...strengths);
-        const room = tuning.room * Math.max(...floor);
-        if (this.frames <= full + 10) return null;
+    private step(moment: Moment): Heard {
+        const { sound, start, surprise, expected, fresh, later, noise } = tuning;
+        const { loudest, room } = moment;
+        const { frame, frames } = this.ear;
         if (!this.begun) {
             // Until something stands out from the room, nobody plays yet.
             if (loudest <= room) return { tick: this.place * CELL, ticksPerSecond: 0, certainty: 1 };
-            this.begun = this.lastNote = this.frames;
+            this.begun = this.lastNote = frames;
             this.trust = 0;
-        } else if ((this.lastNote - this.begun) * this.frame < 0.5 && (this.frames - this.lastSound) * this.frame > 2) {
+        } else if ((this.lastNote - this.begun) * frame < 0.5 && (frames - this.lastSound) * frame > 2) {
             // One short sound and then silence: it was only a page or a chair.
             this.begun = 0;
             this.goTo(this.start * CELL);
             return { tick: this.place * CELL, ticksPerSecond: 0, certainty: 1 };
-        } else if ((this.frames - this.begun) * this.frame < 10 && loudest > this.peak * 6 && this.trust < 0.8) {
+        } else if ((frames - this.begun) * frame < 10 && loudest > this.ear.peak * 6 && this.trust < 0.8) {
             // Something far louder soon after that is the real beginning, unless the notes before it fitted well.
             this.goTo(this.start * CELL);
         }
-        if (loudest > room) this.lastSound = this.frames;
-        // Follow the loudness of the instrument and the distance of the phone.
-        this.peak = Math.max(loudest, this.peak * 0.9965, room, 1e-5);
-        const now = compress(strengths, this.peak);
-        const before = this.history[0] ?? now;
-        this.history.push(now);
-        if (this.history.length > 3) this.history.shift();
-        const rise = now.map((v, b) => Math.max(0, v - before[b]));
-        const size = Math.sqrt(dot(rise, rise));
-        // 0 for no new sound, near 1 for a clear new note.
-        const clarity = Math.min(1, size / (0.35 * Math.sqrt(BANDS) * 0.6));
+        if (loudest > room) this.lastSound = frames;
+        const { now, rise, clarity } = this.ear.compare(moment);
         this.novelty = Math.max(clarity, this.novelty * 0.9);
-        const loudness = Math.min(1, loudest / this.peak / 0.03);
+        const loudness = Math.min(1, loudest / this.ear.peak / 0.03);
         const shape = centred(now);
-        const riseShape = unit(rise);
+        const riseShape = shapeOfNote(rise);
 
         const { cells, eventAt, since, chances } = this;
         const count = this.events.length;
-        const weight = sound * loudness * (later + (1 - later) * this.novelty);
         this.move(clarity);
+        const { poor, good } = tuning;
+        const fitting = Math.max(...this.expected[0].held.map(held => dot(shape, held)));
+        const trusted = Math.max(0, Math.min(1, (fitting - poor) / (good - poor)));
+        const weight = sound * loudness * (later + (1 - later) * this.novelty) * trusted;
         // Add up the places for each event, because all of them share the same fit.
         const freshPlaces = new Float64Array(count + 1);
         const oldPlaces = new Float64Array(count + 1);
-        const reaches = this.speeds.map(speed => (speed ? Math.max(1, Math.round((fresh / this.frame) * speed)) : 0));
+        const reaches = this.speeds.map(speed => (speed ? Math.max(1, Math.round((fresh / frame) * speed)) : 0));
         const possible = new Uint8Array(cells);
         for (const [r, row] of this.rows.entries()) {
             const reach = reaches[r];
@@ -396,7 +283,7 @@ export class Follower {
         }
         this.live = [];
         for (let cell = 0; cell < cells; cell++) if (possible[cell]) this.live.push(cell);
-        const silent = Math.exp(-surprise * clarity);
+        const silent = noise + (1 - noise) * Math.exp(-surprise * clarity);
         // How well each event fits, just after its notes start and later on.
         const fits = this.expected.map(({ held, struck }) => {
             const whenFresh = new Float64Array(count + 1);
@@ -439,17 +326,34 @@ export class Follower {
         }
         const heard = this.best();
         this.trust += (heard.certainty - this.trust) * 0.04;
-        if (clarity > tuning.heard) this.lastNote = this.frames;
+        if (clarity > tuning.heard) this.lastNote = frames;
         // In a pause the likely places slowly run ahead. Show no more than the next note until a new one is heard.
-        if (clarity > tuning.heard || this.limit === Infinity) {
+        if ((clarity > tuning.heard && this.isExpected(riseShape)) || this.limit === Infinity) {
             this.limit = this.nextEvent[Math.round(this.place)] * CELL;
         }
-        return heard.tick < this.limit ? heard : { ...heard, tick: this.limit, ticksPerSecond: 0 };
+        return this.glide(heard.tick < this.limit ? heard : { ...heard, tick: this.limit, ticksPerSecond: 0 });
+    }
+
+    /** Whether a new sound is like one of the notes around the marker, and not a noise in the room. */
+    private isExpected(rise: Float32Array): boolean {
+        const next = this.events.findIndex(cell => cell >= Math.round(this.place));
+        const from = next < 0 ? this.events.length : next;
+        return this.expected[0].struck.slice(Math.max(0, from - 2), from + 3).some(notes => notes && dot(rise, notes) > tuning.alike);
+    }
+
+    /** Lets the marker catch up instead of leaping, unless the player has gone to another place. */
+    private glide(heard: Heard): Heard {
+        const most = tuning.catchUp * this.speeds[this.speeds.length >> 1] * CELL;
+        const { shown } = this;
+        const isElsewhere = this.jumped;
+        this.jumped = false;
+        this.shown = isElsewhere ? heard.tick : Math.max(shown - most, Math.min(shown + most, heard.tick));
+        return { ...heard, tick: this.shown };
     }
 
     /** Moves every possibility on by one frame. */
     private move(clarity: number) {
-        const { tempoChange, pause, wait, resume, near, far, skip } = tuning;
+        const { tempoChange, pause, wait, resume, near, skip } = tuning;
         const { rows, spare, cells, speeds, pace, live } = this;
         for (const row of spare) row.fill(0);
         const still = spare[0];
@@ -501,13 +405,10 @@ export class Follower {
         }
         // Most jumps go back a few bars, to try them again.
         const here = this.barCells.findLastIndex(cell => cell <= this.place);
-        const chance = Math.max(0, clarity - 0.3) / playing;
-        const addJump = (cell: number, share: number) => {
-            for (let r = 1; r <= playing; r++) spare[r][cell] += share;
-        };
-        for (const cell of this.barCells.slice(Math.max(0, here - 8), here + 3)) addJump(cell, (chance * near) / 11);
-        const targets = this.targets[here];
-        for (const cell of targets) addJump(cell, (chance * far) / targets.length);
+        const chance = (Math.max(0, clarity - 0.3) * near) / playing / 11;
+        for (const cell of this.barCells.slice(Math.max(0, here - 8), here + 3)) {
+            for (let r = 1; r <= playing; r++) spare[r][cell] += chance;
+        }
         this.rows = spare;
         this.spare = rows;
     }
@@ -537,8 +438,9 @@ export class Follower {
         const near = bestIn(Math.round(this.place) - 2 * reach, Math.round(this.place) + reach);
         const elsewhere = Math.abs(found.at - near.at) > reach;
         this.doubt = elsewhere && found.certainty >= tuning.convince * near.certainty ? this.doubt + 1 : 0;
-        if (this.doubt * this.frame >= tuning.patience) {
+        if (this.doubt * this.ear.frame >= tuning.patience) {
             this.doubt = 0;
+            this.jumped = true;
             // The limit was for the old place.
             this.limit = Infinity;
         } else if (elsewhere) {
@@ -557,82 +459,7 @@ export class Follower {
         }
         const scale = found.certainty || 1;
         this.place = place / scale;
-        return { tick: this.place * CELL, ticksPerSecond: ((speed / scale) * CELL) / this.frame, certainty: found.certainty };
+        return { tick: this.place * CELL, ticksPerSecond: ((speed / scale) * CELL) / this.ear.frame, certainty: found.certainty };
     }
 }
 
-const frequency = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
-
-/** Makes quiet parts count too, as the ear does. 1 is as loud as the peak. */
-const compress = (strengths: Float32Array, peak: number) => strengths.map(v => Math.log1p((v / (peak || 1)) * tuning.contrast) / Math.log1p(tuning.contrast));
-
-type Numbers = Float32Array | Float64Array;
-
-function addTo(sum: Numbers, values: Numbers, factor: number) {
-    for (let i = 0; i < sum.length; i++) sum[i] += values[i] * factor;
-}
-
-function dot(a: Float32Array, b: Float32Array): number {
-    let sum = 0;
-    for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
-    return sum;
-}
-
-function unit(values: Float32Array): Float32Array {
-    const size = Math.sqrt(dot(values, values));
-    return size > 1e-9 ? values.map(v => v / size) : values;
-}
-
-function centred(values: Float32Array): Float32Array {
-    const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
-    return unit(values.map(v => v - mean));
-}
-
-function lowPass(shrink: number): Float32Array {
-    if (shrink === 1) return Float32Array.of(1);
-    const reach = 6 * shrink;
-    const taps = Float32Array.from({ length: 2 * reach + 1 }, (_, i) => {
-        const x = ((i - reach) / shrink) * 0.9;
-        const wave = x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x);
-        return wave * (0.5 + 0.5 * Math.cos((Math.PI * (i - reach)) / (reach + 1)));
-    });
-    const sum = taps.reduce((a, b) => a + b, 0);
-    return taps.map(v => v / sum);
-}
-
-/** Fast Fourier transform. The number of samples must be a power of two. */
-function powerSpectrum(samples: Float32Array, window: Float32Array): Float32Array {
-    const n = samples.length;
-    const re = new Float32Array(n);
-    const im = new Float32Array(n);
-    for (let i = 0, j = 0; i < n; i++) {
-        re[j] = samples[i] * window[i];
-        let bit = n >> 1;
-        for (; j & bit; bit >>= 1) j ^= bit;
-        j ^= bit;
-    }
-    for (let size = 2; size <= n; size *= 2) {
-        const half = size / 2;
-        for (let k = 0; k < half; k++) {
-            const c = COS[k * (n / size)];
-            const s = SIN[k * (n / size)];
-            for (let i = k; i < n; i += size) {
-                const j = i + half;
-                const x = re[j] * c - im[j] * s;
-                const y = re[j] * s + im[j] * c;
-                re[j] = re[i] - x;
-                im[j] = im[i] - y;
-                re[i] += x;
-                im[i] += y;
-            }
-        }
-    }
-    const power = new Float32Array(n / 2);
-    for (let i = 0; i < n / 2; i++) power[i] = (re[i] * re[i] + im[i] * im[i]) / (n * n);
-    return power;
-}
-
-/** For the Fourier transform: the first half turn of the circle, in steps of one sample. */
-const turns = Float64Array.from({ length: SIZE / 2 }, (_, k) => (-2 * Math.PI * k) / SIZE);
-const COS = turns.map(Math.cos);
-const SIN = turns.map(Math.sin);

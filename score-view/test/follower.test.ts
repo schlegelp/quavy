@@ -1,5 +1,6 @@
 import * as alphaTab from '@coderline/alphatab';
 import { describe, expect, it } from 'vitest';
+import { ChordFollower } from '../src/chord-follower';
 import { Follower, type Piece } from '../src/follower';
 import { pieceOf } from '../src/piece';
 import { unfold } from '../src/unfold';
@@ -63,7 +64,7 @@ function soundOf(played: Played[], seconds: number, bumps: number[] = []): Float
 
 /** The place heard at each of these moments, in quarter notes. */
 function follow(played: Played[], moments: number[], from = 0, bumps: number[] = [], music = piece): number[] {
-    const follower = new Follower(music, RATE);
+    const follower = new (music.isStrummed ? ChordFollower : Follower)(music, RATE);
     follower.goTo(from);
     const sound = soundOf(played, Math.max(...moments) + 0.1, bumps);
     const heard: { at: number; place: number }[] = [];
@@ -105,11 +106,27 @@ describe('following', () => {
     it('goes on after a short first note and a rest', () => {
         const music = { ...piece, notes: piece.notes.filter(n => n.hand === 0 && n.start % 1920 === 0) };
         const played = music.notes.map(n => ({ midi: n.midi, at: 1 + n.start / 1600, short: true }));
-        near(follow(played, [2.4, 3.6, 6], 0, [], music), [2.3, 4.3, 8.3]);
+        near(follow(played, [2.8, 4, 6], 0, [], music), [3, 5, 8.3]);
     });
-    it('shows the new place at once after a jump, also during a long note', () => {
-        const slow = { ...piece, tempos: [{ from: 0, tempo: 30 }] };
-        near(follow([...play(0, 7680, 1, 30), ...play(19200, 1e9, 17, 30)], [16, 18, 22], 0, [], slow), [7.5, 20.5, 22.5]);
+    /** The largest step of the marker within a tenth of a second, in quarter notes. */
+    const largestStep = (places: number[]) => Math.max(...places.slice(1).map((p, i) => Math.abs(p - places[i])));
+    const everyTenth = (from: number, to: number) => Array.from({ length: Math.round((to - from) * 10) }, (_, i) => from + i / 10);
+    it('does not leap because of wrong notes', () => {
+        // Every fourth note is wrong, and some of them belong to other bars.
+        const played = play(0, 1e9, 1, 100).map((n, i) => (i % 4 === 2 ? { ...n, midi: melody[(i * 7) % melody.length] } : n));
+        near(follow(played, [7, 13]), [10, 20]);
+        expect(largestStep(follow(played, everyTenth(1.5, 19)))).toBeLessThan(1);
+    });
+    it('does not leap when a few notes come again', () => {
+        const played = [...play(0, 9600, 1, 100), ...play(7680, 1e9, 7.3, 100)];
+        expect(largestStep(follow(played, everyTenth(1.5, 20)))).toBeLessThan(1);
+        near(follow(played, [13, 17]), [17.5, 24.2]);
+    });
+    it('does not run ahead when there are noises during a pause', () => {
+        const played = [...play(0, 7680, 1, 100), ...play(7680, 1e9, 12, 100)];
+        const [paused, after] = follow(played, [11.8, 15], 0, [6.8, 8, 9.1, 10.3, 11]);
+        expect(paused).toBeLessThan(9.5);
+        near([after], [13]);
     });
     it('keeps up when the tempo in the score changes', () => {
         const music = { ...piece, tempos: [{ from: 0, tempo: 60 }, { from: 7680, tempo: 160 }] };
@@ -117,6 +134,33 @@ describe('following', () => {
         near(follow(played, [5, 12, 15], 0, [], music), [4, 16, 24]);
     });
     it('starts in the middle', () => near(follow(play(15360, 1e9, 1, 100), [4, 7], 15360), [21, 26]));
+});
+
+describe('following chords', () => {
+    const chords = [[48, 52, 55, 60, 64], [43, 47, 50, 55, 59], [45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [48, 52, 55, 60, 64], [40, 47, 52, 55, 59], [41, 48, 53, 57, 60], [43, 47, 50, 55, 59]];
+    /** One chord per bar, on the given eighth notes. */
+    const strums = (eighths: number[], from = 0, to = 8) => chords.slice(from, to).flatMap((midis, bar) => eighths.flatMap(e => midis.map(midi => ({ midi, start: (from + bar) * 3840 + e * 480 }))));
+    const music: Piece = { ...piece, notes: strums([0, 2, 3, 5, 6, 7]).map(n => ({ ...n, end: n.start + 480, hand: 0 as const })), isStrummed: true };
+    const at = (notes: { midi: number; start: number }[], start: number, tempo: number, from = 0): Played[] => notes.map(n => ({ midi: n.midi, at: start + ((n.start - from) / 960) * (60 / tempo), loud: 0.4 }));
+    it('keeps up with the pattern as written', () => near(follow(at(strums([0, 2, 3, 5, 6, 7]), 1, 100), [4, 10, 16], 0, [], music), [5, 15, 25]));
+    it('keeps up with another pattern and another tempo', () => near(follow(at(strums([0, 2, 4, 6]), 1, 88), [7, 13, 19], 0, [], music), [8.8, 17.6, 26.4]));
+    it('keeps up while someone sings', () => {
+        const voice = melody.map((midi, i) => ({ midi: midi + 1, start: i * 960 }));
+        near(follow([...at(strums([0, 2, 3, 5, 6, 7]), 1, 100), ...at(voice, 1, 100)], [7, 13, 18], 0, [], music), [10, 20, 28.3]);
+    });
+    it('waits for the first strum after some noises', () => {
+        const [waiting, ...playing] = follow(at(strums([0, 2, 4, 6]), 16, 100), [15.5, 19, 22], 0, [1.5, 6, 11], music);
+        expect(waiting).toBe(0);
+        near(playing, [5, 10]);
+    });
+    it('waits during a pause and goes on', () => {
+        const played = [...at(strums([0, 2, 4, 6], 0, 3), 1, 100), ...at(strums([0, 2, 4, 6], 3), 14, 100, 3 * 3840)];
+        const [paused, after] = follow(played, [13.8, 19], 0, [], music);
+        expect(paused).toBeGreaterThan(10.5);
+        expect(paused).toBeLessThan(14);
+        near([after], [20.3]);
+    });
+    it('starts in the middle', () => near(follow(at(strums([0, 2, 4, 6], 4), 1, 100, 4 * 3840), [5, 8], 4 * 3840, [], music), [22.7, 27.7]));
 });
 
 describe('notes to listen for', () => {
