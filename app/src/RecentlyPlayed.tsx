@@ -1,4 +1,6 @@
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Icon } from './Icon';
+import { instrumentNames } from './InstrumentField';
 import type { Piece } from './library';
 import { openPiece } from './PieceList';
 import { colours } from './theme';
@@ -16,7 +18,7 @@ export function RecentlyPlayed({ pieces }: { pieces: Piece[] }) {
             renderItem={({ item }) => (
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Play ${item.title} again`}
+                    accessibilityLabel={`Play ${item.title} again, ${instrumentNames[item.instrument]}`}
                     style={({ pressed }) => [styles.card, pressed && styles.pressed]}
                     onPress={() => openPiece(item)}
                 >
@@ -28,7 +30,10 @@ export function RecentlyPlayed({ pieces }: { pieces: Piece[] }) {
                     <View style={styles.words}>
                         <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
                     </View>
-                    <Text style={styles.composer} numberOfLines={1}>{item.composer}</Text>
+                    <View style={styles.below}>
+                        <Text style={styles.composer} numberOfLines={1}>{item.composer}</Text>
+                        <Icon name={item.instrument} colour={colours.quiet} size={18} />
+                    </View>
                 </Pressable>
             )}
         />
@@ -43,5 +48,6 @@ const styles = StyleSheet.create({
     line: { height: 1, backgroundColor: colours.line },
     words: { flex: 1 },
     title: { fontSize: 15, lineHeight: 19, fontWeight: '600', color: colours.text },
-    composer: { fontSize: 13, color: colours.quiet }
+    below: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    composer: { flex: 1, fontSize: 13, color: colours.quiet }
 });

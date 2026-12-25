@@ -1,11 +1,8 @@
 import type { Instrument } from '@clefcatch/score-view/messages';
 import { Chip, ChipField } from './Chip';
 
-const choices: [Instrument, string][] = [
-    ['piano', 'Piano'],
-    ['guitar', 'Guitar'],
-    ['ukulele', 'Ukulele']
-];
+export const instrumentNames: Record<Instrument, string> = { piano: 'Piano', guitar: 'Guitar', ukulele: 'Ukulele' };
+const instruments = Object.keys(instrumentNames) as Instrument[];
 
 interface Props {
     value: Instrument;
@@ -16,8 +13,8 @@ interface Props {
 export function InstrumentField({ value, disabled, onChange }: Props) {
     return (
         <ChipField label="Instrument" isChoice>
-            {choices.map(([instrument, label]) => (
-                <Chip key={instrument} role="radio" label={label} isChosen={instrument === value} disabled={disabled} onPress={() => onChange(instrument)} />
+            {instruments.map(instrument => (
+                <Chip key={instrument} role="radio" icon={instrument} label={instrumentNames[instrument]} isChosen={instrument === value} disabled={disabled} onPress={() => onChange(instrument)} />
             ))}
         </ChipField>
     );

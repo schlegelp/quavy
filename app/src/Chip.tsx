@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Icon } from './Icon';
 import { colours, quietStyle } from './theme';
 
 interface Props {
     label: string;
+    icon?: ComponentProps<typeof Icon>['name'];
     /** A button starts something, the others can be chosen. */
     role: 'checkbox' | 'radio' | 'button';
     isChosen?: boolean;
@@ -11,7 +13,7 @@ interface Props {
     onPress(): void;
 }
 
-export function Chip({ label, role, isChosen = false, disabled, onPress }: Props) {
+export function Chip({ label, icon, role, isChosen = false, disabled, onPress }: Props) {
     return (
         <Pressable
             accessibilityRole={role}
@@ -20,6 +22,7 @@ export function Chip({ label, role, isChosen = false, disabled, onPress }: Props
             style={[styles.chip, role === 'button' && styles.start, isChosen && styles.chosen]}
             onPress={onPress}
         >
+            {icon && <Icon name={icon} colour={isChosen ? '#fff' : colours.quiet} size={20} />}
             <Text style={[styles.text, isChosen && styles.chosenText]}>{label}</Text>
         </Pressable>
     );
@@ -40,7 +43,7 @@ export function ChipField({ label, isChoice = false, children }: { label: string
 const styles = StyleSheet.create({
     field: { gap: 6 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    chip: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 21, borderWidth: 1, borderColor: colours.line, backgroundColor: '#fff' },
+    chip: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, borderRadius: 21, borderWidth: 1, borderColor: colours.line, backgroundColor: '#fff' },
     start: { borderStyle: 'dashed', backgroundColor: 'transparent' },
     chosen: { borderColor: colours.accent, backgroundColor: colours.accent },
     text: { fontSize: 15, color: colours.text },

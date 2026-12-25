@@ -194,7 +194,7 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 
 | Step | State |
 |---|---|
-| Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. There is no ukulele sound, so it uses the nylon guitar |
+| Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. The lists show an icon for it. There is no ukulele sound, so it uses the nylon guitar |
 | Tablature worked out from the notes, shown below them or alone | Built. Positions printed in an imported file are kept |
 | Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on 60 clean or drawn pages, some altered to look like photos |
 | Fingering numbers beside the notes, which are read as flats | Not yet |

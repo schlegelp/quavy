@@ -4,6 +4,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ADD_BUTTON_SPACE } from './AddMenu';
 import { attempt } from './dialogs';
 import { Icon } from './Icon';
+import { instrumentNames } from './InstrumentField';
 import { changePiece, isNew, type Piece } from './library';
 import { ReadingStatus } from './ReadingStatus';
 import { colours, emptyStyle, nameStyle, quietStyle } from './theme';
@@ -40,20 +41,23 @@ export function PieceList({ ref, pieces, empty, isNumbered, header, footer }: Pr
 
 /** Drawn again only when its own piece changes, not with every change in the library. */
 const Row = memo(function Row({ piece, number }: { piece: Piece; number?: number }) {
-    const { id, title, composer, favourite } = piece;
+    const { id, title, composer, favourite, instrument } = piece;
     return (
         <View style={styles.row}>
             {number !== undefined && <Text style={styles.number}>{number}</Text>}
             <Pressable accessibilityRole="button" style={({ pressed }) => [styles.piece, pressed && styles.pressed]} onPress={() => openPiece(piece)}>
-                <Text style={nameStyle} numberOfLines={2}>{title}</Text>
-                {(isNew(piece) || !!composer) && (
-                    <Text style={quietStyle} numberOfLines={1}>
-                        {isNew(piece) && <Text style={styles.new}>New</Text>}
-                        {isNew(piece) && !!composer && '  ·  '}
-                        {composer}
-                    </Text>
-                )}
-                <ReadingStatus piece={piece} />
+                <Icon name={instrument} label={instrumentNames[instrument]} colour={colours.quiet} size={24} />
+                <View style={styles.words}>
+                    <Text style={nameStyle} numberOfLines={2}>{title}</Text>
+                    {(isNew(piece) || !!composer) && (
+                        <Text style={quietStyle} numberOfLines={1}>
+                            {isNew(piece) && <Text style={styles.new}>New</Text>}
+                            {isNew(piece) && !!composer && '  ·  '}
+                            {composer}
+                        </Text>
+                    )}
+                    <ReadingStatus piece={piece} />
+                </View>
             </Pressable>
             <Pressable
                 accessibilityRole="togglebutton"
@@ -78,7 +82,8 @@ const Row = memo(function Row({ piece, number }: { piece: Piece; number?: number
 
 const styles = StyleSheet.create({
     row: { flexDirection: 'row', paddingRight: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
-    piece: { flex: 1, paddingVertical: 14, paddingLeft: 16, gap: 2, minHeight: 64, justifyContent: 'center' },
+    piece: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingLeft: 16, minHeight: 64 },
+    words: { flex: 1, gap: 2 },
     number: { alignSelf: 'center', minWidth: 38, fontSize: 15, color: colours.quiet, textAlign: 'right', fontVariant: ['tabular-nums'] },
     action: { width: 48, alignItems: 'center', justifyContent: 'center' },
     pressed: { opacity: 0.5 },
