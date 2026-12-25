@@ -57,7 +57,7 @@ function Form({ piece }: { piece: Piece }) {
                 <View style={styles.field}>
                     <ReadingStatus piece={piece} />
                     <Text style={styles.label}>
-                        {piece.unread.problem ?? 'This takes about half a minute per page. You can fill in the details or play something else meanwhile. Please keep the app open.'}
+                        {piece.unread.problem ?? 'This takes about half a minute per page. Meanwhile you can fill in the details, play something else or leave the app.'}
                     </Text>
                 </View>
             )}

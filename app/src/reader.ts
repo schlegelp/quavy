@@ -43,15 +43,18 @@ export async function readWaiting(): Promise<void> {
                 .filter(p => p.unread && !p.unread.problem)
                 .sort((a, b) => a.added.localeCompare(b.added));
             if (!next) return;
+            // Once for the whole queue, because it cannot start again after the user has left the app.
+            if (!current) engine.startWork();
             await read(next);
         }
     } finally {
         isRunning = false;
         show(null);
+        engine.endWork();
     }
 }
 
-async function read({ id, unread, scan }: Piece) {
+async function read({ id, title, unread, scan }: Piece) {
     const tries = unread!.tries + 1;
     if (tries > MOST_TRIES) {
         changePiece(id, { unread: { tries, problem: 'The app was closed before it had read all of the music.' } });
@@ -60,7 +63,7 @@ async function read({ id, unread, scan }: Piece) {
     changePiece(id, { unread: { tries } });
     show({ id, share: 0 });
     try {
-        const { musicXml, ...result } = await engine!.read(photosOf(id, scan!));
+        const { musicXml, ...result } = await engine!.read(photosOf(id, scan!), title);
         finishScan(id, musicXml, result);
     } catch (error) {
         changePiece(id, { unread: { tries, problem: messageOf(error) } });

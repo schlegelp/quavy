@@ -9,15 +9,19 @@ let library: typeof import('../src/library');
 let reader: typeof import('../src/reader');
 /** The readings that were started, each with its end in the hands of the test. */
 let started: { photos: Photo[]; done(): void; fail(message: string): void }[];
+const startWork = vi.fn();
+const endWork = vi.fn();
 const stop = vi.fn(() => started.at(-1)!.fail('Reading was stopped.'));
 
 async function restart() {
     vi.resetModules();
     started = [];
+    startWork.mockClear();
+    endWork.mockClear();
     const read = (photos: Photo[]) =>
         new Promise((done, fail) => started.push({ photos, done: () => done(result), fail: message => fail(new Error(message)) }));
     vi.doMock('../src/storage', () => ({ storage }));
-    vi.doMock('../modules/clefcatch-engine', () => ({ engine: { addListener: () => {}, read, stop } }));
+    vi.doMock('../modules/clefcatch-engine', () => ({ engine: { addListener: () => {}, read, stop, startWork, endWork } }));
     vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message }));
     library = await import('../src/library');
     reader = await import('../src/reader');
@@ -60,6 +64,8 @@ describe('reading scans in the background', () => {
         started[1].done();
         await settle();
         expect(find(second)?.unread).toBeUndefined();
+        // One notification for both, also when the app is no longer on the screen.
+        expect([startWork.mock.calls.length, endWork.mock.calls.length]).toEqual([1, 1]);
         void reader.readAgain(first);
         await settle();
         expect(find(first)?.unread?.problem).toBeUndefined();

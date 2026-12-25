@@ -17,10 +17,13 @@ declare class EngineModule extends NativeModule<{ progress(event: { share: numbe
     /** Converts photos in other formats, such as HEIC. Returns the address of the new file, or the same one if nothing had to be done. */
     asJpeg(uri: string): Promise<string>;
     isSideways(uri: string): Promise<boolean>;
-    /** Reads the pages of one piece. */
-    read(photos: Photo[]): Promise<Reading>;
+    /** Reads the pages of one piece. The title is for the notification. */
+    read(photos: Photo[], title: string): Promise<Reading>;
     /** Ends the reading within a few seconds. Its promise then fails. */
     stop(): void;
+    /** Between these two, reading goes on when the user leaves the app. It must start while the app is on the screen. */
+    startWork(): void;
+    endWork(): void;
 }
 
 /** Null where the engine is not built in: in Expo Go, in a browser, and for now on iPhones. */

@@ -154,7 +154,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 | Keeping the photos with the piece | Built. They are not shown yet |
 | Finding the page edges, flattening the whole page, blur and light warnings | Not yet |
 | Cropping away the table around a page | Not active in the app. The engine finds the paper by its colour, but show-through is removed first, which turns the photo grey. All test results so far are without cropping. Doing it first may help and needs a test |
-| Reading in the background | Built. The piece is in the library at once, and its title, composer and tags can be edited while it is read. Several scans wait in line. If the app is closed, reading starts again next time. Not yet: a way to keep reading reliably after leaving the app |
+| Reading in the background | Built. The piece is in the library at once, and its title, composer and tags can be edited while it is read. Several scans wait in line. Reading goes on when the user leaves the app or the screen turns off, with a notification that shows the progress. If Android ends the app anyway, reading starts again next time |
 | PDF import | Not yet |
 | iPhone | Not yet |
 

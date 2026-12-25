@@ -61,10 +61,11 @@ class EngineModule : Module() {
       withContext(Dispatchers.Default) { Native.isSideways(pathOf(uri)) }
     }
 
-    AsyncFunction("read") Coroutine { photos: List<Photo> ->
+    AsyncFunction("read") Coroutine { photos: List<Photo>, title: String ->
       withContext(Dispatchers.Default) {
         reading.withLock {
           isStopped = false
+          ReadingService.show(title, 0.0)
           val start = System.nanoTime()
           val score = Native.read(
             models().path,
@@ -73,6 +74,7 @@ class EngineModule : Module() {
           ) { share ->
             // The engine passes this on, and gives up.
             if (isStopped) throw CodedException("Reading was stopped.")
+            ReadingService.show(title, share)
             sendEvent("progress", mapOf("share" to share))
           }
           mapOf("musicXml" to score, "seconds" to (System.nanoTime() - start) / 1e9, "peakMemoryMb" to peakMemoryMb())
@@ -81,6 +83,16 @@ class EngineModule : Module() {
     }
 
     Function("stop") { isStopped = true }
+
+    Function("startWork") {
+      ReadingService.start(context)
+      Unit
+    }
+
+    Function("endWork") {
+      ReadingService.stop()
+      Unit
+    }
   }
 
   private fun pathOf(uri: String) = Uri.parse(uri).path ?: uri
