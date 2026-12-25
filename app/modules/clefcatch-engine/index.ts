@@ -56,8 +56,8 @@ declare class EngineModule extends NativeModule<{
     stop(): void;
     /** The files that other apps have passed on since the last call. */
     takeReceived(): Promise<ReceivedFile[]>;
-    /** Opens Android's share menu for one of the app's files. */
-    share(uri: string, mimeType: string): void;
+    /** Opens Android's share menu for a file, given by its "content" address. */
+    share(contentUri: string, mimeType: string): void;
     /** Light or dark signs for Android's own buttons at the bottom edge. */
     setNightButtons(isNight: boolean): void;
     /** Between these two, reading goes on when the user leaves the app. It must start while the app is on the screen. */

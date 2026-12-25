@@ -1,5 +1,6 @@
 package app.clefcatch.engine
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -7,7 +8,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
-import androidx.core.content.FileProvider
+import androidx.core.app.ShareCompat
 import androidx.core.view.WindowCompat
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
@@ -65,7 +66,7 @@ class EngineModule : Module() {
     OnDestroy { ReceivedFiles.onArrival = null }
 
     AsyncFunction("takeReceived") Coroutine { ->
-      withContext(Dispatchers.IO) { ReceivedFiles.hand(context.contentResolver) }
+      withContext(Dispatchers.IO) { ReceivedFiles.takeAll(context.contentResolver) }
     }
 
     Function("share") { uri: String, type: String -> share(uri, type) }
@@ -128,13 +129,9 @@ class EngineModule : Module() {
    */
   private fun share(uri: String, type: String) {
     val activity = appContext.throwingActivity
-    // This provider belongs to expo-sharing.
-    val shared = FileProvider.getUriForFile(context, "${context.packageName}.SharingFileProvider", File(pathOf(uri)))
-    val send = Intent(Intent.ACTION_SEND)
-      .setType(type)
-      .putExtra(Intent.EXTRA_STREAM, shared)
-      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    val menu = Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(activity.componentName))
+    val menu = ShareCompat.IntentBuilder(activity).setType(type).setStream(Uri.parse(uri)).createChooserIntent()
+    // Sharing with the app itself makes no sense.
+    menu.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(activity, ReceivingActivity::class.java)))
     activity.startActivity(menu)
   }
 

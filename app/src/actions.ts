@@ -2,8 +2,9 @@ import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
 import { ask, messageOf, tell } from './dialogs';
-import { addPiece, fileNameFor, type Piece, readScoreFile } from './library';
-import { readPicked, shareFile, storage } from './storage';
+import { addScore, fileNameFor, type Piece, readScoreFile } from './library';
+import { openFiles } from './received';
+import { shareFile, storage } from './storage';
 
 export const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -21,15 +22,7 @@ export async function importFiles(): Promise<void> {
         copyToCacheDirectory: Platform.OS !== 'android'
     });
     if (picked.canceled) return;
-    const problems: string[] = [];
-    for (const { uri, name } of picked.assets) {
-        try {
-            addPiece(await readPicked(uri), name);
-        } catch (error) {
-            problems.push(`${name}: ${messageOf(error)}`);
-        }
-    }
-    if (problems.length) await tell('Could not import', problems.join('\n\n'));
+    await openFiles(picked.assets, 'Could not import', score => addScore(score));
 }
 
 const reminderSeen = 'share-reminder-seen';

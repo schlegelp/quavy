@@ -70,7 +70,8 @@ function save({ id, ...details }: Piece) {
     storage.write(`${folder(id)}/details.json`, JSON.stringify(details, null, 2));
 }
 
-const writeScore = (id: string, xml: string) => storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
+const scorePath = (id: string) => `${folder(id)}/score.mxl`;
+const writeScore = (id: string, xml: string) => storage.write(scorePath(id), writeMxl(xml));
 
 let loading: Promise<void> | null = null;
 
@@ -115,19 +116,20 @@ function create(id: string, details: Omit<Details, 'added'>): Piece {
 }
 
 export interface Score extends Pick<Details, 'title' | 'composer' | 'instrument'> {
-    xml: string;
+    mxl: Uint8Array;
 }
 
 /** Opens a MusicXML file of any kind. Throws a readable error if it is not a score. */
 export function openScore(data: Uint8Array, fileName: string): Score {
     const xml = readMusicXml(data);
     const name = fileName.replace(/\.(mxl|musicxml|xml)$/i, '').replace(/_+/g, ' ').trim();
-    return { xml, ...describe(xml, name || 'Untitled') };
+    // Packed at once, because this takes longest and there may be many.
+    return { mxl: writeMxl(xml), ...describe(xml, name || 'Untitled') };
 }
 
-export function addScore({ xml, ...details }: Score, collections: string[] = []): Piece {
+export function addScore({ mxl, ...details }: Score, collections: string[] = []): Piece {
     const id = newId();
-    writeScore(id, xml);
+    storage.write(scorePath(id), mxl);
     return create(id, { ...details, collections });
 }
 
@@ -198,7 +200,7 @@ export function removePiece(id: string) {
 }
 
 async function readFile(id: string): Promise<Uint8Array> {
-    const data = await storage.read(`${folder(id)}/score.mxl`);
+    const data = await storage.read(scorePath(id));
     if (!data) throw new Error('The score file is missing.');
     return data;
 }
@@ -235,7 +237,7 @@ export const restoreOriginal = (id: string) =>
     inTurn(async () => {
         const original = await storage.read(`${folder(id)}/original.mxl`);
         if (!original) throw new Error('The original version is missing.');
-        storage.write(`${folder(id)}/score.mxl`, original);
+        storage.write(scorePath(id), original);
         changePiece(id, { corrected: false });
     });
 

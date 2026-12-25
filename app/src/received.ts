@@ -5,22 +5,27 @@ import { ask, messageOf, tell } from './dialogs';
 import { addScore, loadLibrary, openScore, type Score } from './library';
 import { readPicked } from './storage';
 
-/** Android offers the app for every kind of file that it does not know, also for huge ones. */
+/** Any kind of file can be chosen, also huge ones. */
 const LARGEST = 50_000_000;
 
-async function addReceived(): Promise<void> {
-    await loadLibrary();
-    const scores: Score[] = [];
+/** Opens each file as a score, and tells the user which ones failed. */
+export async function openFiles(files: { uri: string; name: string; size?: number }[], problem: string, use: (score: Score) => void): Promise<void> {
     const problems: string[] = [];
-    for (const { uri, name, size } of await engine!.takeReceived()) {
+    for (const { uri, name, size = -1 } of files) {
         try {
-            if (size > LARGEST) throw new Error('This is not a MusicXML score.');
-            scores.push(openScore(await readPicked(uri), name));
+            if (size > LARGEST) throw new Error('This file is too large.');
+            use(openScore(await readPicked(uri), name));
         } catch (error) {
             problems.push(name ? `${name}: ${messageOf(error)}` : messageOf(error));
         }
     }
-    if (problems.length) await tell('Could not open', problems.join('\n\n'));
+    if (problems.length) await tell(problem, problems.join('\n\n'));
+}
+
+async function addReceived(): Promise<void> {
+    await loadLibrary();
+    const scores: Score[] = [];
+    await openFiles(await engine!.takeReceived(), 'Could not open', score => scores.push(score));
     if (!scores.length) return;
     const names = scores.map(({ title, composer }) => (composer ? `${title}\n${composer}` : title));
     const question = scores.length === 1 ? 'Add this piece to your library?' : `Add these ${scores.length} pieces to your library?`;

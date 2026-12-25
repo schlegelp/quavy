@@ -1,6 +1,7 @@
 /** The app's own files. Paths are relative to its private folder. */
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { Platform } from 'react-native';
 import { engine } from '../modules/clefcatch-engine';
 
 const at = (path: string) => new File(Paths.document, ...path.split('/'));
@@ -74,6 +75,6 @@ export async function shareFile(name: string, data: Uint8Array, mimeType: string
     for (const old of folder.list()) if (old instanceof File && (old.modificationTime ?? 0) < Date.now() - HOUR) old.delete();
     const file = new File(folder, name);
     file.writeSync(data);
-    if (engine) engine.share(file.uri, mimeType);
+    if (Platform.OS === 'android' && engine) engine.share(file.contentUri, mimeType);
     else await Sharing.shareAsync(file.uri, { mimeType, UTI: 'com.recordare.musicxml.compressed' });
 }

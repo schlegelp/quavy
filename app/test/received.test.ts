@@ -49,7 +49,7 @@ it('asks before adding a file, and then opens the piece', async () => {
 it('adds what it can from several files', async () => {
     await start(file('aria', 'a.mxl'), file('notes', 'notes.bin'), file('waltz', 'b.mxl'), file('aria', 'film.bin', 3e9), file('lost', ''));
     expect(tell.mock.calls).toEqual([
-        ['Could not open', 'notes.bin: This is not a MusicXML score.\n\nfilm.bin: This is not a MusicXML score.\n\nGone.'],
+        ['Could not open', 'notes.bin: This is not a MusicXML score.\n\nfilm.bin: This file is too large.\n\nGone.'],
         ['Added to your library', 'The 2 new pieces are at the top of the list.']
     ]);
     expect(ask).toHaveBeenCalledTimes(1);
