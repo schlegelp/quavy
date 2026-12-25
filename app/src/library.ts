@@ -114,14 +114,24 @@ function create(id: string, details: Omit<Details, 'added'>): Piece {
     return piece;
 }
 
-/** Adds a MusicXML file of any kind. Throws a readable error if it is not a score. */
-export function addPiece(data: Uint8Array, fileName: string, collections: string[] = []): Piece {
+export interface Score extends Pick<Details, 'title' | 'composer' | 'instrument'> {
+    xml: string;
+}
+
+/** Opens a MusicXML file of any kind. Throws a readable error if it is not a score. */
+export function openScore(data: Uint8Array, fileName: string): Score {
     const xml = readMusicXml(data);
     const name = fileName.replace(/\.(mxl|musicxml|xml)$/i, '').replace(/_+/g, ' ').trim();
+    return { xml, ...describe(xml, name || 'Untitled') };
+}
+
+export function addScore({ xml, ...details }: Score, collections: string[] = []): Piece {
     const id = newId();
     writeScore(id, xml);
-    return create(id, { ...describe(xml, name || 'Untitled'), collections });
+    return create(id, { ...details, collections });
 }
+
+export const addPiece = (data: Uint8Array, fileName: string, collections?: string[]) => addScore(openScore(data, fileName), collections);
 
 /** Adds a piece that is still to be read from these photos, and keeps the photos with it. Title and composer are read too if they are missing. */
 export async function addScan(photos: Photo[], details: Partial<Names> & Pick<Details, 'instrument' | 'collections' | 'favourite'>): Promise<Piece> {

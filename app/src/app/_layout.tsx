@@ -8,6 +8,7 @@ import { listAll, loadCollections } from '../collections';
 import { addNewExamples } from '../examples';
 import { loadLibrary } from '../library';
 import { readWaiting } from '../reader';
+import { watchForFiles } from '../received';
 import { useColours, useLook } from '../theme';
 
 export default function Layout() {
@@ -28,6 +29,7 @@ export default function Layout() {
         const watch = AppState.addEventListener('change', state => state === 'active' && void readWaiting());
         return () => watch.remove();
     }, []);
+    useEffect(watchForFiles, []);
     return (
         <>
             <StatusBar style={shown === 'dark' ? 'light' : 'dark'} />

@@ -1,6 +1,7 @@
 /** The app's own files. Paths are relative to its private folder. */
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { engine } from '../modules/clefcatch-engine';
 
 const at = (path: string) => new File(Paths.document, ...path.split('/'));
 
@@ -63,13 +64,16 @@ export async function readPicked(uri: string): Promise<Uint8Array> {
     return new File(uri).bytes();
 }
 
+const HOUR = 60 * 60 * 1000;
+
 /** Opens the phone's share menu for a file with this name and content. */
 export async function shareFile(name: string, data: Uint8Array, mimeType: string): Promise<void> {
     const folder = new Directory(Paths.cache, 'shared');
-    // Clear earlier shared copies, so they don't pile up.
-    if (folder.exists) folder.delete();
-    folder.create({ intermediates: true });
+    folder.create({ intermediates: true, idempotent: true });
+    // Clear earlier copies, so they don't pile up. Recent ones may still be on their way to another phone.
+    for (const old of folder.list()) if (old instanceof File && (old.modificationTime ?? 0) < Date.now() - HOUR) old.delete();
     const file = new File(folder, name);
     file.writeSync(data);
-    await Sharing.shareAsync(file.uri, { mimeType, UTI: 'com.recordare.musicxml.compressed' });
+    if (engine) engine.share(file.uri, mimeType);
+    else await Sharing.shareAsync(file.uri, { mimeType, UTI: 'com.recordare.musicxml.compressed' });
 }

@@ -90,6 +90,7 @@ Behaviour in both:
 - **One piece:** a compressed MusicXML file (`.mxl`), readable by MuseScore and similar apps.
 - **A setlist:** a zip file with the pieces and their order.
 - **Receiving:** opening either file offers to add it to the library.
+- **Next to each other:** by holding two phones together. See the [draft plan](#sharing-from-phone-to-phone-draft-plan).
 
 Photos are left out unless the user adds them. Much sheet music is under copyright, so the app shows a short reminder on first share. Because files go directly between people, the project hosts no music.
 
@@ -262,6 +263,71 @@ Step 4 comes before step 5 because even a good reader makes mistakes, and becaus
 
 - Photos of real books may be much harder than the drawn pages: thin grey lines, small numbers, curved pages, and text close to the staff.
 - Without printed rhythm, playback can only be approximate. The player needs to work well with a rough rhythm.
+
+### Sharing from phone to phone: draft plan
+
+Status on 25 December 2026: the app can open received pieces on Android, which is the first half of step 1. It is tested on a virtual phone only. The other steps are a draft.
+
+**Goal.** Two people sit next to each other, and one gives the other a piece, without an account, a server or a cable. The piece arrives with its title, composer, instrument and speed, and is ready to play.
+
+**Main idea.** Phones can now do the tapping themselves, so we don't build our own. The app already hands a piece to the phone's share menu. What was missing is the other half: Clefcatch could not open a piece that arrives.
+
+**What phones offer today**
+
+| From → to | How | Needs |
+|---|---|---|
+| Android → Android | [Tap to Share](https://support.google.com/android/answer/17161144): tap Share, then hold the tops of the phones together | Pixel 6 or newer, or [a few recent phones](https://blog.google/products-and-platforms/platforms/android/android-drop-december-2026) from Xiaomi, Oppo and Motorola. Samsung is announced |
+| Android → Android, other phones | Quick Share: choose the other phone from a list | Most phones with Google's services |
+| iPhone → iPhone | [AirDrop](https://support.apple.com/en-us/102538): open the file, then hold the phones together, or choose the person from a list | iOS 17 for holding them together, and the other person in your contacts |
+| Android ↔ iPhone | [Quick Share with AirDrop](https://support.google.com/android/answer/9286773), chosen from a list. [Tapping does not work](https://www.makeuseof.com/android-brings-back-tap-to-share/) | Pixel 8a or newer to send, Pixel 9 or newer (not 9a) to receive, or certain other phones. The iPhone must be set to receive from "Everyone for 10 minutes" |
+
+The receiver has to accept. None of the pages says that tapping needs the internet, or that an app has to be changed for it. None promises that it works with every kind of file either, so step 1 tests this first.
+
+**Why not our own tapping**
+
+- **Contactless chip (NFC).** An Android app can act as a contactless card that another phone reads. An iPhone app can only do so [in the European Economic Area](https://developer.apple.com/support/hce-transactions-in-apps/), with Apple's approval and for a registered organisation. Sending from an iPhone would therefore not work for most people.
+- **Local Wi-Fi.** On Android this needs the internet permission. The app does without it on purpose, so that photos cannot leave the phone unnoticed.
+- **Bluetooth.** Possible between both systems, but it means another permission and a lot of code for each system, to rebuild what the phones already do.
+
+**First tests**
+
+- **Receiving on Android 16 (virtual phone).** Android does not know music files and labels `.mxl` and `.musicxml` as "unknown type". Clefcatch therefore registers for unknown files. It is then offered under "Open with" when a music file is tapped in Downloads, and in the Share menu of other apps. The price is that it is also offered for other unknown files, and then says that they are not a score.
+- **Size.** Pieces are tiny. The six examples have 2 to 14 KB, and a typical scanned page about 3 KB. This makes QR codes possible, see step 5.
+- **Not tested:** real tapping, which needs two phones, and anything on an iPhone.
+
+**How it would work for the user**
+
+1. **Give.** Tap Share in the player or in the details, then hold the phones together or choose the other phone. A short hint explains this the first time, next to the copyright reminder.
+2. **Accept.** The other person accepts the file and taps it. On Android it is in Downloads, in the folder "Quick Share".
+3. **Add.** Clefcatch opens and shows title, composer and instrument, with the buttons "Add to library" and "Cancel". If the same piece is already there, it offers to open that one, or to keep both.
+
+Someone without Clefcatch can still open the file in MuseScore and similar apps.
+
+**What is sent**
+
+- Still one `.mxl` file. It is a zip file, so it can hold a small extra file with Clefcatch's own details. Other apps should ignore it, which we test with MuseScore.
+- **Sent:** title, composer and instrument as the user sees them, the chosen speed, the speed mark read from the page, and an identifier to recognise the same piece. Today, a changed title or composer is kept only in the library and not written into the score, so the receiver can get the old one.
+- **Not sent:** favourite, collections, when it was last played, and the photos. Photos could become an option, but they are large, and copyright matters even more for them.
+- Files from others are checked before they are added. A limit on the unpacked size exists already. New is that only known details with sensible values are accepted.
+
+**Steps**
+
+| Step | Result | Go on if |
+|---|---|---|
+| 1. Open a received file on Android, from Downloads and through "Share" in other apps. Then try tapping with two real phones | Tapping works from one library to the other | The file arrives and opens. If tapping refuses music files, use the list in Quick Share |
+| 2. Send the details along, and show the "Add to library" screen | The piece arrives complete, and not twice | |
+| 3. Share button in the player, with the hint | Easy to find | |
+| 4. Share a whole collection as one file, with the pieces in their order | A teacher can hand over a whole programme | |
+| 5. QR codes, for pairs of phones that the table leaves out | Works between any two phones with a camera | Only if step 1 shows that people need it |
+| 6. The same on iPhone, once there is an iPhone version | iPhone to iPhone, and iPhone to Android | |
+
+**QR codes (step 5).** One phone shows a series of codes, and the other films them with Clefcatch until it has them all. This needs no connection at all. In a first test on drawn codes, altered to look like photos, codes with 400 to 700 bytes were read in 6 to 8 of 10 single pictures, and those with 1,000 bytes or more never. At 600 bytes each, a typical page needs 6 codes and the longest example 21. With several codes a second, that should take a few seconds, but this is an estimate and not a measurement. The app would need a live camera view, which it does not have yet.
+
+**Main risks**
+
+- Tap to Share is new, and only on some phones. It is an extra: the list in Quick Share and AirDrop does the same with one more tap.
+- After accepting, the receiver still has to find and tap the file. We cannot remove this step on Android, only explain it.
+- F-Droid users without Google's services have no Quick Share. For them, QR codes or another sharing app are the way.
 
 ### Milestone 4: status on 24 December 2026
 

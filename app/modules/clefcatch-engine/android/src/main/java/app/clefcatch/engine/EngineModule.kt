@@ -1,11 +1,13 @@
 package app.clefcatch.engine
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
@@ -56,7 +58,17 @@ class EngineModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("ClefcatchEngine")
-    Events("progress", "heading")
+    Events("progress", "heading", "received")
+
+    OnCreate { ReceivedFiles.onArrival = { sendEvent("received") } }
+
+    OnDestroy { ReceivedFiles.onArrival = null }
+
+    AsyncFunction("takeReceived") Coroutine { ->
+      withContext(Dispatchers.IO) { ReceivedFiles.hand(context.contentResolver) }
+    }
+
+    Function("share") { uri: String, type: String -> share(uri, type) }
 
     AsyncFunction("asJpeg") Coroutine { uri: String ->
       withContext(Dispatchers.IO) { asJpeg(uri) }
@@ -108,6 +120,22 @@ class EngineModule : Module() {
     Function("startWork") { ReadingService.start(context) }
 
     Function("endWork") { ReadingService.stop() }
+  }
+
+  /**
+   * Expo's own function waits until the menu is closed. It never notices if a file from
+   * another app is opened meanwhile, and then refuses to share anything until the app is restarted.
+   */
+  private fun share(uri: String, type: String) {
+    val activity = appContext.throwingActivity
+    // This provider belongs to expo-sharing.
+    val shared = FileProvider.getUriForFile(context, "${context.packageName}.SharingFileProvider", File(pathOf(uri)))
+    val send = Intent(Intent.ACTION_SEND)
+      .setType(type)
+      .putExtra(Intent.EXTRA_STREAM, shared)
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val menu = Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(activity.componentName))
+    activity.startActivity(menu)
   }
 
   /** Another piece may be read at the same time, which needs most of the memory. */

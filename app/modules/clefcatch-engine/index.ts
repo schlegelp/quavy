@@ -33,10 +33,19 @@ export interface Heading {
     lines: TextLine[];
 }
 
+/** A file from another app. The name is empty and the size is -1 if that app does not tell. */
+export interface ReceivedFile {
+    uri: string;
+    name: string;
+    size: number;
+}
+
 declare class EngineModule extends NativeModule<{
     progress(event: { share: number }): void;
     /** Comes early in a reading: the text above the first staff, as the JSON of a Heading. */
     heading(event: { json: string }): void;
+    /** Another app has passed on files. */
+    received(): void;
 }> {
     /** Converts photos in other formats, such as HEIC. Returns the address of the new file, or the same one if nothing had to be done. */
     asJpeg(uri: string): Promise<string>;
@@ -45,6 +54,10 @@ declare class EngineModule extends NativeModule<{
     read(photos: Photo[], title: string, strings: boolean): Promise<Reading>;
     /** Ends the reading within a few seconds. Its promise then fails. */
     stop(): void;
+    /** The files that other apps have passed on since the last call. */
+    takeReceived(): Promise<ReceivedFile[]>;
+    /** Opens Android's share menu for one of the app's files. */
+    share(uri: string, mimeType: string): void;
     /** Light or dark signs for Android's own buttons at the bottom edge. */
     setNightButtons(isNight: boolean): void;
     /** Between these two, reading goes on when the user leaves the app. It must start while the app is on the screen. */

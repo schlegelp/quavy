@@ -12,6 +12,41 @@
       "package": "app.clefcatch",
       "allowBackup": false,
       "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "category": ["DEFAULT"],
+          "data": [
+            { "scheme": "content", "mimeType": "application/octet-stream" },
+            { "scheme": "content", "mimeType": "application/vnd.recordare.musicxml" },
+            { "scheme": "content", "mimeType": "application/vnd.recordare.musicxml+xml" },
+            { "scheme": "content", "mimeType": "application/xml" },
+            { "scheme": "content", "mimeType": "text/xml" }
+          ]
+        },
+        {
+          "action": "SEND",
+          "category": ["DEFAULT"],
+          "data": [
+            { "mimeType": "application/octet-stream" },
+            { "mimeType": "application/vnd.recordare.musicxml" },
+            { "mimeType": "application/vnd.recordare.musicxml+xml" },
+            { "mimeType": "application/xml" },
+            { "mimeType": "text/xml" }
+          ]
+        },
+        {
+          "action": "SEND_MULTIPLE",
+          "category": ["DEFAULT"],
+          "data": [
+            { "mimeType": "application/octet-stream" },
+            { "mimeType": "application/vnd.recordare.musicxml" },
+            { "mimeType": "application/vnd.recordare.musicxml+xml" },
+            { "mimeType": "application/xml" },
+            { "mimeType": "text/xml" }
+          ]
+        }
+      ],
       "permissions": ["android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"],
       "blockedPermissions": [
         "android.permission.INTERNET",
