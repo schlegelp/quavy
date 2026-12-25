@@ -151,8 +151,10 @@ export const lastInstrument = (): Instrument =>
 export function finishScan(id: string, { musicXml, ...result }: Reading) {
     const piece = allPieces().find(p => p.id === id);
     if (!piece?.scan) return;
+    // From an earlier reading of the same photos.
+    storage.removeFile(`${folder(id)}/original.mxl`);
     writeScore(id, musicXml);
-    changePiece(id, { scan: { ...piece.scan, ...result }, unread: undefined });
+    changePiece(id, { scan: { ...piece.scan, ...result }, unread: undefined, corrected: undefined });
 }
 
 export function changePiece(id: string, changes: Partial<Details>) {

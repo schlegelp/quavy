@@ -96,6 +96,16 @@ describe('preparing a score for strings', () => {
         expect(notes[1].string).toBe(notes[0].string);
         expect(new Set(notes.slice(1).map(n => n.string)).size).toBe(3);
     });
+    it('finds different strings for two ties that end in the same chord', () => {
+        const tie = (type: string) => `<tie type="${type}"/><notations><tied type="${type}"/></notations>`;
+        const long = note('B', 4, tie('start')).replace('<duration>1', '<duration>2') + note('B', 4, tie('stop'));
+        const late = `<backup><duration>3</duration></backup><forward><duration>1</duration></forward>${(note('C', 5, tie('start')) + note('C', 5, tie('stop'))).replaceAll('<voice>1', '<voice>2')}`;
+        const { notes } = load(score(clef('G'), long + late));
+        expect(notes.map(n => n.realValue)).toEqual([59, 59, 60, 60]);
+        const strings = notes.map(n => n.string);
+        expect([strings[0], strings[2]]).toEqual([strings[1], strings[3]]);
+        expect(strings[0]).not.toBe(strings[2]);
+    });
     it('keeps the pitch of harmonics', () => {
         const harmonic = '<notations><technical><harmonic><natural/></harmonic></technical></notations>';
         expect(load(score(clef('G'), note('A', 5, harmonic) + note('B', 5, harmonic))).notes.map(n => n.realValue)).toEqual([69, 71]);
@@ -104,6 +114,10 @@ describe('preparing a score for strings', () => {
         const rest = '<note><rest measure="yes"/><duration>4</duration><voice>1</voice><staff>1</staff></note>';
         const { notes } = load(score(`<staves>2</staves>${clef('G')}${clef('TAB', '', 2)}`, `${rest}<backup><duration>4</duration></backup>${note('E', 4, tab(5, 7), 2)}`));
         expect(notes).toHaveLength(1);
+    });
+    it('keeps a tablature staff with other music than the notes', () => {
+        const { notes } = load(score(`<staves>2</staves>${clef('G')}${clef('TAB', '', 2)}`, `${note('E', 5)}<backup><duration>1</duration></backup>${note('C', 4, tab(5, 3), 2)}${note('E', 4, tab(4, 2), 2)}`));
+        expect(notes).toHaveLength(3);
     });
     it('finds the notes also when the tablature is the upper staff', () => {
         const { notes, loaded } = load(

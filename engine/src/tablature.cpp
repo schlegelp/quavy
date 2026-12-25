@@ -75,7 +75,7 @@ void removeTablature(Page& page) {
         const bool isWide = !units.empty() && staff.unit > 1.25 * median(units);
         return isDiagram || isWide || isUneven(staff) || hasSixthLine(staff, page.image);
     };
-    bool isFound = false;
+    bool isFound = false, isBelowNotes = false;
     for (auto& system : page.systems) {
         // Notes and their tablature may have been taken for the two hands of a piano.
         for (auto& staff : system.staves) {
@@ -84,15 +84,26 @@ void removeTablature(Page& page) {
             if (both.empty()) continue;
             const bool isUpper = isTablature(*both[0]), isLower = isTablature(*both[1]);
             if (isUpper || isLower) staff = *both[isUpper ? 1 : 0];
+            isBelowNotes |= isLower && !isUpper;
         }
-        isFound |= std::erase_if(system.staves, [&](const Staff& staff) { return !staff.grand && isTablature(staff); }) > 0;
+        bool hasNotes = false;
+        std::erase_if(system.staves, [&](const Staff& staff) {
+            const bool isGone = !staff.grand && isTablature(staff);
+            isFound |= isGone;
+            isBelowNotes |= isGone && hasNotes;
+            hasNotes |= !isGone;
+            return isGone;
+        });
     }
-    // On such a page, something small in the place of a clef is most likely "TAB".
+    // Below notes with a clef, something small in the place of a clef is most likely "TAB".
     const auto hasLetters = [&](const Staff& staff) { return !staff.grand && !hasClef(staff, page.classes) && clefSize(staff, page.classes) > 0.5; };
-    if (isFound)
-        for (auto& system : page.systems) std::erase_if(system.staves, hasLetters);
-    // Without a single clef on the page, all of it is tablature.
-    if (isFound && units.empty()) page.systems.clear();
+    for (auto& system : page.systems) {
+        const bool hasNotes = std::any_of(system.staves.begin(), system.staves.end(), [&](const Staff& staff) { return staff.grand || hasClef(staff, page.classes); });
+        if (isFound && hasNotes) std::erase_if(system.staves, hasLetters);
+    }
+    // Some books print the clef only once, so a page may have none. If no tablature
+    // is joined to notes above it, though, all of the page is tablature.
+    if (units.empty() && isFound && !isBelowNotes) page.systems.clear();
     std::erase_if(page.systems, [](const System& system) { return system.staves.empty(); });
 }
 

@@ -44,6 +44,10 @@ export const storage = {
             // They only waste space, and the phone clears this place from time to time.
         }
     },
+    removeFile(path: string): void {
+        const file = at(path);
+        if (file.exists) file.delete();
+    },
     removeFolder(path: string): void {
         const folder = new Directory(Paths.document, path);
         if (folder.exists) folder.delete();

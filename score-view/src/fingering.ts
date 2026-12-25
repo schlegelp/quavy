@@ -8,7 +8,7 @@ export interface Position {
 
 /** The fingers reach this many frets without moving the hand. */
 const REACH = 3;
-const LAST_FRET = 19;
+export const LAST_FRET = 19;
 /** Enough to find a good way through. More only costs time. */
 const MOST_CHOICES = 24;
 

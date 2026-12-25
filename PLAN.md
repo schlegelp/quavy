@@ -195,13 +195,70 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 |---|---|
 | Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. There is no ukulele sound, so it uses the nylon guitar |
 | Tablature worked out from the notes, shown below them or alone | Built. Positions printed in an imported file are kept |
-| Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on drawn pages only |
+| Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on 60 clean or drawn pages, some altered to look like photos |
 | Fingering numbers beside the notes, which are read as flats | Not yet |
 | Chord names above the staff | Not yet. The text models can read them |
-| Pages with tablature only | Not yet. Needs a reader of our own. The app says so |
+| Pages with tablature only | Not yet, and the app says so. See the [draft plan](#pages-with-tablature-only-draft-plan) |
 | Correcting a scan with strings and frets | Not yet. Notes can be corrected as for piano |
 
 Ten first pages of classical guitar music by different composers (Mutopia, clean files, no photos) were compared with their MIDI files. On nine of them, 99.7 to 100% of the notes have the right pitch, although one of these can only be compared by hand because its MIDI file plays the repeats. The tenth has many fingering numbers: 80% right. The rhythm is right for 96 to 100% of the notes on seven of them, and less on the others. No photos of guitar music have been tested, and "Follow me" has not been tried with a guitar.
+
+### Pages with tablature only: draft plan
+
+Status on 25 December 2026: a draft with first tests. Nothing of this is in the app yet.
+
+**Goal.** Photograph a page that has only tablature, and get a piece that can be shown, played and corrected like any other. This covers printed tablature with six lines (guitar) or four (ukulele).
+
+**What makes it different.** Tablature says which string and fret to play, so the pitch follows directly from the tuning. The rhythm is the hard part. Some pages print it as stems and beams below the staff, and many leave it out.
+
+**Why we need our own reader.** homr cannot read tablature. [guitar-tab-omr](https://huggingface.co/kk9293/guitar-tab-omr) can, but it expects one clean, cropped line of music, is 194 MB large and has an unclear licence. We found no free collection of labelled tablature photos to train with. Tablature is also simpler than notes: straight lines with numbers on them. Classic image processing and the text model that is already in the app may therefore be enough, and the app would not grow.
+
+**First tests.** A prototype read six drawn pages (120 bars, six fonts, four for guitar and two for ukulele), once clean and once altered to look like photos:
+
+| | Clean | Like a photo |
+|---|---|---|
+| Numbers with the right string and fret | 97% (89–100% per page) | 87% (76–100%) |
+| Bars with the right rhythm, using the printed stems and beams | 88% | 60% |
+| Bars with the right rhythm, using only the spacing | 91% | 66% |
+
+- These figures are too good for real pages. One program drew all of them, with very regular spacing and only simple rhythms in 4/4, and the prototype was developed on the same pages. **No real photo has been tested.**
+- Most wrong bars on the altered pages come from missed numbers and false bar lines. Finding these more reliably comes before better rules for rhythm.
+- Stems alone are not enough: on these pages, half and quarter notes look the same. The reader has to combine stems, spacing and the rule that each bar must add up.
+
+**How it would work**
+
+1. **Find the staves.** Look for groups of four or six evenly spaced lines, straighten them, and find the bar lines. This needs none of the large models. The prototype takes about 2 seconds per page on a Mac.
+2. **Read the numbers.** Remove the lines, cut out what is left on each string, and read it with the text model, limited to digits and "x" for a muted string.
+3. **Work out the rhythm.** Collect the stems, flags, beams, dots and rests, then choose the note lengths that fill the bar and fit the spacing best. If the page prints no rhythm, only the spacing is left. The app then says that the rhythm is a guess.
+4. **Write the score** as MusicXML with string, fret and pitch, so that library, player and sharing work as they do now.
+
+**Changes elsewhere**
+
+- **Engine:** gets the name of the instrument instead of today's yes or no for strings. It marks each staff as notes, tablature or chord diagram instead of deleting some of them. The rules for telling them apart exist already and were tested on 65 pages.
+- **Tuning:** a new choice in the details, with standard, dropped D, a half step lower, and capo. Changing it keeps the frets and changes the pitches. Today the pitch decides and the fret follows, so the score has to record which of the two leads.
+- **Correction screen:** choose a string, type a fret, change the length. Without this, a wrong number can only be corrected by its pitch.
+
+**Steps**
+
+| Step | Result | Go on if |
+|---|---|---|
+| 1. Collect about ten photos of real tablature pages, some with and some without printed rhythm. Write down the right numbers for a few of them | A fair test | |
+| 2. Improve the prototype on half of the photos and test it on the other half | Real figures for numbers, bar lines and rhythm | At least 95% of the numbers are right. Otherwise, train a small model on drawn numbers first |
+| 3. Build steps 1, 2 and 4 of the reader into the engine, with rhythm from spacing | First version in the app: right frets, rough rhythm | |
+| 4. Correct strings and frets | Mistakes can be fixed on the phone | |
+| 5. Rhythm from stems, flags, beams and rests | Better playback | Most bars with printed rhythm need no correction |
+| 6. Tuning and capo | Right pitches for other tunings | |
+
+Step 4 comes before step 5 because even a good reader makes mistakes, and because it also helps with pages that print no rhythm.
+
+**Later:** hammer-ons, pull-offs, slides and bends; strumming patterns; using the tablature on pages with both to check the notes; bass and banjo.
+
+**Not planned:** handwritten tablature, old lute tablature with letters, and tablature typed as plain text with dashes. The last kind is better imported as text than photographed.
+
+**Main risks**
+
+- Photos of real books may be much harder than the drawn pages: thin grey lines, small numbers, curved pages, and text close to the staff.
+- Without printed rhythm, playback can only be approximate. The player needs to work well with a rough rhythm.
 
 ### Milestone 4: status on 24 December 2026
 

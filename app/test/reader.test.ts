@@ -125,6 +125,31 @@ describe('reading scans in the background', () => {
         expect(started).toHaveLength(2);
         expect(find(id)?.unread).toBeUndefined();
     });
+    it('keeps the earlier score when reading a finished scan again fails', async () => {
+        const id = await add('Scan');
+        started[0].done();
+        await settle();
+        void reader.readAgain(id);
+        await settle();
+        started[1].fail('No notes were found.');
+        await settle();
+        expect(find(id)?.unread).toBeUndefined();
+        expect(await library.readScore(id)).toBe(xml);
+    });
+    it('undoes corrections only up to the newest reading', async () => {
+        const id = await add('Scan');
+        started[0].done();
+        await settle();
+        await library.saveScore(id, xml.replace('"1"', '"2"'));
+        await library.restoreOriginal(id);
+        expect(await storage.read(`library/${id}/original.mxl`)).not.toBeNull();
+        void reader.readAgain(id);
+        await settle();
+        started[1].done();
+        await settle();
+        expect(await storage.read(`library/${id}/original.mxl`)).toBeNull();
+        expect(find(id)?.corrected).toBeFalsy();
+    });
     it('reads one piece at a time, the oldest first', async () => {
         const first = await add('One');
         const second = await add('Two');

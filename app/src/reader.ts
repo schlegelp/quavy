@@ -90,7 +90,11 @@ async function read(piece: Piece) {
         if (isOutdated()) mark(id, { tries: 0 });
         else finishScan(id, reading);
     } catch (error) {
-        mark(id, isOutdated() ? { tries: 0 } : { tries, problem: messageOf(error) });
+        if (isOutdated()) mark(id, { tries: 0 });
+        else if (piece.scan?.seconds !== undefined) {
+            mark(id, undefined);
+            void tell('Could not read the photos again', `${messageOf(error)}\n\n“${title}” stays as it was.`);
+        } else mark(id, { tries, problem: messageOf(error) });
     }
 }
 

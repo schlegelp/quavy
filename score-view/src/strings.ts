@@ -1,8 +1,8 @@
 /** Prepares a score for guitar or ukulele: its octave, its strings and its tablature. */
 import * as alphaTab from '@coderline/alphatab';
-import { hasTie, isRest, midiOf, readBar, remove, staffOf, writeBar } from './bar';
+import { isRest, midiOf, readBar, remove, staffOf, writeBar } from './bar';
 import { clefStaff } from './signs';
-import { findPositions, type Position } from './fingering';
+import { findPositions, LAST_FRET, type Position } from './fingering';
 import { hasStrings, type Instrument, type PlaySettings, type StringInstrument } from './messages';
 import { all, child, children, make, textOf } from './xml';
 
@@ -42,13 +42,24 @@ function transpositionOf(part: Element): number | null {
     return transpose ? (Number(textOf(transpose, 'chromatic')) || 0) + (Number(textOf(transpose, 'octave-change')) || 0) * 12 : null;
 }
 
+/** Leaves room for corrections, which reach only one of two copies. */
+const isMostlyIn = (keys: string[], others: { has(key: string): boolean }) => keys.filter(key => others.has(key)).length >= 0.8 * keys.length;
+
 /**
  * Many files have a second staff with the same music as tablature, which would
  * sound twice. Its positions move to the notes, and the staff goes.
  */
 function mergeTablature(part: Element) {
-    const tabs = new Set(all(part, 'clef').flatMap(c => (textOf(c, 'sign') === 'TAB' ? [clefStaff(c)] : [])));
-    if (!tabs.size || !all(part, 'note').some(note => !tabs.has(staffOf(note)) && !isRest(note))) return;
+    const clefs = all(part, 'clef');
+    const tabs = new Set(clefs.map(clefStaff).filter(staff => clefs.every(c => clefStaff(c) !== staff || textOf(c, 'sign') === 'TAB')));
+    if (!tabs.size) return;
+    // Only if it is the same music. Otherwise some of it would be lost.
+    const starts = { tab: new Set<string>(), other: new Set<string>() };
+    for (const [bar, measure] of children(part, 'measure').entries()) {
+        for (const { start, notes } of readBar(measure).voices.flatMap(v => v.events))
+            for (const note of notes) if (!isRest(note)) starts[tabs.has(staffOf(note)) ? 'tab' : 'other'].add(`${bar}/${start}`);
+    }
+    if (!isMostlyIn([...starts.tab], starts.other)) return;
     for (const measure of children(part, 'measure')) {
         const bar = readBar(measure);
         const events = bar.voices.flatMap(v => v.events);
@@ -64,7 +75,7 @@ function mergeTablature(part: Element) {
         writeBar(measure, bar);
         for (const clef of all(measure, 'clef')) if (tabs.has(clefStaff(clef))) clef.remove();
         for (const direction of children(measure, 'direction')) if (tabs.has(staffOf(direction))) direction.remove();
-        for (const staves of all(measure, 'staves')) staves.textContent = String(Math.max(1, Number(staves.textContent) - tabs.size));
+        for (const staves of all(measure, 'staves')) staves.textContent = String(Number(staves.textContent) - [...tabs].filter(t => t <= Number(staves.textContent)).length);
         // The staves that stay are counted from 1 again.
         const numberNow = (staff: number) => staff - [...tabs].filter(t => t < staff).length;
         for (const staff of all(measure, 'staff')) staff.textContent = String(numberNow(Number(staff.textContent)));
@@ -104,11 +115,12 @@ function mergeTablatureParts(score: Element) {
     const others = parts.filter(p => !isTab(p)).map(notesOf);
     for (const tab of parts.filter(isTab)) {
         const notes = [...notesOf(tab)];
-        const twins = others.find(other => notes.length && notes.every(([key]) => other.has(key)));
+        const twins = others.find(other => notes.length && isMostlyIn(notes.map(([key]) => key), other));
         if (!twins) continue;
         for (const [key, note] of notes) {
             const position = readPosition(note);
-            if (position && !readPosition(twins.get(key)!)) writePosition(twins.get(key)!, position);
+            const twin = twins.get(key);
+            if (position && twin && !readPosition(twin)) writePosition(twin, position);
         }
         all(score, 'score-part').find(p => p.getAttribute('id') === tab.getAttribute('id'))?.remove();
         tab.remove();
@@ -134,30 +146,65 @@ function setProgram(part: Element, program: number) {
  * because voices can share it. Those in "fixed" stay as they are.
  */
 function positionsFor(groups: Element[][][], sounds: number[][], tuning: number[], fixed: (Position | undefined)[][]): (Position | null)[][] {
-    let positions = findPositions(sounds, tuning, fixed);
-    // alphaTab takes the fret of a tied note from the note before, so both need the same string.
-    type At = [group: number, note: number];
-    const ties: [from: At, to: At][] = [];
-    const open = new Map<number, At>();
-    for (const [g, group] of groups.entries()) {
-        for (const [i, notes] of group.entries()) {
-            const from = open.get(sounds[g][i]);
-            if (from && notes.some(n => hasTie(n, 'stop'))) ties.push([from, [g, i]]);
-            if (notes.some(n => hasTie(n, 'start'))) open.set(sounds[g][i], [g, i]);
+    const positions = findPositions(sounds, tuning, fixed);
+    const chains = tiedNotes(groups, sounds);
+    if (!chains.length) return positions;
+    const taken = groups.map(() => new Set<number>());
+    for (const chain of chains) {
+        const [g, i] = chain[0];
+        const wanted = positions[g][i];
+        if (!wanted) continue;
+        // The string has to be free wherever the note goes on.
+        const free = tuning.flatMap((open, s) => {
+            const fret = sounds[g][i] - open;
+            return fret >= 0 && fret <= LAST_FRET && !chain.some(([at]) => taken[at].has(s + 1)) ? [{ string: s + 1, fret }] : [];
+        });
+        const position = free.find(p => p.string === wanted.string) ?? free.sort((a, b) => Math.abs(a.fret - wanted.fret) - Math.abs(b.fret - wanted.fret))[0];
+        for (const [at, note] of chain) {
+            if (position) taken[at].add(position.string);
+            fixed[at] = fixed[at].map(p => (p && p.string === position?.string ? undefined : p));
+            fixed[at][note] = position;
         }
     }
-    let isMoved = false;
-    for (const [from, [g, i]] of ties) {
-        const position = positions[from[0]][from[1]];
-        if (!position) continue;
-        isMoved ||= positions[g][i]?.string !== position.string;
-        fixed[g] = fixed[g].map(p => (p?.string === position.string ? undefined : p));
-        positions[g][i] = fixed[from[0]][from[1]] = fixed[g][i] = position;
+    const result = findPositions(sounds, tuning, fixed);
+    for (const chain of chains) for (const [g, i] of chain) result[g][i] = fixed[chain[0][0]][chain[0][1]] ?? null;
+    return result;
+}
+
+type At = [group: number, note: number];
+const isTied = (note: Element, type: 'start' | 'stop') => [...children(note, 'tie'), ...all(note, 'tied')].some(t => t.getAttribute('type') === type);
+
+/** Notes that are tied to each other. alphaTab also ties a note to the next one in its voice if only the first has the sign. */
+function tiedNotes(groups: Element[][][], sounds: number[][]): At[][] {
+    let open: { voice: string; sound: number; group: number; chain: { all: At[] } }[] = [];
+    const before = new Map<string, number>();
+    const chains = new Set<{ all: At[] }>();
+    for (const [g, group] of groups.entries()) {
+        const begun: typeof open = [];
+        const voices = new Set<string>();
+        for (const [i, notes] of group.entries()) {
+            const sound = sounds[g][i];
+            const chain: { all: At[] } = { all: [[g, i]] };
+            const voiceOf = (n: Element) => `${staffOf(n)}/${textOf(n, 'voice') || 1}`;
+            for (const note of notes) {
+                const voice = voiceOf(note);
+                voices.add(voice);
+                const fits = open.filter(o => o.sound === sound && (isTied(note, 'stop') || (o.voice === voice && o.group === before.get(voice))));
+                const from = fits.find(o => o.voice === voice) ?? fits.at(-1);
+                if (!from) continue;
+                open = open.filter(o => o !== from);
+                if (from.chain === chain) continue;
+                chain.all = [...from.chain.all, ...chain.all];
+                chains.delete(from.chain);
+                for (const o of [...open, ...begun]) if (o.chain === from.chain) o.chain = chain;
+            }
+            if (chain.all.length > 1) chains.add(chain);
+            for (const note of notes) if (isTied(note, 'start')) begun.push({ voice: voiceOf(note), sound, group: g, chain });
+        }
+        open = [...open.filter(o => !begun.some(b => b.voice === o.voice && b.sound === o.sound)), ...begun];
+        for (const voice of voices) before.set(voice, g);
     }
-    // The other notes make room.
-    if (isMoved) positions = findPositions(sounds, tuning, fixed);
-    for (const [from, [g, i]] of ties) positions[g][i] = positions[from[0]][from[1]];
-    return positions;
+    return [...chains].map(c => c.all).sort((a, b) => a[0][0] - b[0][0]);
 }
 
 /** Expects the bars in the order in which they are played. Returns the score with strings and frets. */
@@ -167,6 +214,7 @@ export function addStrings(xml: string, instrument: StringInstrument): string {
     mergeTablatureParts(doc.documentElement);
     for (const part of all(doc.documentElement, 'score-part')) setProgram(part, program);
     for (const part of children(doc.documentElement, 'part')) {
+        if (all(part, 'clef').some(c => textOf(c, 'sign') === 'percussion')) continue;
         mergeTablature(part);
         const measures = children(part, 'measure');
         const [clef] = all(part, 'clef');
