@@ -129,9 +129,9 @@ export class Follower {
     private readonly cells: number;
     private readonly barCells: number[];
     /**
-     * For each bar, the bars that the player may jump to from there. Music
-     * repeats itself, and a bar that begins like one of the next few would only
-     * cause confusion.
+     * For each bar, the bars that a jump to anywhere may lead to. Music repeats
+     * itself, and a bar that begins like one of the next few would only cause
+     * confusion. Jumps to a bar nearby do not use this list.
      */
     private readonly targets: number[][];
     private readonly skipCells: { from: number; to: number }[];
@@ -139,6 +139,8 @@ export class Follower {
     private readonly speeds: number[];
     private rows: Float64Array[];
     private spare: Float64Array[];
+    /** The cells that are possible at any tempo, in order. All others can be passed over. */
+    private live: number[] = [];
 
     constructor(piece: Piece, rate: number) {
         this.shrink = Math.max(1, Math.round(rate / 12000));
@@ -201,7 +203,9 @@ export class Follower {
         this.start = this.place = this.cellOf(tick);
         for (const row of this.rows) row.fill(0);
         // Just before the note, so that it still has to be heard.
-        this.rows[0][Math.max(0, this.start - 1)] = 1;
+        const waiting = Math.max(0, this.start - 1);
+        this.rows[0][waiting] = 1;
+        this.live = [waiting];
         this.limit = Infinity;
     }
 
@@ -276,10 +280,10 @@ export class Follower {
             const struck = new Float32Array(BANDS);
             let isNew = false;
             while (sorted[from] && now - sorted[from].start > 8 * ticksPerSecond) from++;
-            for (let i = from; i < sorted.length && Math.round(sorted[i].start / CELL) <= cell; i++) {
+            for (let i = from; i < sorted.length && this.cellOf(sorted[i].start) <= cell; i++) {
                 const { midi, start, end } = sorted[i];
                 const tone = tones.get(midi)!;
-                if (Math.round(start / CELL) === cell) {
+                if (this.cellOf(start) === cell) {
                     addTo(struck, tone, 1);
                     isNew = true;
                 }
@@ -360,31 +364,43 @@ export class Follower {
         const freshPlaces = new Float64Array(count + 1);
         const oldPlaces = new Float64Array(count + 1);
         const reaches = this.speeds.map(speed => (speed ? Math.max(1, Math.round((fresh / this.frame) * speed)) : 0));
+        const possible = new Uint8Array(cells);
         for (const [r, row] of this.rows.entries()) {
+            const reach = reaches[r];
             for (let cell = 0; cell < cells; cell++) {
                 const p = row[cell];
                 if (p === 0) continue;
                 if (p < SMALL) row[cell] = 0;
-                else (since[cell] < reaches[r] ? freshPlaces : oldPlaces)[eventAt[cell]] += p;
+                else {
+                    (since[cell] < reach ? freshPlaces : oldPlaces)[eventAt[cell]] += p;
+                    possible[cell] = 1;
+                }
             }
         }
+        this.live = [];
+        for (let cell = 0; cell < cells; cell++) if (possible[cell]) this.live.push(cell);
         const silent = Math.exp(-surprise * clarity);
         // How well each event fits, just after its notes start and later on.
         const fits = this.expected.map(({ held, struck }) => {
             const whenFresh = new Float64Array(count + 1);
             const whenOld = new Float64Array(count + 1);
+            let sumFresh = 0;
+            let sumOld = 0;
             for (let e = 0; e < count; e++) {
                 if (!freshPlaces[e] && !oldPlaces[e]) continue;
                 const fit = Math.exp(weight * dot(shape, held[e]));
                 const notes = struck[e];
                 whenOld[e] = fit * silent;
                 whenFresh[e] = notes ? fit * Math.exp(start * (clarity * dot(riseShape, notes) - expected)) : whenOld[e];
+                sumFresh += freshPlaces[e] * whenFresh[e];
+                sumOld += oldPlaces[e] * whenOld[e];
             }
             // Before the first note there should be silence.
             whenFresh[count] = whenOld[count] = silent;
-            return { whenFresh, whenOld };
+            const all = sumFresh + freshPlaces[count] * silent + (sumOld + oldPlaces[count] * silent);
+            return { whenFresh, whenOld, all };
         });
-        const all = fits.map(({ whenFresh, whenOld }) => dot(freshPlaces, whenFresh) + dot(oldPlaces, whenOld));
+        const all = fits.map(fit => fit.all);
         const total = all.reduce((sum, v, i) => sum + v * chances[i], 0);
         const freshFit = new Float64Array(count + 1);
         const oldFit = new Float64Array(count + 1);
@@ -393,8 +409,9 @@ export class Follower {
             addTo(oldFit, whenOld, chances[i] / total);
         }
         for (const [r, row] of this.rows.entries()) {
-            for (let cell = 0; cell < cells; cell++) {
-                if (row[cell] !== 0) row[cell] *= (since[cell] < reaches[r] ? freshFit : oldFit)[eventAt[cell]];
+            const reach = reaches[r];
+            for (const cell of this.live) {
+                row[cell] *= (since[cell] < reach ? freshFit : oldFit)[eventAt[cell]];
             }
         }
         // The player may change between one hand and both at any time.
@@ -412,7 +429,7 @@ export class Follower {
     /** Moves every possibility on by one frame. */
     private move(clarity: number) {
         const { tempoChange, pause, wait, resume, near, far, skip } = tuning;
-        const { rows, spare, cells, speeds } = this;
+        const { rows, spare, cells, speeds, live } = this;
         for (const row of spare) row.fill(0);
         const still = spare[0];
         const playing = speeds.length - 1;
@@ -423,7 +440,7 @@ export class Follower {
             const faster = spare[Math.min(playing, r + 1)];
             const whole = Math.floor(speeds[r]);
             const part = speeds[r] - whole;
-            for (let cell = 0; cell < cells; cell++) {
+            for (const cell of live) {
                 const p = row[cell];
                 if (p === 0) continue;
                 still[cell] += p * pause;
@@ -481,7 +498,7 @@ export class Follower {
     private best(): Heard {
         const { cells, rows } = this;
         const sum = new Float64Array(cells + 1);
-        for (const row of rows) for (let cell = 0; cell < cells; cell++) sum[cell + 1] += row[cell];
+        for (const row of rows) for (const cell of this.live) sum[cell + 1] += row[cell];
         for (let cell = 0; cell < cells; cell++) sum[cell + 1] += sum[cell];
         // The stretch of one quarter note with the highest probability.
         const reach = Math.min(cells, 960 / CELL);
@@ -530,7 +547,7 @@ function addTo(sum: Numbers, values: Numbers, factor: number) {
     for (let i = 0; i < sum.length; i++) sum[i] += values[i] * factor;
 }
 
-function dot(a: Numbers, b: Numbers): number {
+function dot(a: Float32Array, b: Float32Array): number {
     let sum = 0;
     for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
     return sum;
@@ -571,10 +588,9 @@ function powerSpectrum(samples: Float32Array, window: Float32Array): Float32Arra
     }
     for (let size = 2; size <= n; size *= 2) {
         const half = size / 2;
-        const angle = (-2 * Math.PI) / size;
         for (let k = 0; k < half; k++) {
-            const c = Math.cos(angle * k);
-            const s = Math.sin(angle * k);
+            const c = COS[k * (n / size)];
+            const s = SIN[k * (n / size)];
             for (let i = k; i < n; i += size) {
                 const j = i + half;
                 const x = re[j] * c - im[j] * s;
@@ -590,3 +606,8 @@ function powerSpectrum(samples: Float32Array, window: Float32Array): Float32Arra
     for (let i = 0; i < n / 2; i++) power[i] = (re[i] * re[i] + im[i] * im[i]) / (n * n);
     return power;
 }
+
+/** For the Fourier transform: the first half turn of the circle, in steps of one sample. */
+const turns = Float64Array.from({ length: SIZE / 2 }, (_, k) => (-2 * Math.PI * k) / SIZE);
+const COS = turns.map(Math.cos);
+const SIN = turns.map(Math.sin);

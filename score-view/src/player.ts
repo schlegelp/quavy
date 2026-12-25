@@ -265,7 +265,7 @@ const DELAY = 0.15;
 function follow() {
     if (!api.score || !state.timeline || state.stopListening) return;
     api.pause();
-    const start = state.bars[barAt(clock.tick)]?.start ?? 0;
+    const start = state.bars[barAt(clock.tick)].start;
     Object.assign(clock, { tick: start, running: false });
     let begun = false;
     const onHeard = ({ tick, ticksPerSecond, certainty }: Heard) => {
@@ -291,7 +291,7 @@ function stopFollowing() {
     showStatus('');
     showMode();
     // The next start, in either way, goes on from here, or from the top after the end.
-    const atEnd = clock.tick >= (state.bars.at(-1)?.end ?? 0) - 960;
+    const atEnd = clock.tick >= state.bars.at(-1)!.end - 960;
     Object.assign(clock, { tick: atEnd ? 0 : clock.tick, running: false });
     api.tickPosition = clock.tick;
 }
