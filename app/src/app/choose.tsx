@@ -1,10 +1,10 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { putInCollection } from '../collections';
 import { attempt } from '../dialogs';
-import { search, usePieces } from '../library';
+import { type Piece, search, usePieces } from '../library';
 import { SearchField } from '../SearchField';
 import { colours, quietStyle } from '../theme';
 
@@ -23,27 +23,31 @@ export default function Choose() {
                 keyExtractor={piece => piece.id}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ paddingBottom: 24 + bottom }}
-                renderItem={({ item }) => {
-                    const isIn = item.collections.includes(name);
-                    return (
-                        <Pressable
-                            accessibilityRole="checkbox"
-                            accessibilityState={{ checked: isIn }}
-                            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-                            onPress={() => attempt('Could not change the collection', () => putInCollection(item.id, name, !isIn))}
-                        >
-                            <View style={[styles.box, isIn && styles.checked]}>{isIn && <Text style={styles.tick}>✓</Text>}</View>
-                            <View style={styles.words}>
-                                <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
-                                {!!item.composer && <Text style={quietStyle} numberOfLines={1}>{item.composer}</Text>}
-                            </View>
-                        </Pressable>
-                    );
-                }}
+                renderItem={({ item }) => <Row piece={item} name={name} />}
             />
         </View>
     );
 }
+
+/** Drawn again only when its own piece changes. */
+const Row = memo(function Row({ piece, name }: { piece: Piece; name: string }) {
+    const { id, title, composer, collections } = piece;
+    const isIn = collections.includes(name);
+    return (
+        <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: isIn }}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+            onPress={() => attempt('Could not change the collection', () => putInCollection(id, name, !isIn))}
+        >
+            <View style={[styles.box, isIn && styles.checked]}>{isIn && <Text style={styles.tick}>✓</Text>}</View>
+            <View style={styles.words}>
+                <Text style={styles.title} numberOfLines={2}>{title}</Text>
+                {!!composer && <Text style={quietStyle} numberOfLines={1}>{composer}</Text>}
+            </View>
+        </Pressable>
+    );
+});
 
 const styles = StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
