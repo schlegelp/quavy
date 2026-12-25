@@ -104,7 +104,7 @@ Photos are left out unless the user adds them. Much sheet music is under copyrig
 - **Actions:** follow homr's issue [#272](https://github.com/liebharc/homr/issues/272), where someone else asked this on 23 December 2026, instead of opening our own. Don't write emails about licences; homr asks for that. No iPhone release before there is an answer. Add our own store permission before accepting outside contributions.
 - **Credits:** the app has a screen for them ("About", at the top of the library). It names homr and its models in the words that homr asks for, and has the licence texts of all libraries in the Android app.
 - **alphaTab** wants its small "♪ alphaTab.net" note to stay visible in the score. [Credits elsewhere don't replace it](https://alphatab.net/docs/attribution), so don't hide, cover or crop it.
-- **Before any public release:** publish the source, and link to it from the "About" screen. The iPhone version contains other libraries, so it needs its own list of licences.
+- **Before any public release:** publish the source. The "About" screen links to the GitHub repository, which is still private. The iPhone version contains other libraries, so it needs its own list of licences.
 - **Training data:** homr says it is an open question whether the terms of the training data carry over to the models. Part of the starting point was trained on ImageNet, which is for non-commercial research. The risk is smaller for a free app than for a paid one, but not zero.
 
 This is a reading of the published terms, not legal advice.

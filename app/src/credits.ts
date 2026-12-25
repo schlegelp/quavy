@@ -11,6 +11,8 @@ export interface Credit {
 export const HOMR = 'Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0';
 export const HOMR_MODELS = 'homr model weights by the homr contributors, https://github.com/liebharc/homr, licensed under CC BY-SA 4.0';
 
+export const SOURCE = 'https://github.com/schlegelp/clefcatch';
+
 export const credits: { title: string; items: Credit[] }[] = [
     {
         title: 'Reading sheet music',

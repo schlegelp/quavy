@@ -3,10 +3,11 @@ import { router } from 'expo-router';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../Button';
-import { type Credit, credits } from '../credits';
+import { type Credit, credits, SOURCE } from '../credits';
 import { messageOf, tell } from '../dialogs';
 import { colours, nameStyle, quietStyle } from '../theme';
 
+const open = (url: string) => Linking.openURL(url).catch(error => tell('Could not open the website', messageOf(error)));
 const showLicence = (name: string) => router.push({ pathname: '/licence', params: { name } });
 
 export default function About() {
@@ -16,11 +17,14 @@ export default function About() {
             <View style={styles.item}>
                 <Text style={styles.app}>Clefcatch {Constants.expoConfig?.version}</Text>
                 <Text style={styles.text}>
-                    Copyright © 2026 the authors of Clefcatch. This is free software: you may use it, change it and pass it on under the terms of the GNU Affero
+                    Copyright © 2026 Philipp Schlegel. This is free software: you may use it, change it and pass it on under the terms of the GNU Affero
                     General Public License, version 3 (AGPL-3.0). It comes without any warranty.
                 </Text>
-                {/* homr has the same licence. */}
-                <Link label="Licence" of="Clefcatch" onPress={() => showLicence('homr')} />
+                <View style={styles.links}>
+                    <Link label="Source code" of="Clefcatch" onPress={() => open(SOURCE)} />
+                    {/* homr has the same licence. */}
+                    <Link label="Licence" of="Clefcatch" onPress={() => showLicence('homr')} />
+                </View>
             </View>
             <Text style={styles.text}>Clefcatch would not exist without the work of many others, who share it with everyone. Thank you!</Text>
             {credits.map(({ title, items }) => (
@@ -50,7 +54,7 @@ function Item({ item: { name, text, url, licence } }: { item: Credit }) {
             <Text style={nameStyle}>{name}</Text>
             <Text style={styles.text}>{text}</Text>
             <View style={styles.links}>
-                <Link label="Website" of={name} onPress={() => Linking.openURL(url).catch(error => tell('Could not open the website', messageOf(error)))} />
+                <Link label="Website" of={name} onPress={() => open(url)} />
                 {licence && <Link label="Licence" of={name} onPress={() => showLicence(licence)} />}
             </View>
         </View>
