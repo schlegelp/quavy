@@ -165,7 +165,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 | Reading in the background | Built. The piece is in the library at once, and its title, composer and collections can be edited while it is read. Several scans wait in line. Reading goes on when the user leaves the app or the screen turns off, with a notification that shows the progress. If Android ends the app anyway, reading starts again next time |
 | Reading the title and composer | Built. Only fills in what the user has left empty. Not for pieces that were scanned before, and only for Latin script |
 | Seeing the photos of a scan again | Built. The top of the first photo is shown above the title and composer in the details. A tap opens all photos, with zoom |
-| Speed that fits the piece | Built. In this order: what the user chose, the tempo in the file, the mark printed on the page ("Andante", "= 80"), and otherwise a calm speed that depends on the time signature and how dense the notes are. The text model does not see which note a number counts, so this comes from the time signature. All 34 marks that were read on 57 test pages were picked out |
+| Speed that fits the piece | Built. In this order: what the user chose, the tempo in the file, the mark printed on the page ("Andante", "= 80"), and otherwise a calm speed that depends on the time signature and how dense the notes are. The text model does not see which note a number counts, so this comes from the time signature. On 57 test pages it picked out all 35 marks that had been read, but missed the number of one, which was printed a little apart |
 | PDF import | Not yet |
 | iPhone | Not yet |
 
