@@ -259,7 +259,8 @@ export function addStrings(xml: string, instrument: StringInstrument): string {
             }
             for (const { time, group } of moments.sort((a, b) => a.time - b.time)) {
                 groups.push(group);
-                times.push({ start: barStart + time, ends: group.map(shared => Math.max(...shared.map(n => ends.get(n)!))) });
+                // Grace notes come half a unit early, but must not count as still sounding.
+                times.push({ start: barStart + Math.ceil(time), ends: group.map(shared => Math.max(...shared.map(n => ends.get(n)!))) });
             }
             barStart += barLength(bar);
         }

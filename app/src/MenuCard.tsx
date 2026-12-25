@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { makeStyles, useTexts } from './theme';
 
 export interface Choice {
@@ -41,19 +41,22 @@ export function MenuCard({ title, choices, style, onClose }: Props) {
                         <Text style={texts.quiet} numberOfLines={1}>{title}</Text>
                     </View>
                 )}
-                {choices.map(({ label, isDanger, onPress }, i) => (
-                    <Pressable
-                        key={label}
-                        accessibilityRole="menuitem"
-                        style={({ pressed }) => [styles.choice, { height: rows.choice }, (i > 0 || title !== undefined) && styles.next, pressed && styles.pressed]}
-                        onPress={() => {
-                            onClose();
-                            onPress();
-                        }}
-                    >
-                        <Text style={[styles.label, isDanger && styles.danger]}>{label}</Text>
-                    </Pressable>
-                ))}
+                {/* With large text on a small screen, there may not be room for all. */}
+                <ScrollView style={styles.rows} bounces={false}>
+                    {choices.map(({ label, isDanger, onPress }, i) => (
+                        <Pressable
+                            key={label}
+                            accessibilityRole="menuitem"
+                            style={({ pressed }) => [styles.choice, { height: rows.choice }, (i > 0 || title !== undefined) && styles.next, pressed && styles.pressed]}
+                            onPress={() => {
+                                onClose();
+                                onPress();
+                            }}
+                        >
+                            <Text style={[styles.label, isDanger && styles.danger]}>{label}</Text>
+                        </Pressable>
+                    ))}
+                </ScrollView>
             </View>
         </>
     );
@@ -61,7 +64,8 @@ export function MenuCard({ title, choices, style, onClose }: Props) {
 
 const useStyles = makeStyles(colours => ({
     behind: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(28, 28, 30, 0.25)' },
-    menu: { position: 'absolute', minWidth: 240, maxWidth: '85%', borderRadius: 14, backgroundColor: colours.card, overflow: 'hidden', boxShadow: '0 4px 16px rgba(0, 0, 0, 0.2)' },
+    menu: { position: 'absolute', minWidth: 240, maxWidth: '85%', maxHeight: '85%', borderRadius: 14, backgroundColor: colours.card, overflow: 'hidden', boxShadow: '0 4px 16px rgba(0, 0, 0, 0.2)' },
+    rows: { flexGrow: 0 },
     title: { paddingHorizontal: 20, justifyContent: 'center' },
     choice: { paddingHorizontal: 20, justifyContent: 'center' },
     next: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colours.line },

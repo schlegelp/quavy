@@ -32,6 +32,12 @@ export const writeScore = (doc: Document) =>
 
 function unifyUnits(measures: Element[]) {
     let divisions = 1;
+    if (measures.length && !measures.some(m => all(m, 'divisions').length)) {
+        // Every file should have them. Without, a quarter note is one unit.
+        const attributes = all(measures[0], 'attributes')[0] ?? make(measures[0], 'attributes');
+        if (!attributes.parentElement) measures[0].prepend(attributes);
+        attributes.prepend(make(attributes, 'divisions', '1'));
+    }
     for (const el of measures.flatMap(m => [...m.getElementsByTagName('*')])) {
         if (el.tagName === 'divisions') {
             divisions = Number(el.textContent) || 1;

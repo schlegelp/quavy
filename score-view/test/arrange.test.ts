@@ -171,6 +171,22 @@ describe('arranging for guitar', () => {
         const { tempo } = arrange(source, 'simple', null, 'Allegro');
         expect(tempo).toBe(unfold(source, 'Allegro').tempo);
     });
+    it('keeps a melody that begins in the left hand', () => {
+        const low = play('C3', 8, 2).replace('<voice>2</voice>', '<voice>5</voice>');
+        const line = ['E4', 'F4', 'G4', 'A4'].map(n => play(n, 2, 2).replace('<voice>2</voice>', '<voice>6</voice>')).join('');
+        const { voices } = read(arrange(piano([low + back + line]), 'simple', null).xml);
+        expect(voices.map(v => v.length)).toEqual([4, 1]);
+    });
+    it('goes on with another voice of the right hand where the melody rests', () => {
+        const rest = '<note><rest/><duration>4</duration><voice>1</voice><type>half</type><staff>1</staff></note>';
+        const second = '<forward><duration>4</duration></forward>' + play('A4', 4, 1).replace('<voice>1</voice>', '<voice>3</voice>');
+        const { voices } = read(arrange(piano([play('E5', 4, 1) + rest + back + second + back + play('C3', 8, 2)]), 'simple', null).xml);
+        expect(voices[0].map(e => e.split(':')[0])).toEqual(['0', '4']);
+    });
+    it('reads files without units', () => {
+        const source = piano([bar(play('E5', 4, 1), play('C3', 4, 2)).replace('<duration>8', '<duration>4')]).replace('<divisions>2</divisions>', '');
+        expect(read(arrange(source, 'full', null).xml).length).toBe(8);
+    });
     it('shows the speed mark of a scan', () => {
         expect(arrange(piano([bar(melody, broken)]), 'simple', null, 'Andante').xml).toContain('<words>Andante</words>');
     });

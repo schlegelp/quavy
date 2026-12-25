@@ -2,7 +2,7 @@ import { defaultSettings, type FromView, type PlaySettings, type ToView, type Ve
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../Button';
 import { Chip, ChipField } from '../../Chip';
@@ -74,7 +74,7 @@ export default function ArrangeForGuitar() {
     const button = <Button kind="main" label="Add to library" disabled={!isReady} onPress={add} />;
     return (
         <View style={[styles.screen, isWide && styles.wide, { paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}>
-            <View style={[styles.choices, isWide && styles.beside]}>
+            <ScrollView style={isWide ? styles.beside : styles.above} contentContainerStyle={styles.choices}>
                 <ChipField label="Version" isChoice>
                     {(Object.keys(versions) as Version[]).map(v => (
                         <Chip key={v} role="radio" label={versions[v]} isChosen={v === version} onPress={() => choose(v, semitones)} />
@@ -93,7 +93,7 @@ export default function ArrangeForGuitar() {
                     ))}
                 </ChipField>
                 {isWide && button}
-            </View>
+            </ScrollView>
             <View style={styles.score}>{xml !== null && isFocused && <ScoreView onMessage={onMessage} />}</View>
             {!isWide && <View style={styles.actions}>{button}</View>}
         </View>
@@ -104,7 +104,8 @@ const useStyles = makeStyles(colours => ({
     screen: { flex: 1 },
     wide: { flexDirection: 'row' },
     choices: { padding: 16, gap: 12 },
-    beside: { width: 250 },
+    above: { flexGrow: 0 },
+    beside: { flexGrow: 0, width: 250 },
     score: { flex: 1, borderTopWidth: 1, borderColor: colours.line },
     actions: { padding: 12, backgroundColor: colours.panel }
 }));

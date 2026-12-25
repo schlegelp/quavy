@@ -59,6 +59,18 @@ function mergeInto(target: Voice, from: Voice, sameLength: boolean) {
     }
 }
 
+/** Where the melody is silent, another voice of the same hand goes on with it. */
+function fillRests(target: Voice, from: Voice) {
+    for (const event of from.events) {
+        if (!sounding(event).length || event.isGrace) continue;
+        const end = event.start + event.length;
+        const rests = target.events.filter(e => !e.isGrace && !sounding(e).length && e.start >= event.start && e.start + e.length <= end);
+        if (rests.reduce((sum, e) => sum + e.length, 0) !== event.length) continue;
+        target.events.splice(target.events.indexOf(rests[0]), rests.length, { ...event });
+        event.notes = [];
+    }
+}
+
 function copyLength(from: Element, to: Element) {
     remove(to, 'duration', 'type', 'dot', 'time-modification');
     for (const name of ['duration', 'type', 'dot', 'time-modification']) for (const el of children(from, name)) insert(to, el.cloneNode(true) as Element);
@@ -78,10 +90,13 @@ function takeApart(measures: Element[], staves: number[], state: State): Bar {
     // While a singer rests, the right hand of the piano has the melody. The left hand never does, so that its low notes stay together.
     const highest = count === 1 ? 1 : Math.min(...staffs.filter(s => s < count));
     const lowest = Math.max(...staffs.filter(s => s > highest || count === 1 || highest === Infinity), 0);
-    const upper = on(highest).sort((a, b) => meanPitch(b) - meanPitch(a))[0] ?? null;
+    // A melody can also begin in the left hand, above another voice.
+    const isAbove = highest === Infinity && on(lowest).length > 1;
+    const upper = on(isAbove ? lowest : highest).sort((a, b) => meanPitch(b) - meanPitch(a))[0] ?? null;
     const lower = on(lowest).filter(v => v !== upper).sort((a, b) => meanPitch(a) - meanPitch(b))[0] ?? null;
     const others = playing.map(v => v.voice).filter(v => v !== upper && v !== lower);
     for (const voice of others) {
+        if (upper && on(highest).includes(voice)) fillRests(upper, voice);
         if (upper) mergeInto(upper, voice, true);
         if (lower) mergeInto(lower, voice, false);
         // It has a place of its own only for notes. Rests would just fill the page.
@@ -468,10 +483,12 @@ const controls = ['tempo', 'dacapo', 'dalsegno', 'segno', 'coda', 'tocoda', 'fin
 /** Repeats, jumps and speeds count for all parts, but may be written in only one of them. The others are about to go. */
 function signsFromOthers(own: Extra[], others: Element[]): Extra[] {
     const isElement = (e: Extra) => e.node.nodeType === 1;
-    const kindsOf = ({ node }: Extra) => {
+    const kindsOf = ({ at, node }: Extra) => {
         const el = node as Element;
         if (el.tagName === 'barline') return all(el, 'repeat').length || all(el, 'ending').length ? [`barline ${el.getAttribute('location') ?? 'right'}`] : [];
-        return controls.filter(name => all(el, 'sound').some(s => s.hasAttribute(name)));
+        const sounds = el.tagName === 'sound' ? [el] : all(el, 'sound');
+        // The speed can change more than once in a bar.
+        return controls.filter(name => sounds.some(s => s.hasAttribute(name))).map(name => (name === 'tempo' ? `${name} ${at}` : name));
     };
     const known = new Set(own.filter(isElement).flatMap(kindsOf));
     let result = [...own];

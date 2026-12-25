@@ -62,6 +62,11 @@ describe('preparing a score for strings', () => {
         expect(staff).toMatchObject({ showTablature: true, showStandardNotation: true, standardNotationLineCount: 5 });
         expect(staff.tuning).toEqual(guitar);
     });
+    it('does not take a grace note for a long one', () => {
+        const grace = note('G', 4).replace('<duration>1</duration>', '').replace('<note>', '<note><grace/>');
+        const { notes } = load(score(clef('G'), note('A', 4) + grace + note('A', 4)));
+        expect(notes.map(n => [7 - n.string, n.fret])).toEqual([[3, 2], [3, 0], [3, 2]]);
+    });
     it('does not shift twice when the clef or the file says so already', () => {
         const low = note('C', 3) + note('E', 3) + note('G', 3) + note('C', 4);
         expect(load(score(clef('G', '<clef-octave-change>-1</clef-octave-change>'), low)).notes.map(n => n.realValue)).toEqual([48, 52, 55, 60]);
