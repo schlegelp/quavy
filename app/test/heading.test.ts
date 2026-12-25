@@ -39,12 +39,41 @@ describe('title and composer above the music', () => {
         expect(names(line('Sonatine', 30, 12, 3), ...pieces).composer).toBe('L. van Beethoven');
     });
     it('is not confused by titles that look like something else', () => {
-        for (const title of ['Für Elise', 'English Suite II: Bourrée', 'Piano Sonata', 'Lyric Piece', 'Arrival', 'Music of the Night', 'Allegretto']) expect(names(line(title, 30, 12, 3)).title).toBe(title);
+        for (const title of ['Für Elise', 'English Suite II: Bourrée', 'Piano Sonata', 'Lyric Piece', 'Arrival', 'Music of the Night', 'Allegretto', 'Water Music: Air', 'Musica de Camara', 'No. 5 Mazurka', 'Nr. 1 Der Wanderer', '(Sittin On) The Dock of the Bay', 'Side by Side']) expect(names(line(title, 30, 12, 3)).title).toBe(title);
+    });
+    it('tells credits apart, also on one line', () => {
+        const of = (text: string) => names(line('Home', 30, 16, 3.4), right(text, 8)).composer;
+        for (const text of ['Music by Ann Lee, Words by Bo Hill', 'Words by Bo Hill, Music by Ann Lee', 'Music by Ann Lee Arranged by Ed Stone', 'Musik: Ann Lee, Text: Bo Hill', 'Text und Musik: Ann Lee', 'Komp.: Ann Lee', 'Comp. Ann Lee', 'by Ann Lee, arr. Ed Stone', 'Written by ANN LEE', 'Musica di Ann Lee', 'Words andM ic by ANN LEE']) expect(of(text), text).toBe('Ann Lee');
+        for (const text of ['Copyright 1920 by G. Schirmer', 'As recorded by ADELE', 'Fingered by Ed Stone', "Arr'd by Ed Stone", 'Arr. Ed Stone', 'Übertragen von Ed Stone', '© 1999 Big Publisher']) expect(of(text), text).toBe('');
+        expect(names(line('Home', 30, 16, 3.4), line('The Sound of Music: Act One', 30, 12)).composer).toBe('');
+        expect(names(line('Home', 30, 16, 3.4), right('Music by', 10), right('Moderately', 8)).composer).toBe('');
+    });
+    it('passes over other text at the right edge', () => {
+        for (const text of ['Easy Piano', 'Full Score', 'Intermediate', 'Swing', 'Violin', 'From Frozen', 'Op. 9 No. 2', 'BWV 846', 'Anh. 41 (375g)']) {
+            expect(names(line('Home', 30, 16, 3.4), right(text, 14), right('Gabriel Fauré', 8)).composer, text).toBe('Gabriel Fauré');
+            expect(names(line('Home', 30, 16, 3.4), right(text, 14)).composer, text).toBe('');
+        }
+    });
+    it('knows many kinds of names', () => {
+        const of = (text: string) => names(line('Home', 30, 16, 3.4), right(text, 8)).composer;
+        const kept = ["Vincent d'Indy", 'Joaquim dos Santos', 'Cornelis ten Holt', 'Per Nørgård', 'Anh Tran', 'Johann Strauss II', 'S. D. S. & J. Hullah', 'S. Vincent', 'D. Ivanov', 'K. Xavier', 'C. M. von Weber', 'Madonna'];
+        for (const name of kept) expect(of(name)).toBe(name);
+        expect(of("VINCENT D'INDY")).toBe("Vincent d'Indy");
+        expect(of("TURLOUGH O'CAROLAN")).toBe("Turlough O'Carolan");
+        for (const text of ['Ann Lee, 2015', 'Ann Lee, Op. 9 No. 2', 'Ann Lee, BWV 846', 'Ann Lee (*1971)', 'Music by Ann Lee, 2015', 'Music by Ann Lee, Op. 9', 'Ann Lee, Hob. XVI:37']) expect(of(text), text).toBe('Ann Lee');
+        expect(of('Words and Music by Ann Lee (BMI) and Bo Hill')).toBe('Ann Lee and Bo Hill');
+        expect(of('Music by Ann Lee (1900-1980) and Bo Hill')).toBe('Ann Lee and Bo Hill');
+    });
+    it('is careful with half a title', () => {
+        const half = (confidence: number) => names(line('The Old', 24, 14, 3), line('House', 34, 14, 3, { confidence }), right('Ann Lee', 8));
+        expect(half(0.9)).toEqual({ title: 'The Old House', composer: 'Ann Lee' });
+        expect(half(0.55)).toEqual({ title: '', composer: 'Ann Lee' });
+        expect(names(line('Come Fly with', 30, 16, 3), line('Me', 30, 12, 3)).title).toBe('Come Fly with Me');
     });
     it('leaves both empty on a page without a heading', () => {
         const nothing = { title: '', composer: '' };
         expect(names()).toEqual(nothing);
-        expect(names(right('17', 6), line('Am', 28, 3, 2), line('8va', 33, 3, 2), line('cantabile', 30, 4, 1.5), line('TAYLOR', -12, 9, 5))).toEqual(nothing);
+        expect(names(right('17', 6), line('Am', 28, 3, 2), line('8va', 33, 3, 2), line('Op. 16 No. 2', 30, 8, 2), line('cantabile', 30, 4, 1.5), line('TAYLOR', -12, 9, 5))).toEqual(nothing);
         expect(names(line('Home', 30, 16, 3.4, { confidence: 0.55 }))).toEqual(nothing);
         expect(namesIn({ width: 4, lines: [line('PIANO', 2, 9, 8)] })).toEqual(nothing);
     });

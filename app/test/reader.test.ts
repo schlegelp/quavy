@@ -68,11 +68,14 @@ describe('reading scans in the background', () => {
     it('fills in the title and composer from the page', async () => {
         const id = await add('');
         found('Les Matelots', 'Gabriel Fauré');
-        expect(find(id)).toMatchObject({ title: 'Les Matelots', composer: 'Gabriel Fauré', untitled: undefined });
+        expect(find(id)).toMatchObject({ title: 'Les Matelots', composer: 'Gabriel Fauré' });
         // Reading the photos again must not bring back what the user has corrected since.
         library.changePiece(id, { title: 'Sailors' });
         found('Les Matelots', 'Somebody Else');
-        expect(find(id)).toMatchObject({ title: 'Sailors', composer: 'Gabriel Fauré' });
+        expect(find(id)).toMatchObject({ title: 'Sailors', composer: 'Somebody Else' });
+        library.changePiece(id, { composer: '' });
+        found('Les Matelots', 'Somebody Else');
+        expect(find(id)).toMatchObject({ title: 'Sailors', composer: '' });
     });
     it('keeps what the user has typed, and goes on if the page has no title or the phone is full', async () => {
         const mine = await add('My title');
@@ -86,7 +89,7 @@ describe('reading scans in the background', () => {
         const write = fillPhone();
         found('Les Matelots', 'Gabriel Fauré');
         write.mockRestore();
-        expect(find(id)).toMatchObject({ title: expect.stringMatching(/^Scan of /), composer: '', untitled: true });
+        expect(find(id)).toMatchObject({ title: expect.stringMatching(/^Scan of /), composer: '' });
         started[1].done();
         await settle();
         expect(find(id)?.unread).toBeUndefined();

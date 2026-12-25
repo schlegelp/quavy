@@ -7,6 +7,7 @@ import { engine, type Photo } from '../../modules/clefcatch-engine';
 import { Button } from '../Button';
 import { replaceInOrders } from '../collections';
 import { attempt, messageOf, tell } from '../dialogs';
+import type { Names } from '../heading';
 import { addScan, photosOf, removePiece, usePiece } from '../library';
 import { readWaiting } from '../reader';
 import { colours, inputStyle } from '../theme';
@@ -15,9 +16,12 @@ import { colours, inputStyle } from '../theme';
 export default function Scan() {
     const { id } = useLocalSearchParams<{ id?: string }>();
     const old = usePiece(id ?? '');
+    // What was read from the old photos may be wrong for the new ones.
+    const typed: Partial<Names> = { title: old?.title, composer: old?.composer };
+    for (const name of old?.automatic ?? []) delete typed[name];
     const insets = useSafeAreaInsets();
     const [photos, setPhotos] = useState<Photo[]>(() => (old ? photosOf(old) : []));
-    const [title, setTitle] = useState(old && !old.untitled ? old.title : '');
+    const [title, setTitle] = useState(typed.title ?? '');
     /** Checking photos takes a moment. Until all are there, reading would miss some. So does copying them into the library. */
     const [busy, setBusy] = useState<'adding' | 'saving' | null>(null);
     const isSaving = busy === 'saving';
@@ -66,8 +70,8 @@ export default function Scan() {
         setBusy('saving');
         let id: string;
         try {
-            const { composer = '', collections = [], favourite } = old ?? {};
-            const piece = await addScan(photos, { title: title.trim(), composer, collections, favourite });
+            const { collections = [], favourite } = old ?? {};
+            const piece = await addScan(photos, { title: title.trim(), composer: typed.composer ?? '', collections, favourite });
             id = piece.id;
         } catch (error) {
             setBusy(null);

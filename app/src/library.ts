@@ -14,8 +14,8 @@ import { createStore } from './store';
 export interface Details {
     title: string;
     composer: string;
-    /** True while a scan only has a stand-in for a title, because the user has not given one. */
-    untitled?: boolean;
+    /** Those of the two that the app chose for a scan. Reading the photos again may change them, but never what the user has typed. */
+    automatic?: (keyof Names)[];
     /** Names of the collections that this piece is in. */
     collections: string[];
     favourite?: boolean;
@@ -116,14 +116,14 @@ export function addPiece(data: Uint8Array, fileName: string, collections: string
     return create(id, { ...describe(xml, name || 'Untitled'), collections });
 }
 
-/** Adds a piece that is still to be read from these photos, and keeps the photos with it. The title may be empty. */
+/** Adds a piece that is still to be read from these photos, and keeps the photos with it. Title and composer may be empty: then they are read too. */
 export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 'composer' | 'collections' | 'favourite'>): Promise<Piece> {
     const id = newId();
     try {
         for (const [i, { uri }] of photos.entries()) await storage.copyIn(uri, photoPath(id, i + 1));
         const now = new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-        const names = details.title ? {} : { title: `Scan of ${now}`, untitled: true };
-        const piece = create(id, { ...details, ...names, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
+        const automatic = (['title', 'composer'] as const).filter(name => !details[name]);
+        const piece = create(id, { ...details, title: details.title || `Scan of ${now}`, automatic, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
         storage.clearPicked();
         return piece;
     } catch (error) {
@@ -132,15 +132,11 @@ export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 
     }
 }
 
-/** Fills in what was found on the page. What the user has typed always stays. */
-export function nameScan(id: string, { title, composer }: Names) {
-    const piece = allPieces().find(p => p.id === id);
-    if (!piece) return;
-    const changes: Partial<Details> = {
-        ...(title && piece.untitled && { title }),
-        ...(composer && !piece.composer && { composer })
-    };
-    if (Object.keys(changes).length) changePiece(id, changes);
+/** Fills in what was found on the page. What the user has typed always stays, also an empty composer. */
+export function nameScan(id: string, names: Names) {
+    const { automatic = [] } = allPieces().find(p => p.id === id) ?? {};
+    const found = automatic.filter(name => names[name]);
+    if (found.length) changePiece(id, { ...Object.fromEntries(found.map(name => [name, names[name]])), automatic });
 }
 
 /** Adds the score to a scanned piece, unless the user has deleted the piece meanwhile. */
@@ -154,7 +150,7 @@ export function finishScan(id: string, { musicXml, ...result }: Reading) {
 export function changePiece(id: string, changes: Partial<Details>) {
     const piece = allPieces().find(p => p.id === id);
     if (!piece) return;
-    if (changes.title) changes = { ...changes, untitled: undefined };
+    changes = { automatic: piece.automatic?.filter(name => !(name in changes)), ...changes };
     save({ ...piece, ...changes });
     changeUntilClosed(id, changes);
 }
