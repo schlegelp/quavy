@@ -66,9 +66,8 @@ export default function Scan() {
         setBusy('saving');
         let id: string;
         try {
-            const now = new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
             const { composer = '', collections = [], favourite } = old ?? {};
-            const piece = await addScan(photos, { title: title.trim() || `Scan of ${now}`, untitled: !title.trim() || undefined, composer, collections, favourite });
+            const piece = await addScan(photos, { title: title.trim(), composer, collections, favourite });
             id = piece.id;
         } catch (error) {
             setBusy(null);

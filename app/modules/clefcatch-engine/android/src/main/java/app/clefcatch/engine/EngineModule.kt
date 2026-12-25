@@ -23,8 +23,8 @@ import kotlinx.coroutines.withContext
 internal interface ReadingListener {
   fun onProgress(share: Double)
 
-  /** The text above the first staff, as JSON. */
-  fun onHeading(json: String)
+  /** The text above the first staff, as JSON in UTF-8. */
+  fun onHeading(json: ByteArray)
 }
 
 internal object Native {
@@ -83,7 +83,7 @@ class EngineModule : Module() {
                 sendEvent("progress", mapOf("share" to share))
               }
 
-              override fun onHeading(json: String) = sendEvent("heading", mapOf("json" to json))
+              override fun onHeading(json: ByteArray) = sendEvent("heading", mapOf("json" to String(json)))
             }
           )
           mapOf("musicXml" to score, "seconds" to (System.nanoTime() - start) / 1e9, "peakMemoryMb" to peakMemoryMb())

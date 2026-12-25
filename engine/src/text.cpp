@@ -7,7 +7,11 @@
 #include <cmath>
 #include <opencv2/geometry.hpp>
 #include <opencv2/imgproc.hpp>
+#include <sstream>
 #include <stdexcept>
+
+#include "maths.h"
+#include "shapes.h"
 
 namespace clefcatch {
 namespace {
@@ -16,14 +20,12 @@ using Corners = std::array<cv::Point2f, 4>;
 
 /** Three equal colour channels with values from -1 to 1. */
 std::vector<float> toInput(const cv::Mat& image) {
-    std::vector<float> channel;
-    channel.reserve(image.total() * 3);
-    for (int y = 0; y < image.rows; y++)
-        for (int x = 0; x < image.cols; x++) channel.push_back(static_cast<float>(image.at<uchar>(y, x)) / 127.5f - 1);
-    const size_t size = channel.size();
-    channel.resize(size * 3);
-    for (size_t c = 1; c < 3; c++) std::copy_n(channel.begin(), size, channel.begin() + static_cast<std::ptrdiff_t>(c * size));
-    return channel;
+    std::vector<float> channels;
+    channels.reserve(image.total() * 3);
+    for (int c = 0; c < 3; c++)
+        for (int y = 0; y < image.rows; y++)
+            for (int x = 0; x < image.cols; x++) channels.push_back(static_cast<float>(image.at<uchar>(y, x)) / 127.5f - 1);
+    return channels;
 }
 
 /** Clockwise from the top left. */
@@ -63,13 +65,11 @@ std::vector<Corners> findLines(Model& finder, const cv::Mat& image) {
 
     cv::Mat marked = marks > minMark;
     cv::dilate(marked, marked, cv::Mat::ones(2, 2, CV_8U));
-    std::vector<std::vector<cv::Point>> contours;
-    cv::findContours(marked, contours, cv::RETR_LIST, cv::CHAIN_APPROX_SIMPLE);
     std::vector<Corners> lines;
-    for (const auto& contour : contours) {
-        cv::RotatedRect box = cv::minAreaRect(contour);
+    for (const auto& shape : findBoxes(marked, {.minWidth = 3, .minHeight = 3}, false)) {
+        cv::RotatedRect box = shape.rotatedRect();
         const float width = box.size.width, height = box.size.height;
-        if (std::min(width, height) < 3 || meanInside(marks, cornersOf(box)) < minMean) continue;
+        if (meanInside(marks, cornersOf(box)) < minMean) continue;
         const float more = static_cast<float>(width * height * growth / (width + height));  // half of it on each side
         box.size += cv::Size2f(more, more);
         Corners corners = cornersOf(box);
@@ -79,7 +79,7 @@ std::vector<Corners> findLines(Model& finder, const cv::Mat& image) {
         }
         lines.push_back(corners);
     }
-    std::sort(lines.begin(), lines.end(), [](const Corners& a, const Corners& b) { return std::pair(a[0].y, a[0].x) < std::pair(b[0].y, b[0].x); });
+    sortBy(lines, [](const Corners& c) { return std::pair(c[0].y, c[0].x); });
     return lines;
 }
 
@@ -98,12 +98,8 @@ cv::Mat cutOut(const cv::Mat& image, const Corners& c) {
 /** What each output of the reading model stands for. The first one means "nothing here". */
 std::vector<std::string> alphabetOf(Model& reader) {
     std::vector<std::string> alphabet{""};
-    const std::string all = reader.note("character");
-    for (size_t start = 0; start < all.size();) {
-        const size_t end = std::min(all.find('\n', start), all.size());
-        alphabet.push_back(all.substr(start, end - start));
-        start = end + 1;
-    }
+    std::istringstream all(reader.note("character"));
+    for (std::string character; std::getline(all, character);) alphabet.push_back(character);
     alphabet.emplace_back(" ");
     return alphabet;
 }
@@ -145,15 +141,22 @@ FoundText readLine(Model& reader, const std::vector<std::string>& alphabet, cons
 
 }  // namespace
 
-std::vector<FoundText> readText(Model& finder, Model& reader, const cv::Mat& image) {
+std::vector<FoundText> readText(const ModelLoader& load, const cv::Mat& image) {
+    std::vector<Corners> lines;
+    {
+        Model finder = load("text_finder");
+        lines = findLines(finder, image);
+    }
+    if (lines.empty()) return {};
+    Model reader = load("text_reader");
     const auto alphabet = alphabetOf(reader);
     std::vector<FoundText> result;
-    for (const auto& corners : findLines(finder, image)) {
+    for (const auto& corners : lines) {
         const cv::Mat line = cutOut(image, corners);
         if (line.empty()) continue;
         FoundText found = readLine(reader, alphabet, line);
         found.corners = corners;
-        if (found.confidence >= 0.5 && found.text.find_first_not_of(' ') != std::string::npos) result.push_back(std::move(found));
+        if (!found.text.empty()) result.push_back(std::move(found));
     }
     return result;
 }

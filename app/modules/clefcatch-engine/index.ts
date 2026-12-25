@@ -13,9 +13,29 @@ export interface Reading {
     peakMemoryMb: number;
 }
 
+/** Positions count in distances between two staff lines, from the left end of the top line of the first staff. */
+export interface TextLine {
+    text: string;
+    /** How sure the text model is, from 0 to 1. */
+    confidence: number;
+    left: number;
+    right: number;
+    /** How far the middle of the text is above the staff. */
+    above: number;
+    height: number;
+    /** Positive if the line falls towards the right. */
+    slope: number;
+}
+
+export interface Heading {
+    /** Length of the staff. */
+    width: number;
+    lines: TextLine[];
+}
+
 declare class EngineModule extends NativeModule<{
     progress(event: { share: number }): void;
-    /** Comes early in a reading: the text above the first staff, as the JSON of a Heading (see src/heading.ts). */
+    /** Comes early in a reading: the text above the first staff, as the JSON of a Heading. */
     heading(event: { json: string }): void;
 }> {
     /** Converts photos in other formats, such as HEIC. Returns the address of the new file, or the same one if nothing had to be done. */

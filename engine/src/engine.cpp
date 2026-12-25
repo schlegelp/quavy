@@ -102,8 +102,7 @@ Page Engine::findStaves(cv::Mat photo) {
 }
 
 Heading Engine::readHeading(const Page& page) {
-    Model finder = models->load("text_finder"), reader = models->load("text_reader");
-    return clefcatch::readHeading(finder, reader, page);
+    return clefcatch::readHeading([&](const char* name) { return models->load(name); }, page);
 }
 
 std::string Engine::read(const std::vector<Page>& pages, const Progress& progress, Trace* trace) {

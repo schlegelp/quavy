@@ -1,8 +1,8 @@
 /** Reads scanned pieces in the background, one after the other, because reading needs a lot of memory. */
 import { useSyncExternalStore } from 'react';
-import { engine } from '../modules/clefcatch-engine';
+import { engine, type Heading } from '../modules/clefcatch-engine';
 import { messageOf, tell } from './dialogs';
-import { type Heading, namesIn } from './heading';
+import { namesIn } from './heading';
 import { allPieces, changePiece, changeUntilClosed, finishScan, nameScan, photosOf, type Piece } from './library';
 
 /** The piece being read now, and how much of it is done, from 0 to 1. */

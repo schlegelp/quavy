@@ -28,7 +28,7 @@ function Form({ piece }: { piece: Piece }) {
 
     const saveAnd = (next: () => void) => {
         const details = {
-            ...(title.typed?.trim() && { title: title.typed.trim(), untitled: undefined }),
+            ...(title.typed?.trim() && { title: title.typed.trim() }),
             ...(composer.typed !== null && { composer: composer.typed.trim() }),
             collections
         };

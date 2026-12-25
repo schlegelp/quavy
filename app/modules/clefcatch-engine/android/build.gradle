@@ -8,7 +8,7 @@ version = '0.1.0'
 
 def engine = file('../../../../engine')
 
-if (!new File(engine, 'models/segmentation.onnx').exists()) {
+if (!['segmentation', 'text_finder', 'text_reader'].every { new File(engine, "models/${it}.onnx").exists() }) {
   throw new GradleException("The recognition models are missing. See engine/README.md for where to get them.")
 }
 

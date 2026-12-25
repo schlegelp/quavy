@@ -79,7 +79,7 @@ struct Heading {
     std::vector<TextLine> lines;
 };
 
-/** For the app, which chooses the title and the composer. Contains only ASCII characters. */
+/** For the app, which chooses the title and the composer. In UTF-8. */
 std::string toJson(const Heading& heading);
 
 /**

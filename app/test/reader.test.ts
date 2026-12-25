@@ -32,13 +32,18 @@ async function restart() {
 
 const settle = () => new Promise(done => setTimeout(done, 5));
 const find = (id: string) => library.allPieces().find(p => p.id === id);
+/** Until mockRestore() is called. */
+const fillPhone = () =>
+    vi.spyOn(storage, 'write').mockImplementation(() => {
+        throw new Error('No space left.');
+    });
 /** The engine reports a page with this title in the middle and this name on the right. */
 const found = (title: string, composer: string) => {
     const line = (text: string, left: number, right: number, height: number) => ({ text, confidence: 1, left, right, above: 9, height, slope: 0 });
     listeners.heading({ json: JSON.stringify({ width: 60, lines: [line(title, 20, 40, 3), line(composer, 48, 60, 1.5)] }) });
 };
-const add = async (title: string, more: { untitled?: boolean } = {}) => {
-    const piece = await library.addScan([{ uri: 'data:,photo', turns: 3 }], { title, composer: '', collections: [], ...more });
+const add = async (title: string) => {
+    const piece = await library.addScan([{ uri: 'data:,photo', turns: 3 }], { title, composer: '', collections: [] });
     void reader.readWaiting();
     await settle();
     return piece.id;
@@ -61,7 +66,7 @@ describe('reading scans in the background', () => {
         expect(await library.readScore(id)).toBe(xml);
     });
     it('fills in the title and composer from the page', async () => {
-        const id = await add('Scan of today', { untitled: true });
+        const id = await add('');
         found('Les Matelots', 'Gabriel Fauré');
         expect(find(id)).toMatchObject({ title: 'Les Matelots', composer: 'Gabriel Fauré', untitled: undefined });
         // Reading the photos again must not bring back what the user has corrected since.
@@ -75,15 +80,13 @@ describe('reading scans in the background', () => {
         expect(find(mine)).toMatchObject({ title: 'My title', composer: 'Gabriel Fauré' });
         started[0].done();
         await settle();
-        const id = await add('Scan of today', { untitled: true });
+        const id = await add('');
         found('', '');
         listeners.heading({ json: 'nonsense' });
-        const write = vi.spyOn(storage, 'write').mockImplementation(() => {
-            throw new Error('No space left.');
-        });
+        const write = fillPhone();
         found('Les Matelots', 'Gabriel Fauré');
         write.mockRestore();
-        expect(find(id)).toMatchObject({ title: 'Scan of today', composer: '', untitled: true });
+        expect(find(id)).toMatchObject({ title: expect.stringMatching(/^Scan of /), composer: '', untitled: true });
         started[1].done();
         await settle();
         expect(find(id)?.unread).toBeUndefined();
@@ -112,9 +115,7 @@ describe('reading scans in the background', () => {
     it('reports a full phone for each piece and can try again', async () => {
         const first = await add('One');
         const second = await add('Two');
-        const write = vi.spyOn(storage, 'write').mockImplementation(() => {
-            throw new Error('No space left.');
-        });
+        const write = fillPhone();
         started[0].done();
         await settle();
         expect([find(first)?.unread?.problem, find(second)?.unread?.problem]).toEqual(['No space left.', 'No space left.']);

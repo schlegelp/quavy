@@ -3,6 +3,7 @@
 #include <onnxruntime_cxx_api.h>
 
 #include <cstdlib>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -49,5 +50,8 @@ private:
     }
     Ort::Session session;
 };
+
+/** Loads a model by its name. For steps that keep only one of their models in memory at a time. */
+using ModelLoader = std::function<Model(const char*)>;
 
 }  // namespace clefcatch

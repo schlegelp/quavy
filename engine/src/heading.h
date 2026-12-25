@@ -6,6 +6,6 @@
 
 namespace clefcatch {
 
-Heading readHeading(Model& finder, Model& reader, const Page& page);
+Heading readHeading(const ModelLoader& load, const Page& page);
 
 }  // namespace clefcatch

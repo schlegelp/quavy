@@ -20,6 +20,6 @@ struct FoundText {
 };
 
 /** Expects a grey picture with 8 bits per pixel. Text that runs up or down is left out. */
-std::vector<FoundText> readText(Model& finder, Model& reader, const cv::Mat& image);
+std::vector<FoundText> readText(const ModelLoader& load, const cv::Mat& image);
 
 }  // namespace clefcatch

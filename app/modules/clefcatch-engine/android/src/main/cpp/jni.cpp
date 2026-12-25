@@ -44,7 +44,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEn
                                                                            jobject listener) {
     return guarded(env, [&]() -> jstring {
         const jmethodID report = env->GetMethodID(env->GetObjectClass(listener), "onProgress", "(D)V");
-        const jmethodID reportHeading = env->GetMethodID(env->GetObjectClass(listener), "onHeading", "(Ljava/lang/String;)V");
+        const jmethodID reportHeading = env->GetMethodID(env->GetObjectClass(listener), "onHeading", "([B)V");
         const auto progress = [&](double share) {
             env->CallVoidMethod(listener, report, share);
             if (env->ExceptionCheck()) throw std::runtime_error("Stopped.");
@@ -65,16 +65,19 @@ extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEn
             photo = clefcatch::removeFaintMarks(photo);
             pages.push_back(engine.findStaves(std::move(photo)));
             if (i == 0) {
-                std::string heading;
+                clefcatch::Heading heading;
                 try {
-                    heading = clefcatch::toJson(engine.readHeading(pages[0]));
+                    heading = engine.readHeading(pages[0]);
                 } catch (const std::exception&) {
                     // The music can be read without it.
                 }
-                if (!heading.empty()) {
-                    env->CallVoidMethod(listener, reportHeading, env->NewStringUTF(heading.c_str()));
-                    if (env->ExceptionCheck()) throw std::runtime_error("Stopped.");
-                }
+                // As bytes, because NewStringUTF can't take all of UTF-8.
+                const std::string json = clefcatch::toJson(heading);
+                const auto size = static_cast<jsize>(json.size());
+                const jbyteArray bytes = env->NewByteArray(size);
+                env->SetByteArrayRegion(bytes, 0, size, reinterpret_cast<const jbyte*>(json.data()));
+                env->CallVoidMethod(listener, reportHeading, bytes);
+                if (env->ExceptionCheck()) throw std::runtime_error("Stopped.");
             }
             progress(finding * (i + 1) / count);
         }

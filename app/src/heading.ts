@@ -1,24 +1,6 @@
 /** Finds the title and the composer among the lines of text above the music. */
 
-/** Positions count in distances between two staff lines, from the left end of the top line of the first staff. */
-export interface TextLine {
-    text: string;
-    /** How sure the text model is, from 0 to 1. */
-    confidence: number;
-    left: number;
-    right: number;
-    /** How far the middle of the text is above the staff. */
-    above: number;
-    height: number;
-    /** Positive if the line falls towards the right. */
-    slope: number;
-}
-
-export interface Heading {
-    /** Length of the staff. */
-    width: number;
-    lines: TextLine[];
-}
+import type { Heading, TextLine } from '../modules/clefcatch-engine';
 
 /** Either can be empty: a gap is easier to notice than a wrong name. */
 export interface Names {
@@ -31,8 +13,13 @@ const BY = /(^|.*\P{L})by\s+|^(von|par)\s+/iu;
 /** People who did something else than composing. */
 const OTHERS = /^\W*(arr\b|arrang|bearb|transcri|trans[’'l]|übertr|edited|editor|ed\.|hrsg|herausg|revis|revid|words|lyric|text|worte|paroles|poem|gedicht|testo|letra|\w+ version)/iu;
 /** Numbers of works, instruments and the like. */
-const NO_NAME = /^\W*((op|opus|no|nr|n[°ºo]|bwv|kv|hob|woo|anh|rv)\b|(for|für|pour|per)\s|voice|piano|klavier|gesang|secondo|primo)/iu;
-const NUMBER = /^\W*(op|opus|no|nr|n[°ºo])\b[\s.]*\d/iu;
+const NO_NAME = /^\W*((op|opus|no|nr|n[°º]|bwv|kv|hob|woo|anh|rv)\b|(for|für|pour|per)\s|voice|piano|klavier|gesang|secondo|primo)/iu;
+const NUMBER = /^\W*(op|opus|no|nr|n[°º])\b[\s.]*\d/iu;
+/** Such as "Music by ...", but not a title like "Music of the Night". */
+const isCredit = (text: string) => (MUSIC.test(text) || OTHERS.test(text)) && /\b(by|von|par)\b|:/i.test(text);
+/** Joins two names, at the start or at the end of a line. */
+const STARTS_WITH_AND = /^(&|(and|und|et|y)\s)/i;
+const ENDS_WITH_AND = /(,|&|\b(and|und|et|y))$/i;
 const PARTICLES = new Set(['van', 'von', 'de', 'der', 'den', 'del', 'della', 'di', 'da', 'du', 'la', 'le', 'and', 'und', 'et', 'y', 'e', 'zu', 'by']);
 
 /** Titles are at least this large, compared with the length of the staff. Tempo marks and names are smaller. */
@@ -85,7 +72,7 @@ function findTitle(rows: TextLine[], width: number): TextLine[] {
             r.height >= MIN_TITLE * width &&
             Math.abs(middle(r) - width / 2) < 0.2 * width &&
             !/^\s*\(/.test(r.text) &&
-            !((MUSIC.test(r.text) || OTHERS.test(r.text)) && /\b(by|von|par)\b|:/i.test(r.text)) &&
+            !isCredit(r.text) &&
             !NUMBER.test(r.text)
     );
     if (!candidates.length) return [];
@@ -104,16 +91,17 @@ function findTitle(rows: TextLine[], width: number): TextLine[] {
 function findCredit(rows: TextLine[]): string {
     for (const pattern of [MUSIC, BY]) {
         for (const [i, row] of rows.entries()) {
-            if (!pattern.test(row.text) || (pattern === BY && OTHERS.test(row.text))) continue;
-            let names = row.text.replace(pattern, '\n').split('\n')[1].trim();
-            let above = row;
+            const found = pattern.exec(row.text);
+            if (!found || (pattern === BY && OTHERS.test(row.text))) continue;
+            let names = row.text.slice(found.index + found[0].length).trim();
+            let previous = row;
             for (const next of rows.slice(i + 1)) {
-                const isBelow = next.left < above.right && next.right > above.left;
+                const isBelow = next.left < previous.right && next.right > previous.left;
                 if (!isBelow) continue;
-                const goesOn = !names || /(,|&|\b(and|und|et|y))$/i.test(names) || /^(&|(and|und|et|y)\s)/i.test(next.text);
-                if (!goesOn || OTHERS.test(next.text) || above.above - next.above > 2.4 * above.height || letters(next.text) < 4) break;
+                const goesOn = !names || ENDS_WITH_AND.test(names) || STARTS_WITH_AND.test(next.text);
+                if (!goesOn || OTHERS.test(next.text) || previous.above - next.above > 2.4 * previous.height || letters(next.text) < 4) break;
                 names = `${names} ${next.text}`.trim();
-                above = next;
+                previous = next;
             }
             if (letters(names) >= 3) return names;
         }
@@ -132,7 +120,7 @@ function findName(rows: TextLine[], width: number): string {
             r.confidence >= 0.7 &&
             !OTHERS.test(r.text) &&
             !NO_NAME.test(r.text) &&
-            !/^(and|und|&)\s/i.test(r.text) &&
+            !STARTS_WITH_AND.test(r.text) &&
             isName(withoutYears(r.text))
     );
     return row?.text ?? '';
@@ -140,22 +128,20 @@ function findName(rows: TextLine[], width: number): string {
 
 const withoutYears = (text: string) => text.replace(/\s*\(.*$|[\s,]*(\*|b\.|geb\.)?\s*\b1\d{3}\b.*$/i, '');
 
+const trimmed = (text: string) => text.replace(/\s+/g, ' ').replace(/^[\s,;:.·-]+|[\s,;:.·-]+$/g, '');
+
 const capitalise = (word: string) => word[0].toUpperCase() + word.slice(1).toLowerCase();
 
 function tidyTitle(text: string): string {
-    const title = text.replace(/\s+/g, ' ').replace(/^[\s,;:.·-]+|[\s,;:.·-]+$/g, '');
+    const title = trimmed(text);
     if (title !== title.toUpperCase()) return title;
     return title.replace(/\p{L}[\p{L}’']*/gu, word => (/^[IVX]{2,}$/.test(word) ? word : capitalise(word)));
 }
 
 function tidyName(text: string): string {
-    return withoutYears(text)
-        .replace(/\.(?=\p{L})/gu, '. ')
-        .replace(/\s+/g, ' ')
-        .replace(/^[\s,;:.·-]+|[\s,;:.·-]+$/g, '')
-        .replace(/\p{L}[\p{L}’']*/gu, (word, at: number) => {
-            if (/^Mc\p{Lu}{2,}$/u.test(word)) return `Mc${capitalise(word.slice(2))}`;
-            if (word.length < 2 || word !== word.toUpperCase()) return word;
-            return at > 0 && PARTICLES.has(word.toLowerCase()) ? word.toLowerCase() : capitalise(word);
-        });
+    return trimmed(withoutYears(text).replace(/\.(?=\p{L})/gu, '. ')).replace(/\p{L}[\p{L}’']*/gu, (word, at: number) => {
+        if (/^Mc\p{Lu}{2,}$/u.test(word)) return `Mc${capitalise(word.slice(2))}`;
+        if (word.length < 2 || word !== word.toUpperCase()) return word;
+        return at > 0 && PARTICLES.has(word.toLowerCase()) ? word.toLowerCase() : capitalise(word);
+    });
 }

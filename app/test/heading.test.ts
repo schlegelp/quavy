@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { namesIn, type TextLine } from '../src/heading';
+import type { TextLine } from '../modules/clefcatch-engine';
+import { namesIn } from '../src/heading';
 
 /** A line on a staff that is 60 long, placed by its middle. */
 const line = (text: string, middle: number, above: number, height = 1.5, more: Partial<TextLine> = {}): TextLine => {

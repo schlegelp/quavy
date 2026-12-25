@@ -116,12 +116,14 @@ export function addPiece(data: Uint8Array, fileName: string, collections: string
     return create(id, { ...describe(xml, name || 'Untitled'), collections });
 }
 
-/** Adds a piece that is still to be read from these photos, and keeps the photos with it. */
-export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 'composer' | 'untitled' | 'collections' | 'favourite'>): Promise<Piece> {
+/** Adds a piece that is still to be read from these photos, and keeps the photos with it. The title may be empty. */
+export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 'composer' | 'collections' | 'favourite'>): Promise<Piece> {
     const id = newId();
     try {
         for (const [i, { uri }] of photos.entries()) await storage.copyIn(uri, photoPath(id, i + 1));
-        const piece = create(id, { ...details, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
+        const now = new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+        const names = details.title ? {} : { title: `Scan of ${now}`, untitled: true };
+        const piece = create(id, { ...details, ...names, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
         storage.clearPicked();
         return piece;
     } catch (error) {
@@ -135,7 +137,7 @@ export function nameScan(id: string, { title, composer }: Names) {
     const piece = allPieces().find(p => p.id === id);
     if (!piece) return;
     const changes: Partial<Details> = {
-        ...(title && piece.untitled && { title, untitled: undefined }),
+        ...(title && piece.untitled && { title }),
         ...(composer && !piece.composer && { composer })
     };
     if (Object.keys(changes).length) changePiece(id, changes);
@@ -152,6 +154,7 @@ export function finishScan(id: string, { musicXml, ...result }: Reading) {
 export function changePiece(id: string, changes: Partial<Details>) {
     const piece = allPieces().find(p => p.id === id);
     if (!piece) return;
+    if (changes.title) changes = { ...changes, untitled: undefined };
     save({ ...piece, ...changes });
     changeUntilClosed(id, changes);
 }
