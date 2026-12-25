@@ -69,10 +69,12 @@ const HOUR = 60 * 60 * 1000;
 
 /** Opens the phone's share menu for a file with this name and content. */
 export async function shareFile(name: string, data: Uint8Array, mimeType: string): Promise<void> {
-    const folder = new Directory(Paths.cache, 'shared');
-    folder.create({ intermediates: true, idempotent: true });
+    const all = new Directory(Paths.cache, 'shared');
     // Clear earlier copies, so they don't pile up. Recent ones may still be on their way to another phone.
-    for (const old of folder.list()) if (old instanceof File && (old.modificationTime ?? 0) < Date.now() - HOUR) old.delete();
+    if (all.exists) for (const old of all.list()) if (!(Number(old.name) > Date.now() - HOUR)) old.delete();
+    // Each in a folder of its own, named after the time, because pieces can have the same title.
+    const folder = new Directory(all, String(Date.now()));
+    folder.create({ intermediates: true, idempotent: true });
     const file = new File(folder, name);
     file.writeSync(data);
     if (Platform.OS === 'android' && engine) engine.share(file.contentUri, mimeType);

@@ -2,7 +2,7 @@
 import { router } from 'expo-router';
 import { engine } from '../modules/clefcatch-engine';
 import { ask, messageOf, tell } from './dialogs';
-import { addScore, loadLibrary, openScore, type Score } from './library';
+import { addScore, loadLibrary, openScore, type Piece, type Score } from './library';
 import { readPicked } from './storage';
 
 /** Any kind of file can be chosen, also huge ones. */
@@ -30,10 +30,19 @@ async function addReceived(): Promise<void> {
     const names = scores.map(({ title, composer }) => (composer ? `${title}\n${composer}` : title));
     const question = scores.length === 1 ? 'Add this piece to your library?' : `Add these ${scores.length} pieces to your library?`;
     if (!(await ask(question, names.join('\n\n'), 'Add'))) return;
-    const added = scores.map(score => addScore(score));
-    if (added.length === 1) router.push(`/piece/${added[0].id}`);
+    const added: Piece[] = [];
+    const problems: string[] = [];
+    for (const score of scores) {
+        try {
+            added.push(addScore(score));
+        } catch (error) {
+            problems.push(`${score.title}: ${messageOf(error)}`);
+        }
+    }
+    if (problems.length) await tell('Could not add', problems.join('\n\n'));
+    if (scores.length === 1) added.forEach(piece => router.push(`/piece/${piece.id}`));
     // Any screen may be open now, also one with unsaved corrections, so don't leave it.
-    else await tell('Added to your library', `The ${added.length} new pieces are at the top of the list.`);
+    else if (added.length) await tell('Added to your library', added.length === 1 ? 'The new piece is at the top of the list.' : `The ${added.length} new pieces are at the top of the list.`);
 }
 
 let last: Promise<unknown> = Promise.resolve();

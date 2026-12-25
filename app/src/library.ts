@@ -129,8 +129,14 @@ export function openScore(data: Uint8Array, fileName: string): Score {
 
 export function addScore({ mxl, ...details }: Score, collections: string[] = []): Piece {
     const id = newId();
-    storage.write(scorePath(id), mxl);
-    return create(id, { ...details, collections });
+    try {
+        storage.write(scorePath(id), mxl);
+        return create(id, { ...details, collections });
+    } catch (error) {
+        // Otherwise a piece that was reported as failed would turn up after a restart.
+        storage.removeFolder(folder(id));
+        throw error;
+    }
 }
 
 export const addPiece = (data: Uint8Array, fileName: string, collections?: string[]) => addScore(openScore(data, fileName), collections);
