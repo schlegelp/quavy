@@ -1,12 +1,13 @@
 /**
- * The user's pieces. Each one is a folder with score.mxl (the master copy) and
- * details.json. All details are kept in memory, which is fast enough for a
+ * The user's pieces. Each one is a folder with details.json and score.mxl (the
+ * master copy). Scans also have their photos, and get their score once it has
+ * been read. All details are kept in memory, which is fast enough for a
  * personal library, so there is no database to keep in step with the folders.
  */
 import type { PlaySettings } from '@clefcatch/score-view/messages';
 import { readHeader, readMusicXml, writeMxl } from '@clefcatch/score-view/musicxml';
 import { useSyncExternalStore } from 'react';
-import type { Photo } from '../modules/clefcatch-engine';
+import type { Photo, Reading } from '../modules/clefcatch-engine';
 import { storage } from './storage';
 
 export interface Details {
@@ -65,11 +66,14 @@ export const usePiece = (id: string) => usePieces()?.find(p => p.id === id);
 export const allPieces = (): readonly Piece[] => pieces ?? [];
 
 const folder = (id: string) => `library/${id}`;
+const photoPath = (id: string, page: number) => `${folder(id)}/photo-${page}.jpg`;
 const text = (data: Uint8Array) => new TextDecoder().decode(data);
 
 function save({ id, ...details }: Piece) {
     storage.write(`${folder(id)}/details.json`, JSON.stringify(details, null, 2));
 }
+
+const writeScore = (id: string, xml: string) => storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
 
 let loading: Promise<void> | null = null;
 
@@ -117,7 +121,7 @@ export function addPiece(data: Uint8Array, fileName: string, tags: string[] = []
     const xml = readMusicXml(data);
     const name = fileName.replace(/\.(mxl|musicxml|xml)$/i, '').replace(/_+/g, ' ').trim();
     const id = newId();
-    storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
+    writeScore(id, xml);
     return create(id, { ...describe(xml, name || 'Untitled'), tags });
 }
 
@@ -126,7 +130,9 @@ export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 
     const id = newId();
     try {
         for (const [i, { uri }] of photos.entries()) await storage.copyIn(uri, photoPath(id, i + 1));
-        return create(id, { ...details, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
+        const piece = create(id, { ...details, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
+        storage.clearPicked();
+        return piece;
     } catch (error) {
         storage.removeFolder(folder(id));
         throw error;
@@ -134,10 +140,10 @@ export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 
 }
 
 /** Adds the score to a scanned piece, unless the user has deleted the piece meanwhile. */
-export function finishScan(id: string, xml: string, result: { seconds: number; peakMemoryMb: number }) {
+export function finishScan(id: string, { musicXml, ...result }: Reading) {
     const piece = pieces?.find(p => p.id === id);
     if (!piece?.scan) return;
-    storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
+    writeScore(id, musicXml);
     changePiece(id, { scan: { ...piece.scan, ...result }, unread: undefined });
 }
 
@@ -184,7 +190,7 @@ export const saveScore = (id: string, xml: string) =>
             if (!(await storage.read(original))) storage.write(original, await readFile(id));
             changePiece(id, { corrected: true });
         }
-        storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
+        writeScore(id, xml);
     });
 
 /** Goes back to the score as it was before any corrections. */
@@ -196,10 +202,8 @@ export const restoreOriginal = (id: string) =>
         changePiece(id, { corrected: false });
     });
 
-const photoPath = (id: string, page: number) => `${folder(id)}/photo-${page}.jpg`;
-
-export const photosOf = (id: string, scan: NonNullable<Details['scan']>): Photo[] =>
-    Array.from({ length: scan.photos }, (_, i) => ({ uri: storage.uri(photoPath(id, i + 1)), turns: scan.turns?.[i] ?? 0 }));
+export const photosOf = ({ id, scan }: Piece): Photo[] =>
+    Array.from({ length: scan?.photos ?? 0 }, (_, i) => ({ uri: storage.uri(photoPath(id, i + 1)), turns: scan?.turns?.[i] ?? 0 }));
 
 /** A photo of a scanned piece as a data URL, counted from 1. Null if it is missing. */
 export async function readPhoto(id: string, page: number): Promise<string | null> {

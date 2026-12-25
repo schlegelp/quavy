@@ -84,15 +84,9 @@ class EngineModule : Module() {
 
     Function("stop") { isStopped = true }
 
-    Function("startWork") {
-      ReadingService.start(context)
-      Unit
-    }
+    Function("startWork") { ReadingService.start(context) }
 
-    Function("endWork") {
-      ReadingService.stop()
-      Unit
-    }
+    Function("endWork") { ReadingService.stop() }
   }
 
   private fun pathOf(uri: String) = Uri.parse(uri).path ?: uri
@@ -113,7 +107,7 @@ class EngineModule : Module() {
     } catch (_: IOException) {
       null
     } ?: throw CodedException("This photo cannot be opened.")
-    val converted = File.createTempFile("photo", ".jpg", context.cacheDir)
+    val converted = File.createTempFile("photo", ".jpg", file.parentFile)
     converted.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 95, it) }
     photo.recycle()
     return Uri.fromFile(converted).toString()

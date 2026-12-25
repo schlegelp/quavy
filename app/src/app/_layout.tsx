@@ -13,8 +13,7 @@ export default function Layout() {
             .then(addExamplesOnce)
             .catch(error => tell('Could not read the library', messageOf(error)))
             // Scans that were not finished when the app was closed.
-            .then(readWaiting)
-            .catch(error => tell('Could not read the music', messageOf(error)));
+            .then(readWaiting);
     }, []);
     return (
         <>

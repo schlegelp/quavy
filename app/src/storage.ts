@@ -35,6 +35,15 @@ export const storage = {
         file.parentDirectory.create({ intermediates: true, idempotent: true });
         await new File(uri).copy(file);
     },
+    /** Deletes the copies that the photo picker made. Call it once they are in the app's folder. */
+    clearPicked(): void {
+        const folder = new Directory(Paths.cache, 'ImagePicker');
+        try {
+            if (folder.exists) folder.delete();
+        } catch {
+            // They only waste space, and the phone clears this place from time to time.
+        }
+    },
     removeFolder(path: string): void {
         const folder = new Directory(Paths.document, path);
         if (folder.exists) folder.delete();

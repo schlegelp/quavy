@@ -1,19 +1,19 @@
 package app.clefcatch.engine
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
@@ -34,8 +34,7 @@ class ReadingService : Service() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-    ServiceCompat.startForeground(this, ID, notification(), type)
+    ServiceCompat.startForeground(this, ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     running = this
     stayAwake()
     // Android crashes the app if a service is stopped before it has shown its notification, so stop() leaves it to us.
@@ -56,10 +55,8 @@ class ReadingService : Service() {
   private fun stayAwake() = wakeLock.acquire(10 * 60 * 1000L)
 
   private fun notification(): Notification {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val channel = NotificationChannel(CHANNEL, "Reading sheet music", NotificationManager.IMPORTANCE_LOW)
-      getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-    }
+    val channel = NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW).setName("Reading sheet music").build()
+    NotificationManagerCompat.from(this).createNotificationChannel(channel)
     val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
       PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
@@ -87,26 +84,32 @@ class ReadingService : Service() {
     private var title = ""
     private var share = 0.0
 
-    fun start(context: Context) = main.post {
-      isWanted = true
-      try {
-        ContextCompat.startForegroundService(context, Intent(context, ReadingService::class.java))
-      } catch (_: IllegalStateException) {
-        // Only possible while the app is on the screen. Reading works without it, but may pause later.
+    fun start(context: Context) {
+      main.post {
+        isWanted = true
+        try {
+          ContextCompat.startForegroundService(context, Intent(context, ReadingService::class.java))
+        } catch (_: IllegalStateException) {
+          // Only possible while the app is on the screen. Reading works without it, but may pause later.
+        }
       }
     }
 
-    fun stop() = main.post {
-      isWanted = false
-      running?.stopSelf()
+    fun stop() {
+      main.post {
+        isWanted = false
+        running?.stopSelf()
+      }
     }
 
-    fun show(newTitle: String, newShare: Double) = main.post {
-      title = newTitle
-      share = newShare
-      running?.run {
-        stayAwake()
-        getSystemService(NotificationManager::class.java).notify(ID, notification())
+    fun show(newTitle: String, newShare: Double) {
+      main.post {
+        title = newTitle
+        share = newShare
+        running?.run {
+          stayAwake()
+          getSystemService(NotificationManager::class.java).notify(ID, notification())
+        }
       }
     }
   }

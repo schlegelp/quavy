@@ -15,6 +15,7 @@ export const storage = {
     async copyIn(uri: string, path: string) {
         files.set(path, await readPicked(uri));
     },
+    clearPicked() {},
     removeFolder(path: string) {
         for (const file of [...files.keys()]) if (file.startsWith(`${path}/`)) files.delete(file);
     }

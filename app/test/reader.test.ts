@@ -22,7 +22,7 @@ async function restart() {
         new Promise((done, fail) => started.push({ photos, done: () => done(result), fail: message => fail(new Error(message)) }));
     vi.doMock('../src/storage', () => ({ storage }));
     vi.doMock('../modules/clefcatch-engine', () => ({ engine: { addListener: () => {}, read, stop, startWork, endWork } }));
-    vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message }));
+    vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message, tell: vi.fn() }));
     library = await import('../src/library');
     reader = await import('../src/reader');
     await library.loadLibrary();

@@ -15,10 +15,10 @@ export default function Scan() {
     const { id } = useLocalSearchParams<{ id?: string }>();
     const old = usePiece(id ?? '');
     const insets = useSafeAreaInsets();
-    const [photos, setPhotos] = useState<Photo[]>(() => (old?.scan ? photosOf(old.id, old.scan) : []));
+    const [photos, setPhotos] = useState<Photo[]>(() => (old ? photosOf(old) : []));
     const [title, setTitle] = useState(old?.title ?? '');
     /** Copying and checking photos takes a moment. Until all are there, reading would miss some. */
-    const [isAdding, setAdding] = useState(false);
+    const [isBusy, setBusy] = useState(false);
 
     const add = async (from: 'camera' | 'photos') => {
         try {
@@ -31,7 +31,7 @@ export default function Scan() {
                     ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 1 })
                     : await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, allowsMultipleSelection: true, orderedSelection: true });
             if (picked.canceled) return;
-            setAdding(true);
+            setBusy(true);
             const problems = new Set<string>();
             let failed = 0;
             for (const asset of picked.assets) {
@@ -49,23 +49,23 @@ export default function Scan() {
         } catch (error) {
             await tell('Could not add the photo', messageOf(error));
         } finally {
-            setAdding(false);
+            setBusy(false);
         }
     };
 
     const read = async () => {
-        setAdding(true);
+        setBusy(true);
         try {
-            await addScan(photos, { title: title.trim() || `Scan of ${new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`, composer: old?.composer ?? '', tags: old?.tags ?? [] });
+            const now = new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+            await addScan(photos, { title: title.trim() || `Scan of ${now}`, composer: old?.composer ?? '', tags: old?.tags ?? [] });
             if (old) removePiece(old.id);
         } catch (error) {
-            setAdding(false);
+            setBusy(false);
             await tell('Could not keep the photos', messageOf(error));
             return;
         }
         router.dismissTo('/');
-        // This goes on after the screen is closed.
-        readWaiting().catch(error => tell('Could not read the music', messageOf(error)));
+        void readWaiting();
         // To show the progress outside the app. Reading goes on without it too, and Android asks only once or twice.
         if (Platform.OS === 'android') void PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
     };
@@ -91,8 +91,8 @@ export default function Scan() {
                     ))}
                 </View>
             )}
-            <Button kind={photos.length ? 'plain' : 'main'} label={photos.length ? 'Photograph next page' : 'Take a photo'} disabled={isAdding} onPress={() => void add('camera')} />
-            <Button label={photos.length ? 'Add existing photos' : 'Choose existing photos'} disabled={isAdding} onPress={() => void add('photos')} />
+            <Button kind={photos.length ? 'plain' : 'main'} label={photos.length ? 'Photograph next page' : 'Take a photo'} disabled={isBusy} onPress={() => void add('camera')} />
+            <Button label={photos.length ? 'Add existing photos' : 'Choose existing photos'} disabled={isBusy} onPress={() => void add('photos')} />
             {photos.length > 0 && (
                 <>
                     <TextInput
@@ -103,7 +103,7 @@ export default function Scan() {
                         placeholder="Title of the piece"
                         placeholderTextColor={colours.quiet}
                     />
-                    <Button kind="main" label={isAdding ? 'Adding photos…' : 'Read the music'} disabled={isAdding} onPress={() => void read()} />
+                    <Button kind="main" label={isBusy ? 'Adding photos…' : 'Read the music'} disabled={isBusy} onPress={() => void read()} />
                 </>
             )}
         </ScrollView>

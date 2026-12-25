@@ -69,7 +69,7 @@ function Form({ piece }: { piece: Piece }) {
             {piece.unread?.problem && (
                 <>
                     <Button label="Check the photos" onPress={() => { save(); router.push({ pathname: '/scan', params: { id: piece.id } }); }} />
-                    <Button label="Try again" onPress={() => readAgain(piece.id).catch(error => tell('Could not read the music', messageOf(error)))} />
+                    <Button label="Try again" onPress={() => void readAgain(piece.id)} />
                 </>
             )}
             {!piece.unread && <Button label="Correct the notes" onPress={() => router.push({ pathname: '/correct/[id]', params: { id: piece.id } })} />}
