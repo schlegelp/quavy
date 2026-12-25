@@ -207,16 +207,19 @@ export async function readPhoto(id: string, page: number): Promise<string | null
 /** For comparing: without accents and capitals. */
 export const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+/** Much faster than comparing with localeCompare each time. */
+const { compare } = new Intl.Collator(undefined, { numeric: true });
+
 const DAY = 24 * 60 * 60 * 1000;
 
-/** Added in the last days and not opened yet. */
+/** Added in the last three days and not opened yet. */
 export const isNew = (piece: Piece) => !piece.unread && !piece.lastOpened && Date.now() - Date.parse(piece.added) < 3 * DAY;
 
 /** From A to Z, but first the scans without a score and then new pieces, the newest first, so that they are easy to find. */
 export function inOrder(some: readonly Piece[]): Piece[] {
     const group = (p: Piece) => (p.unread ? 0 : isNew(p) ? 1 : 2);
     return [...some].sort(
-        (a, b) => group(a) - group(b) || (group(a) < 2 ? b.added.localeCompare(a.added) : 0) || a.title.localeCompare(b.title, undefined, { numeric: true })
+        (a, b) => group(a) - group(b) || (group(a) < 2 ? compare(b.added, a.added) : 0) || compare(a.title, b.title)
     );
 }
 
@@ -234,7 +237,7 @@ export function search(all: readonly Piece[], query: string): Piece[] {
 export const recentlyPlayed = (all: readonly Piece[]): Piece[] =>
     all
         .filter(p => p.lastOpened)
-        .sort((a, b) => b.lastOpened!.localeCompare(a.lastOpened!))
+        .sort((a, b) => compare(b.lastOpened!, a.lastOpened!))
         .slice(0, 10);
 
 /** A file name that every system accepts. */

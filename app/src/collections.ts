@@ -48,8 +48,9 @@ export function piecesIn(name: string): Piece[] {
     const pieces = inOrder(allPieces().filter(p => p.collections.includes(name)));
     const order = orderOf(name);
     if (!order) return pieces;
+    const places = new Map(order.map((id, i) => [id, i]));
     // Pieces that are not in the order yet come last.
-    const place = (p: Piece) => (order.includes(p.id) ? order.indexOf(p.id) : order.length);
+    const place = (p: Piece) => places.get(p.id) ?? order.length;
     return pieces.sort((a, b) => place(a) - place(b));
 }
 
@@ -73,12 +74,10 @@ export function addCollection(wanted: string): string {
     return name;
 }
 
-/** In an arranged collection, a new piece comes last. */
+/** The order is left alone: a new piece comes last by itself, and one that comes back finds its old place. */
 export function putInCollection(id: string, name: string, isIn: boolean) {
     const others = allPieces().find(p => p.id === id)?.collections.filter(n => n !== name) ?? [];
     changePiece(id, { collections: isIn ? [...others, name] : others });
-    const order = orderOf(name)?.filter(other => other !== id);
-    if (order) arrange(name, isIn ? [...order, id] : order);
 }
 
 /** Returns the new name. If there is a collection with that name already, the two become one, in the order of that one. */
@@ -87,15 +86,13 @@ export function renameCollection(name: string, wanted: string): string {
     const next = same ? wanted.trim() : addCollection(wanted);
     if (next === name) return name;
     const order = orderOf(next) ?? (piecesIn(next).length ? undefined : orderOf(name));
-    for (const { id, collections } of allPieces()) {
-        if (collections.includes(name)) changePiece(id, { collections: [...new Set(collections.map(n => (n === name ? next : n)))] });
-    }
+    for (const { id, collections } of piecesIn(name)) changePiece(id, { collections: [...new Set(collections.map(n => (n === name ? next : n)))] });
     list([...listed.get().filter(c => c.name !== name && c.name !== next), { name: next, order }]);
     return next;
 }
 
 /** The pieces stay in the library. */
 export function removeCollection(name: string) {
-    for (const { id, collections } of allPieces()) if (collections.includes(name)) changePiece(id, { collections: collections.filter(n => n !== name) });
+    for (const { id, collections } of piecesIn(name)) changePiece(id, { collections: collections.filter(n => n !== name) });
     list(listed.get().filter(c => c.name !== name));
 }

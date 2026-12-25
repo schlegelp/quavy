@@ -1,11 +1,12 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { putInCollection } from '../collections';
 import { attempt } from '../dialogs';
 import { search, usePieces } from '../library';
-import { colours, inputStyle } from '../theme';
+import { SearchField } from '../SearchField';
+import { colours, quietStyle } from '../theme';
 
 /** Puts pieces into a collection, or takes them out. Each tap counts at once. */
 export default function Choose() {
@@ -16,15 +17,7 @@ export default function Choose() {
     return (
         <View style={{ flex: 1, paddingLeft: left, paddingRight: right }}>
             <Stack.Screen options={{ title: `Pieces in “${name}”` }} />
-            <TextInput
-                style={[inputStyle, styles.search]}
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search title or composer"
-                placeholderTextColor={colours.quiet}
-                autoCorrect={false}
-                clearButtonMode="while-editing"
-            />
+            <SearchField value={query} onChange={setQuery} placeholder="Search title or composer" />
             <FlatList
                 data={search(pieces ?? [], query)}
                 keyExtractor={piece => piece.id}
@@ -42,7 +35,7 @@ export default function Choose() {
                             <View style={[styles.box, isIn && styles.checked]}>{isIn && <Text style={styles.tick}>✓</Text>}</View>
                             <View style={styles.words}>
                                 <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
-                                {!!item.composer && <Text style={styles.quiet} numberOfLines={1}>{item.composer}</Text>}
+                                {!!item.composer && <Text style={quietStyle} numberOfLines={1}>{item.composer}</Text>}
                             </View>
                         </Pressable>
                     );
@@ -53,13 +46,11 @@ export default function Choose() {
 }
 
 const styles = StyleSheet.create({
-    search: { margin: 12 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
     pressed: { opacity: 0.5 },
     box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colours.faint, alignItems: 'center', justifyContent: 'center' },
     checked: { borderColor: colours.accent, backgroundColor: colours.accent },
     tick: { fontSize: 15, lineHeight: 19, fontWeight: '700', color: '#fff' },
     words: { flex: 1, gap: 2 },
-    title: { fontSize: 17, color: colours.text },
-    quiet: { fontSize: 14, color: colours.quiet }
+    title: { fontSize: 17, color: colours.text }
 });

@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { type FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { type FlatList, StyleSheet, Text, View } from 'react-native';
 import { importFiles } from '../../actions';
 import { AddMenu } from '../../AddMenu';
 import { Button } from '../../Button';
@@ -10,7 +9,8 @@ import { addExamples } from '../../examples';
 import { type Piece, recentlyPlayed, search, usePieces } from '../../library';
 import { PieceList } from '../../PieceList';
 import { RecentlyPlayed } from '../../RecentlyPlayed';
-import { colours, inputStyle } from '../../theme';
+import { SearchField } from '../../SearchField';
+import { colours, nameStyle } from '../../theme';
 import { engine } from '../../../modules/clefcatch-engine';
 
 const canScan = engine !== null;
@@ -20,15 +20,13 @@ const startImport = () => importFiles().catch(error => tell('Could not import', 
 export default function Library() {
     const pieces = usePieces();
     const [query, setQuery] = useState('');
-    const insets = useSafeAreaInsets();
     const list = useRef<FlatList<Piece>>(null);
-    const sides = { paddingLeft: insets.left, paddingRight: insets.right };
 
     if (!pieces) return null;
     if (!pieces.length) {
         return (
-            <View style={[styles.empty, { paddingLeft: 32 + insets.left, paddingRight: 32 + insets.right }]}>
-                <Text style={styles.title}>Your library is empty</Text>
+            <View style={styles.empty}>
+                <Text style={nameStyle}>Your library is empty</Text>
                 <Text style={styles.hint}>
                     {canScan && 'Scan printed piano music with the camera. '}You can also import MusicXML files (.mxl or .musicxml), which
                     MuseScore and most other notation programs can export.
@@ -47,16 +45,8 @@ export default function Library() {
         router.push('/scan');
     };
     return (
-        <View style={[styles.screen, sides]}>
-            <TextInput
-                style={[inputStyle, styles.search]}
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search title, composer or collection"
-                placeholderTextColor={colours.quiet}
-                autoCorrect={false}
-                clearButtonMode="while-editing"
-            />
+        <View style={styles.screen}>
+            <SearchField value={query} onChange={setQuery} placeholder="Search title, composer or collection" />
             <PieceList
                 ref={list}
                 pieces={search(pieces, query)}
@@ -82,8 +72,6 @@ export default function Library() {
 const styles = StyleSheet.create({
     screen: { flex: 1 },
     empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 32 },
-    search: { margin: 12 },
-    title: { fontSize: 17, fontWeight: '600', color: colours.text },
     hint: { fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center', maxWidth: 420 },
     heading: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, fontSize: 14, fontWeight: '600', color: colours.quiet }
 });

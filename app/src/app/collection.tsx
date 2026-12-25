@@ -25,7 +25,8 @@ export default function Collection() {
         if (attempt('Could not delete the collection', () => removeCollection(name))) goBack();
     };
     return (
-        <View style={{ flex: 1, paddingBottom: bottom, paddingLeft: left, paddingRight: right }}>
+        // Margins, because padding would not move the "+" button.
+        <View style={{ flex: 1, marginBottom: bottom, marginLeft: left, marginRight: right }}>
             <Stack.Screen options={{ title: name }} />
             <PieceList
                 pieces={pieces}

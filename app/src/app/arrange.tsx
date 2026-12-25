@@ -6,7 +6,7 @@ import { Button } from '../Button';
 import { arrange, useCollection } from '../collections';
 import { attempt } from '../dialogs';
 import { SortableList } from '../SortableList';
-import { colours } from '../theme';
+import { colours, nameStyle, quietStyle } from '../theme';
 
 /** Changes the order of the pieces in a collection. Each change counts at once. */
 export default function Arrange() {
@@ -19,15 +19,15 @@ export default function Arrange() {
             <Stack.Screen options={{ title: `Order of “${name}”` }} />
             <Text style={styles.hint}>Drag the pieces by their handles.</Text>
             <SortableList
-                items={pieces.map(piece => ({ ...piece, label: piece.title }))}
+                items={pieces}
                 rowHeight={64}
                 onChange={save}
                 renderItem={({ title, composer }, index) => (
                     <View style={styles.piece}>
                         <Text style={styles.number}>{index + 1}</Text>
                         <View style={styles.words}>
-                            <Text style={styles.title} numberOfLines={1}>{title}</Text>
-                            {!!composer && <Text style={styles.quiet} numberOfLines={1}>{composer}</Text>}
+                            <Text style={nameStyle} numberOfLines={1}>{title}</Text>
+                            {!!composer && <Text style={quietStyle} numberOfLines={1}>{composer}</Text>}
                         </View>
                     </View>
                 )}
@@ -46,7 +46,5 @@ const styles = StyleSheet.create({
     piece: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16 },
     number: { minWidth: 22, fontSize: 15, color: colours.quiet, textAlign: 'right', fontVariant: ['tabular-nums'] },
     words: { flex: 1, gap: 2 },
-    title: { fontSize: 17, fontWeight: '600', color: colours.text },
-    quiet: { fontSize: 14, color: colours.quiet },
     actions: { padding: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colours.line }
 });

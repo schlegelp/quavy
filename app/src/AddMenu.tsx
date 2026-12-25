@@ -30,13 +30,12 @@ export function AddMenu({ label, choices }: Props) {
         return () => back.remove();
     }, [isOpen]);
 
-    const place = { right: 20, bottom: 20 };
     return (
         <>
             {isOpen && (
                 <>
                     <Pressable accessibilityLabel="Close the menu" style={styles.behind} onPress={close} />
-                    <View style={[styles.menu, { right: place.right, bottom: place.bottom + 72 }]}>
+                    <View style={styles.menu}>
                         {choices.map((choice, i) => (
                             <Pressable
                                 key={choice.label}
@@ -57,7 +56,7 @@ export function AddMenu({ label, choices }: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 accessibilityState={{ expanded: isOpen }}
-                style={({ pressed }) => [styles.button, place, pressed && styles.buttonPressed]}
+                style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
                 onPress={() => (choices.length === 1 ? choices[0].onPress() : setOpen(!isOpen))}
             >
                 <View style={[styles.plus, isOpen && styles.cross]}>
@@ -71,13 +70,15 @@ export function AddMenu({ label, choices }: Props) {
 
 const styles = StyleSheet.create({
     behind: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(28, 28, 30, 0.25)' },
-    menu: { position: 'absolute', minWidth: 220, borderRadius: 14, backgroundColor: '#fff', overflow: 'hidden', boxShadow: '0 4px 16px rgba(0, 0, 0, 0.2)' },
+    menu: { position: 'absolute', right: 20, bottom: 92, minWidth: 220, borderRadius: 14, backgroundColor: '#fff', overflow: 'hidden', boxShadow: '0 4px 16px rgba(0, 0, 0, 0.2)' },
     choice: { minHeight: 56, paddingHorizontal: 20, justifyContent: 'center' },
     next: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
     pressed: { backgroundColor: colours.panel },
     label: { fontSize: 17, color: colours.text },
     button: {
         position: 'absolute',
+        right: 20,
+        bottom: 20,
         width: 60,
         height: 60,
         borderRadius: 30,

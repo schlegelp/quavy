@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
-import type { ReactElement, Ref } from 'react';
+import { memo, type ReactElement, type Ref } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ADD_BUTTON_SPACE } from './AddMenu';
 import { attempt } from './dialogs';
 import { Icon } from './Icon';
 import { changePiece, isNew, type Piece } from './library';
 import { ReadingStatus } from './ReadingStatus';
-import { colours } from './theme';
+import { colours, emptyStyle, nameStyle, quietStyle } from './theme';
 
 /** A piece without a score yet opens its details, where the reading is shown. */
 export const openPiece = ({ id, unread }: Piece) => router.push({ pathname: unread ? '/details/[id]' : '/piece/[id]', params: { id } });
@@ -32,21 +32,22 @@ export function PieceList({ ref, pieces, empty, isNumbered, header, footer }: Pr
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={header}
             ListFooterComponent={footer}
-            ListEmptyComponent={<Text style={styles.empty}>{empty}</Text>}
+            ListEmptyComponent={<Text style={emptyStyle}>{empty}</Text>}
             renderItem={({ item, index }) => <Row piece={item} number={isNumbered ? index + 1 : undefined} />}
         />
     );
 }
 
-function Row({ piece, number }: { piece: Piece; number?: number }) {
+/** Drawn again only when its own piece changes, not with every change in the library. */
+const Row = memo(function Row({ piece, number }: { piece: Piece; number?: number }) {
     const { id, title, composer, favourite } = piece;
     return (
         <View style={styles.row}>
             {number !== undefined && <Text style={styles.number}>{number}</Text>}
             <Pressable accessibilityRole="button" style={({ pressed }) => [styles.piece, pressed && styles.pressed]} onPress={() => openPiece(piece)}>
-                <Text style={styles.title} numberOfLines={2}>{title}</Text>
+                <Text style={nameStyle} numberOfLines={2}>{title}</Text>
                 {(isNew(piece) || !!composer) && (
-                    <Text style={styles.quiet} numberOfLines={1}>
+                    <Text style={quietStyle} numberOfLines={1}>
                         {isNew(piece) && <Text style={styles.new}>New</Text>}
                         {isNew(piece) && !!composer && '  ·  '}
                         {composer}
@@ -73,7 +74,7 @@ function Row({ piece, number }: { piece: Piece; number?: number }) {
             </Pressable>
         </View>
     );
-}
+});
 
 const styles = StyleSheet.create({
     row: { flexDirection: 'row', paddingRight: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
@@ -81,9 +82,6 @@ const styles = StyleSheet.create({
     number: { alignSelf: 'center', minWidth: 38, fontSize: 15, color: colours.quiet, textAlign: 'right', fontVariant: ['tabular-nums'] },
     action: { width: 48, alignItems: 'center', justifyContent: 'center' },
     pressed: { opacity: 0.5 },
-    title: { fontSize: 17, fontWeight: '600', color: colours.text },
-    quiet: { fontSize: 14, color: colours.quiet },
     new: { fontWeight: '600', color: colours.accent },
-    dots: { fontSize: 22, color: colours.quiet },
-    empty: { fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center', maxWidth: 420, alignSelf: 'center', padding: 32 }
+    dots: { fontSize: 22, color: colours.quiet }
 });

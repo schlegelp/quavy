@@ -7,7 +7,7 @@ import prelude from '../assets/examples/prelude-c.mxl';
 import { addPiece, allPieces } from './library';
 import { readPicked, storage } from './storage';
 
-// Newest first in the library, so the easiest piece goes last.
+// New pieces are listed newest first, so the easiest one goes last.
 const examples = [april, furElise, prelude, minuet];
 
 export async function addExamples(): Promise<void> {

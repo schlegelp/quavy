@@ -21,3 +21,12 @@ export const inputStyle: TextStyle = {
     fontSize: 16,
     color: colours.text
 };
+
+/** The name of a piece or collection in a list. */
+export const nameStyle: TextStyle = { fontSize: 17, fontWeight: '600', color: colours.text };
+
+/** Smaller text below or beside it. */
+export const quietStyle: TextStyle = { fontSize: 14, color: colours.quiet };
+
+/** Shown instead of a list without entries. */
+export const emptyStyle: TextStyle = { padding: 32, maxWidth: 420, alignSelf: 'center', fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center' };

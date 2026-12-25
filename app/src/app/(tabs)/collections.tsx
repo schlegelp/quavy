@@ -6,7 +6,7 @@ import { addCollection, useCollections } from '../../collections';
 import { attempt } from '../../dialogs';
 import { Icon } from '../../Icon';
 import { NameDialog } from '../../NameDialog';
-import { colours } from '../../theme';
+import { colours, emptyStyle, nameStyle, quietStyle } from '../../theme';
 
 const countOf = (count: number) => (count === 1 ? '1 piece' : `${count} pieces`);
 
@@ -25,13 +25,13 @@ export default function Collections() {
                 data={collections}
                 keyExtractor={({ name }) => name}
                 contentContainerStyle={{ paddingBottom: ADD_BUTTON_SPACE }}
-                ListEmptyComponent={<Text style={styles.empty}>Group your pieces, for example for lessons or for Christmas. A piece can be in several collections. Tap + to start one.</Text>}
+                ListEmptyComponent={<Text style={emptyStyle}>Group your pieces, for example for lessons or for Christmas. A piece can be in several collections. Tap + to start one.</Text>}
                 renderItem={({ item: { name, count } }) => (
                     <Pressable accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={() => open(name)}>
                         <Icon name="folder" colour={colours.accent} size={28} />
                         <View style={styles.words}>
-                            <Text style={styles.name} numberOfLines={2}>{name}</Text>
-                            <Text style={styles.count}>{countOf(count)}</Text>
+                            <Text style={nameStyle} numberOfLines={2}>{name}</Text>
+                            <Text style={quietStyle}>{countOf(count)}</Text>
                         </View>
                     </Pressable>
                 )}
@@ -46,8 +46,5 @@ const styles = StyleSheet.create({
     screen: { flex: 1 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 68, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
     pressed: { opacity: 0.5 },
-    words: { flex: 1, gap: 2 },
-    name: { fontSize: 17, fontWeight: '600', color: colours.text },
-    count: { fontSize: 14, color: colours.quiet },
-    empty: { fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center', maxWidth: 420, alignSelf: 'center', padding: 32 }
+    words: { flex: 1, gap: 2 }
 });

@@ -1,10 +1,15 @@
 import { Tabs } from 'expo-router';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../Icon';
 import { colours } from '../../theme';
 
 export default function TabsLayout() {
+    const { left, right } = useSafeAreaInsets();
     return (
         <Tabs
+            // Margins, because padding would not move the "+" button.
+            screenLayout={({ children }) => <View style={{ flex: 1, marginLeft: left, marginRight: right }}>{children}</View>}
             screenOptions={{
                 headerStyle: { backgroundColor: colours.panel },
                 headerTitleStyle: { color: colours.text },

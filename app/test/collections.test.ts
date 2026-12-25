@@ -64,11 +64,11 @@ describe('collections', () => {
         expect(titles()).toBe('CABD');
         collections.putInCollection(c.id, 'Concert', false);
         collections.putInCollection(c.id, 'Concert', true);
-        expect(titles()).toBe('ABDC');
+        expect(titles()).toBe('CABD');
         library.removePiece(b.id);
         collections.renameCollection('Concert', 'Recital');
         await restart();
-        expect(titles('Recital')).toBe('ADC');
+        expect(titles('Recital')).toBe('CAD');
         expect(collections.allNames()).toEqual(['Recital']);
         collections.arrange('Recital');
         expect(titles('Recital')).toBe('ACD');
