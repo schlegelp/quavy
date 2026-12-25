@@ -6,7 +6,7 @@ import { putInCollection } from '../collections';
 import { attempt } from '../dialogs';
 import { type Piece, search, usePieces } from '../library';
 import { SearchField } from '../SearchField';
-import { colours, quietStyle } from '../theme';
+import { makeStyles, useTexts } from '../theme';
 
 /** Puts pieces into a collection, or takes them out. Each tap counts at once. */
 export default function Choose() {
@@ -31,6 +31,8 @@ export default function Choose() {
 
 /** Drawn again only when its own piece changes. */
 const Row = memo(function Row({ piece, name }: { piece: Piece; name: string }) {
+    const styles = useStyles();
+    const texts = useTexts();
     const { id, title, composer, collections } = piece;
     const isIn = collections.includes(name);
     return (
@@ -43,18 +45,18 @@ const Row = memo(function Row({ piece, name }: { piece: Piece; name: string }) {
             <View style={[styles.box, isIn && styles.checked]}>{isIn && <Text style={styles.tick}>✓</Text>}</View>
             <View style={styles.words}>
                 <Text style={styles.title} numberOfLines={2}>{title}</Text>
-                {!!composer && <Text style={quietStyle} numberOfLines={1}>{composer}</Text>}
+                {!!composer && <Text style={texts.quiet} numberOfLines={1}>{composer}</Text>}
             </View>
         </Pressable>
     );
 });
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
     pressed: { opacity: 0.5 },
     box: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colours.faint, alignItems: 'center', justifyContent: 'center' },
-    checked: { borderColor: colours.accent, backgroundColor: colours.accent },
-    tick: { fontSize: 15, lineHeight: 19, fontWeight: '700', color: '#fff' },
+    checked: { borderColor: colours.fill, backgroundColor: colours.fill },
+    tick: { fontSize: 15, lineHeight: 19, fontWeight: '700', color: colours.onFill },
     words: { flex: 1, gap: 2 },
     title: { fontSize: 17, color: colours.text }
-});
+}));

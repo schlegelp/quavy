@@ -6,10 +6,12 @@ import { Button } from '../Button';
 import { arrange, useCollection } from '../collections';
 import { attempt } from '../dialogs';
 import { SortableList } from '../SortableList';
-import { colours, nameStyle, quietStyle } from '../theme';
+import { makeStyles, useTexts } from '../theme';
 
 /** Changes the order of the pieces in a collection. Each change counts at once. */
 export default function Arrange() {
+    const styles = useStyles();
+    const texts = useTexts();
     const { name } = useLocalSearchParams<{ name: string }>();
     const { pieces, isArranged } = useCollection(name);
     const { bottom, left, right } = useSafeAreaInsets();
@@ -26,8 +28,8 @@ export default function Arrange() {
                     <View style={styles.piece}>
                         <Text style={styles.number}>{index + 1}</Text>
                         <View style={styles.words}>
-                            <Text style={nameStyle} numberOfLines={1}>{title}</Text>
-                            {!!composer && <Text style={quietStyle} numberOfLines={1}>{composer}</Text>}
+                            <Text style={texts.name} numberOfLines={1}>{title}</Text>
+                            {!!composer && <Text style={texts.quiet} numberOfLines={1}>{composer}</Text>}
                         </View>
                     </View>
                 )}
@@ -41,10 +43,10 @@ export default function Arrange() {
     );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     hint: { padding: 16, fontSize: 15, color: colours.quiet },
     piece: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16 },
     number: { minWidth: 22, fontSize: 15, color: colours.quiet, textAlign: 'right', fontVariant: ['tabular-nums'] },
     words: { flex: 1, gap: 2 },
     actions: { padding: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colours.line }
-});
+}));

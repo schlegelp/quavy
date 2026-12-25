@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { BackHandler, Image, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Image, PermissionsAndroid, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { engine, type Photo } from '../../modules/clefcatch-engine';
 import { Button } from '../Button';
 import { replaceInOrders } from '../collections';
@@ -10,10 +10,13 @@ import type { Names } from '../heading';
 import { InstrumentField } from '../InstrumentField';
 import { addScan, lastInstrument, photosOf, removePiece, usePiece } from '../library';
 import { readWaiting } from '../reader';
-import { colours, inputStyle, usePagePadding } from '../theme';
+import { makeStyles, useColours, usePagePadding, useTexts } from '../theme';
 
 /** With the id of a piece that could not be read, its photos can be changed and read again. */
 export default function Scan() {
+    const styles = useStyles();
+    const colours = useColours();
+    const texts = useTexts();
     const { id } = useLocalSearchParams<{ id?: string }>();
     const old = usePiece(id ?? '');
     // What was read from the old photos may be wrong for the new ones.
@@ -118,7 +121,7 @@ export default function Scan() {
                 <>
                     <TextInput
                         accessibilityLabel="Title"
-                        style={inputStyle}
+                        style={texts.input}
                         value={title}
                         editable={!isSaving}
                         onChangeText={setTitle}
@@ -142,6 +145,7 @@ interface PageProps {
 }
 
 function Page({ number, photo, disabled, onTurn, onRemove }: PageProps) {
+    const styles = useStyles();
     return (
         <View style={styles.page}>
             <View style={styles.frame}>
@@ -159,15 +163,15 @@ function Page({ number, photo, disabled, onTurn, onRemove }: PageProps) {
     );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     form: { paddingTop: 16, gap: 14 },
     hint: { fontSize: 15, lineHeight: 22, color: colours.quiet },
     pages: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-    page: { width: 156, borderRadius: 10, borderWidth: 1, borderColor: colours.line, backgroundColor: '#fff', overflow: 'hidden' },
+    page: { width: 156, borderRadius: 10, borderWidth: 1, borderColor: colours.line, backgroundColor: colours.card, overflow: 'hidden' },
     frame: { height: 200, alignItems: 'center', justifyContent: 'center', backgroundColor: colours.panel },
     // Square, so that a turned photo still fits.
     photo: { width: 154, height: 154 },
     actions: { flexDirection: 'row' },
     action: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
     actionText: { fontSize: 15, color: colours.accent }
-});
+}));

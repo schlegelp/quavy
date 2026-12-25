@@ -1,12 +1,14 @@
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
 import { Icon } from './Icon';
 import { instrumentNames } from './InstrumentField';
 import type { Piece } from './library';
 import { openPiece } from './PieceList';
-import { colours } from './theme';
+import { makeStyles, useColours } from './theme';
 
 /** A row of cards to swipe through. */
 export function RecentlyPlayed({ pieces }: { pieces: Piece[] }) {
+    const styles = useStyles();
+    const colours = useColours();
     return (
         <FlatList
             horizontal
@@ -40,9 +42,9 @@ export function RecentlyPlayed({ pieces }: { pieces: Piece[] }) {
     );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     cards: { gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
-    card: { width: 156, height: 118, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colours.line, backgroundColor: '#fff' },
+    card: { width: 156, height: 118, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colours.line, backgroundColor: colours.card },
     pressed: { opacity: 0.6 },
     staff: { gap: 4, marginBottom: 10 },
     line: { height: 1, backgroundColor: colours.line },
@@ -50,4 +52,4 @@ const styles = StyleSheet.create({
     title: { fontSize: 15, lineHeight: 19, fontWeight: '600', color: colours.text },
     below: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     composer: { flex: 1, fontSize: 13, color: colours.quiet }
-});
+}));

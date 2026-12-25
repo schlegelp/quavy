@@ -2,9 +2,9 @@ import * as alphaTab from '@coderline/alphatab';
 import { listen } from './listener';
 import { pieceOf } from './piece';
 import type { Heard } from './follower';
-import { makeSettings, soundFont } from './alphatab';
+import { applyLook, makeSettings, soundFont } from './alphatab';
 import { $, audioSession, send } from './page';
-import { defaultSettings, hasStrings, type Instrument, type PlaySettings, type ToView } from './messages';
+import { defaultSettings, hasStrings, type Instrument, type LookState, type PlaySettings, type ToView } from './messages';
 import { addStrings, setInstrument } from './strings';
 import { Timeline } from './timeline';
 import { unfold } from './unfold';
@@ -232,13 +232,21 @@ function showNumbers() {
 
 // ---------------------------------------------------------------- Loading
 
+export function changeLook({ chosen, shown }: LookState) {
+    applyLook(settings, shown);
+    showLookChoice(chosen);
+    redraw();
+}
+
 export function showFavourite(favourite: boolean) {
     favouriteButton.ariaPressed = String(favourite);
 }
 
 /** Shows a score, from the bar with the number "at" (counted from 0 as shown). */
-export function openScore({ xml: source, mark, settings: playSettings, at = 0, favourite = false, instrument }: Extract<ToView, { type: 'open' }>) {
+export function openScore({ xml: source, mark, settings: playSettings, at = 0, favourite = false, instrument, look }: Extract<ToView, { type: 'open' }>) {
     showFavourite(favourite);
+    applyLook(settings, look.shown);
+    showLookChoice(look.chosen);
     try {
         stopFollowing();
         api.stop();
@@ -466,6 +474,7 @@ const showStaves = makeChoice<NonNullable<PlaySettings['staves']>>('staves', sta
     redraw();
     remember();
 });
+const showLookChoice = makeChoice<LookState['chosen']>('look', look => send({ type: 'look', look }));
 function showOptions(isOpen: boolean) {
     $('options').hidden = !isOpen;
     settingsButton.ariaExpanded = String(isOpen);

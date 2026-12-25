@@ -13,7 +13,7 @@ import { NameDialog } from '../../NameDialog';
 import { PhotoPreview } from '../../PhotoPreview';
 import { readAgain, stopReading } from '../../reader';
 import { ReadingStatus } from '../../ReadingStatus';
-import { inputStyle, quietStyle, usePagePadding } from '../../theme';
+import { usePagePadding, useTexts } from '../../theme';
 
 export default function DetailsScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,6 +22,7 @@ export default function DetailsScreen() {
 }
 
 function Form({ piece }: { piece: Piece }) {
+    const texts = useTexts();
     const padding = usePagePadding();
     const title = useField(piece.title);
     const composer = useField(piece.composer);
@@ -77,7 +78,7 @@ function Form({ piece }: { piece: Piece }) {
             {piece.unread && (
                 <View style={styles.field}>
                     <ReadingStatus piece={piece} />
-                    <Text style={quietStyle}>
+                    <Text style={texts.quiet}>
                         {piece.unread.problem ?? 'This takes about half a minute per page. The title and composer are filled in if they are on the page. Meanwhile you can change the details, play something else or leave the app.'}
                     </Text>
                 </View>
@@ -106,7 +107,7 @@ function Form({ piece }: { piece: Piece }) {
             {!piece.unread && <Button label="Share as MusicXML" onPress={() => void sharePiece(piece)} />}
             <Button kind="danger" label="Delete" onPress={() => void remove()} />
             {piece.scan?.seconds !== undefined && (
-                <Text style={quietStyle}>
+                <Text style={texts.quiet}>
                     Read from {piece.scan.photos} {piece.scan.photos === 1 ? 'photo' : 'photos'} in {Math.round(piece.scan.seconds)} seconds, using up
                     to {piece.scan.peakMemoryMb} MB of memory.
                 </Text>
@@ -128,10 +129,11 @@ function useField(saved: string) {
 }
 
 function Field({ label, ...input }: { label: string } & ReturnType<typeof useField>['input']) {
+    const texts = useTexts();
     return (
         <View style={styles.field}>
-            <Text style={quietStyle}>{label}</Text>
-            <TextInput accessibilityLabel={label} style={inputStyle} {...input} />
+            <Text style={texts.quiet}>{label}</Text>
+            <TextInput accessibilityLabel={label} style={texts.input} {...input} />
         </View>
     );
 }

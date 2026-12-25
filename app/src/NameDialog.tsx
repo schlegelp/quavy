@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from './Button';
-import { colours, inputStyle } from './theme';
+import { makeStyles, useColours, useTexts } from './theme';
 
 interface Props {
     title: string;
@@ -14,6 +14,9 @@ interface Props {
 
 /** Asks for the name of a collection. */
 export function NameDialog({ title, name = '', action, onDone, onCancel }: Props) {
+    const styles = useStyles();
+    const colours = useColours();
+    const texts = useTexts();
     const [text, setText] = useState(name);
     const done = () => text.trim() && onDone(text);
     return (
@@ -24,7 +27,7 @@ export function NameDialog({ title, name = '', action, onDone, onCancel }: Props
                     <Text style={styles.title}>{title}</Text>
                     <TextInput
                         accessibilityLabel="Name"
-                        style={inputStyle}
+                        style={texts.input}
                         value={text}
                         onChangeText={setText}
                         placeholder="For example: Lessons"
@@ -45,10 +48,10 @@ export function NameDialog({ title, name = '', action, onDone, onCancel }: Props
     );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     screen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
     behind: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(28, 28, 30, 0.4)' },
     dialog: { width: '100%', maxWidth: 420, gap: 16, padding: 20, borderRadius: 16, backgroundColor: colours.paper },
     title: { fontSize: 18, fontWeight: '600', color: colours.text },
     buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }
-});
+}));

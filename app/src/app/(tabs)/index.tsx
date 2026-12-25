@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { type FlatList, StyleSheet, Text, View } from 'react-native';
+import { type FlatList, Text, View } from 'react-native';
 import { importFiles } from '../../actions';
 import { AddMenu } from '../../AddMenu';
 import { Button } from '../../Button';
@@ -10,7 +10,7 @@ import { type Piece, recentlyPlayed, search, usePieces } from '../../library';
 import { PieceList } from '../../PieceList';
 import { RecentlyPlayed } from '../../RecentlyPlayed';
 import { SearchField } from '../../SearchField';
-import { colours, nameStyle } from '../../theme';
+import { makeStyles, useTexts } from '../../theme';
 import { engine } from '../../../modules/clefcatch-engine';
 
 const canScan = engine !== null;
@@ -18,6 +18,8 @@ const canScan = engine !== null;
 const startImport = () => importFiles().catch(error => tell('Could not import', messageOf(error)));
 
 export default function Library() {
+    const styles = useStyles();
+    const texts = useTexts();
     const pieces = usePieces();
     const [query, setQuery] = useState('');
     const list = useRef<FlatList<Piece>>(null);
@@ -26,7 +28,7 @@ export default function Library() {
     if (!pieces.length) {
         return (
             <View style={styles.empty}>
-                <Text style={nameStyle}>Your library is empty</Text>
+                <Text style={texts.name}>Your library is empty</Text>
                 <Text style={styles.hint}>
                     {canScan && 'Scan printed piano music with the camera. '}You can also import MusicXML files (.mxl or .musicxml), which
                     MuseScore and most other notation programs can export.
@@ -69,9 +71,9 @@ export default function Library() {
     );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     screen: { flex: 1 },
     empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 32 },
     hint: { fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center', maxWidth: 420 },
     heading: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, fontSize: 14, fontWeight: '600', color: colours.quiet }
-});
+}));

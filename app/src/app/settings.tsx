@@ -1,0 +1,33 @@
+import type { LookChoice } from '@clefcatch/score-view/looks';
+import { router } from 'expo-router';
+import { ScrollView, Text, View } from 'react-native';
+import { Button } from '../Button';
+import { Chip, ChipField } from '../Chip';
+import { attempt } from '../dialogs';
+import { chooseLook, useLook, usePagePadding, useTexts } from '../theme';
+
+const looks: [LookChoice, string][] = [
+    ['auto', 'Automatic'],
+    ['light', 'Light'],
+    ['sepia', 'Sepia'],
+    ['dark', 'Dark']
+];
+
+export default function Settings() {
+    const padding = usePagePadding();
+    const texts = useTexts();
+    const { chosen } = useLook();
+    return (
+        <ScrollView contentContainerStyle={[{ paddingTop: 16, gap: 32 }, padding]}>
+            <View style={{ gap: 10 }}>
+                <ChipField label="Look" isChoice>
+                    {looks.map(([look, label]) => (
+                        <Chip key={look} role="radio" label={label} isChosen={look === chosen} onPress={() => attempt('Could not save the look', () => chooseLook(look))} />
+                    ))}
+                </ChipField>
+                <Text style={texts.quiet}>For the whole app, with the sheet music. Automatic is light or dark, as your phone is.</Text>
+            </View>
+            <Button label="About Clefcatch" onPress={() => router.push('/about')} />
+        </ScrollView>
+    );
+}

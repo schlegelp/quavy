@@ -1,10 +1,11 @@
 import { router, Tabs } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../Icon';
-import { colours } from '../../theme';
+import { useColours } from '../../theme';
 
 export default function TabsLayout() {
+    const colours = useColours();
     const { left, right } = useSafeAreaInsets();
     return (
         <Tabs
@@ -27,8 +28,8 @@ export default function TabsLayout() {
                     tabBarLabel: 'Library',
                     tabBarIcon: ({ color }) => <Icon name="library" colour={color} />,
                     headerRight: () => (
-                        <Pressable accessibilityRole="button" accessibilityLabel="About Clefcatch" onPress={() => router.push('/about')} style={[styles.about, { marginRight: right }]}>
-                            <Text style={styles.aboutText}>About</Text>
+                        <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => router.push('/settings')} style={({ pressed }) => [{ minWidth: 56, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginRight: right }, pressed && { opacity: 0.5 }]}>
+                            <Icon name="settings" colour={colours.quiet} />
                         </Pressable>
                     )
                 }}
@@ -38,8 +39,3 @@ export default function TabsLayout() {
         </Tabs>
     );
 }
-
-const styles = StyleSheet.create({
-    about: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 16 },
-    aboutText: { fontSize: 16, color: colours.accent }
-});

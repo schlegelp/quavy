@@ -1,10 +1,10 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack } from './actions';
 import { Button } from './Button';
-import { colours } from './theme';
+import { makeStyles } from './theme';
 
 interface Props {
     background: string;
@@ -15,6 +15,7 @@ interface Props {
 
 /** A screen without a title bar, filled by a score view. The phone stays awake. */
 export function ScoreScreen({ background, problem, children }: Props) {
+    const styles = useStyles();
     useKeepAwake();
     const { top, bottom, left, right } = useSafeAreaInsets();
     return (
@@ -30,7 +31,7 @@ export function ScoreScreen({ background, problem, children }: Props) {
     );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     problem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32 },
     text: { fontSize: 16, color: colours.text, textAlign: 'center' }
-});
+}));

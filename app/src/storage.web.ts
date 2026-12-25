@@ -7,6 +7,10 @@ export const storage = {
     ],
     uri: (path: string): string => path,
     read: async (path: string) => files.get(path) ?? null,
+    readTextNow(path: string): string | null {
+        const data = files.get(path);
+        return data ? new TextDecoder().decode(data) : null;
+    },
     // Only for photos, and scanning needs the engine, which browsers don't have.
     readBase64: async (_path: string): Promise<string | null> => null,
     write(path: string, data: string | Uint8Array) {

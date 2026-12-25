@@ -1,6 +1,6 @@
 import { type ComponentRef, memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, PanResponder, ScrollView, StyleSheet, View } from 'react-native';
-import { colours } from './theme';
+import { makeStyles } from './theme';
 
 interface Item {
     id: string;
@@ -27,6 +27,7 @@ const EDGE = 60;
  * list takes over quick movements that start inside it.
  */
 export function SortableList<T extends Item>(props: Props<T>) {
+    const styles = useStyles();
     const { items, rowHeight, renderItem } = props;
     const [ids, setIds] = useState(() => items.map(i => i.id));
     const [dragged, setDragged] = useState<string | null>(null);
@@ -164,6 +165,7 @@ interface RowProps<T extends Item> {
 const Row = memo(SortableRow) as typeof SortableRow;
 
 function SortableRow<T extends Item>({ item, index, height, dragged, renderItem, onMove }: RowProps<T>) {
+    const styles = useStyles();
     const place = index * height;
     const [y] = useState(() => new Animated.Value(place));
     const isPlaced = useRef(false);
@@ -201,7 +203,7 @@ function SortableRow<T extends Item>({ item, index, height, dragged, renderItem,
     );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     frame: { flex: 1 },
     strip: { position: 'absolute', top: 0, bottom: 0, right: 0, width: HANDLE },
     row: {
@@ -213,8 +215,8 @@ const styles = StyleSheet.create({
         borderColor: colours.line,
         backgroundColor: colours.paper
     },
-    dragged: { zIndex: 1, backgroundColor: '#fff', boxShadow: '0 3px 12px rgba(0, 0, 0, 0.2)' },
+    dragged: { zIndex: 1, backgroundColor: colours.card, boxShadow: '0 3px 12px rgba(0, 0, 0, 0.2)' },
     content: { flex: 1, justifyContent: 'center' },
     handle: { width: HANDLE, alignItems: 'center', justifyContent: 'center', gap: 4 },
     line: { width: 20, height: 2, borderRadius: 1, backgroundColor: colours.quiet }
-});
+}));

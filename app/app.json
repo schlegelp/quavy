@@ -5,7 +5,7 @@
     "version": "0.1.0",
     "scheme": "clefcatch",
     "orientation": "default",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#fffdf8",
     "ios": { "supportsTablet": true, "bundleIdentifier": "app.clefcatch" },
     "android": {

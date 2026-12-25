@@ -2,14 +2,18 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
+import { engine } from '../../modules/clefcatch-engine';
 import { messageOf, tell } from '../dialogs';
 import { listAll, loadCollections } from '../collections';
 import { addNewExamples } from '../examples';
 import { loadLibrary } from '../library';
 import { readWaiting } from '../reader';
-import { colours } from '../theme';
+import { useColours, useLook } from '../theme';
 
 export default function Layout() {
+    const colours = useColours();
+    const { shown } = useLook();
+    useEffect(() => engine?.setNightButtons(shown === 'dark'), [shown]);
     useEffect(() => {
         const collections = loadCollections();
         loadLibrary()
@@ -25,7 +29,7 @@ export default function Layout() {
     }, []);
     return (
         <>
-            <StatusBar style="dark" />
+            <StatusBar style={shown === 'dark' ? 'light' : 'dark'} />
             <Stack
                 screenOptions={{
                     headerStyle: { backgroundColor: colours.panel },
@@ -40,6 +44,7 @@ export default function Layout() {
                 <Stack.Screen name="scan" options={{ title: 'Scan sheet music' }} />
                 <Stack.Screen name="details/[id]" options={{ title: 'Details' }} />
                 <Stack.Screen name="photos/[id]" options={{ title: 'Photos' }} />
+                <Stack.Screen name="settings" options={{ title: 'Settings' }} />
                 <Stack.Screen name="about" options={{ title: 'About Clefcatch' }} />
                 <Stack.Screen name="licences" options={{ title: 'Licences' }} />
                 <Stack.Screen name="licence" options={{ title: 'Licence' }} />

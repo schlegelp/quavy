@@ -1,11 +1,11 @@
+import { variablesOf } from '@clefcatch/score-view/looks';
 import type { FromView, ToView } from '@clefcatch/score-view/messages';
 import { Asset } from 'expo-asset';
 import { File } from 'expo-file-system';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 import page from '../assets/score-view.html';
-import { colours } from './theme';
+import { makeStyles, useLook } from './theme';
 
 export interface ScoreViewProps {
     /** Called for each message. The first one is "ready"; reply to it with what to show. */
@@ -26,14 +26,17 @@ function loadPage(): Promise<string> {
 }
 
 export function ScoreView({ onMessage }: ScoreViewProps) {
+    const styles = useStyles();
     const view = useRef<WebView<object>>(null);
+    const { shown } = useLook();
     const [content, setContent] = useState<string | null>(null);
     const [failure, setFailure] = useState<Error | null>(null);
     // A new key starts the page again if the phone shut it down to save memory.
     const [run, setRun] = useState(0);
 
     useEffect(() => {
-        loadPage().then(setContent, setFailure);
+        // The page starts in the right colours. Later changes come as messages.
+        loadPage().then(html => setContent(html.replace('<html ', `<html style="${variablesOf(shown)}" `)), setFailure);
     }, []);
 
     if (failure) throw failure;
@@ -65,4 +68,4 @@ export function ScoreView({ onMessage }: ScoreViewProps) {
     );
 }
 
-const styles = StyleSheet.create({ view: { flex: 1, backgroundColor: colours.paper } });
+const useStyles = makeStyles(colours => ({ view: { flex: 1, backgroundColor: colours.paper } }));

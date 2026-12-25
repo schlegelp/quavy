@@ -1,36 +1,70 @@
-import type { TextStyle } from 'react-native';
+/** Colours, and styles that many screens share. */
+import { type Colours, type Look, type LookChoice, looks } from '@clefcatch/score-view/looks';
+import type { LookState } from '@clefcatch/score-view/messages';
+import { useMemo } from 'react';
+import { Appearance, StyleSheet, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { storage } from './storage';
+import { createStore } from './store';
 
-export const colours = {
-    paper: '#fffdf8',
-    panel: '#f6f1e6',
-    line: '#e2dac8',
-    text: '#1c1c1e',
-    quiet: '#6b6455',
-    /** For signs that should not draw attention. */
-    faint: '#a89f8c',
-    accent: '#c2410c'
-};
+const file = 'look';
 
-export const inputStyle: TextStyle = {
-    minHeight: 48,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colours.line,
-    backgroundColor: '#fff',
-    fontSize: 16,
-    color: colours.text
-};
+function readChoice(): LookChoice {
+    const text = storage.readTextNow(file);
+    return text && text in looks ? (text as Look) : 'auto';
+}
 
-/** The name of a piece or collection in a list. */
-export const nameStyle: TextStyle = { fontSize: 17, fontWeight: '600', color: colours.text };
+const choice = createStore<LookChoice>(readChoice());
 
-/** Smaller text below or beside it. */
-export const quietStyle: TextStyle = { fontSize: 14, color: colours.quiet };
+/** Dialogs follow too. The keyboard is an app of its own and goes by the phone. */
+const tellPhone = (look: LookChoice) => Appearance.setColorScheme?.(look === 'auto' ? 'unspecified' : look === 'dark' ? 'dark' : 'light');
+tellPhone(choice.get());
 
-/** Shown instead of a list without entries. */
-export const emptyStyle: TextStyle = { padding: 32, maxWidth: 420, alignSelf: 'center', fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center' };
+export function chooseLook(look: LookChoice) {
+    storage.write(file, look);
+    choice.set(look);
+    tellPhone(look);
+}
+
+export function useLook(): LookState {
+    const chosen = choice.use();
+    const isDark = useColorScheme() === 'dark';
+    const shown = chosen !== 'auto' ? chosen : isDark ? 'dark' : 'light';
+    return useMemo(() => ({ chosen, shown }), [chosen, shown]);
+}
+
+export const useColours = (): Colours => looks[useLook().shown];
+
+/** Like StyleSheet.create(), but for the colours of the moment. Returns a hook. */
+export function makeStyles<T extends Parameters<typeof StyleSheet.create>[0]>(make: (colours: Colours) => T): () => T {
+    const made = new Map<Colours, T>();
+    return () => {
+        const colours = useColours();
+        let styles = made.get(colours);
+        if (!styles) made.set(colours, (styles = StyleSheet.create(make(colours)) as T));
+        return styles;
+    };
+}
+
+export const useTexts = makeStyles(colours => ({
+    /** A field to type in. */
+    input: {
+        minHeight: 48,
+        paddingHorizontal: 14,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: colours.line,
+        backgroundColor: colours.card,
+        fontSize: 16,
+        color: colours.text
+    },
+    /** The name of a piece or collection in a list. */
+    name: { fontSize: 17, fontWeight: '600', color: colours.text },
+    /** Smaller text below or beside it. */
+    quiet: { fontSize: 14, color: colours.quiet },
+    /** Shown instead of a list without entries. */
+    empty: { padding: 32, maxWidth: 420, alignSelf: 'center', fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center' }
+}));
 
 /** Space around a page that scrolls, clear of cameras and system bars. */
 export function usePagePadding() {

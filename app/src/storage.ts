@@ -17,6 +17,11 @@ export const storage = {
         const file = at(path);
         return file.exists ? file.bytes() : null;
     },
+    /** For small files that are needed before anything can be drawn. */
+    readTextNow(path: string): string | null {
+        const file = at(path);
+        return file.exists ? file.textSync() : null;
+    },
     async readBase64(path: string): Promise<string | null> {
         const file = at(path);
         return file.exists ? file.base64() : null;

@@ -8,7 +8,10 @@ async function receive(message: ToView) {
             document.body.className = 'player';
             (await import('./player')).openScore(message);
         } else if (message?.type === 'favourite') (await import('./player')).showFavourite(message.favourite);
-        else if (message?.type === 'correct') {
+        else if (message?.type === 'look') {
+            if (document.body.className === 'player') (await import('./player')).changeLook(message.look);
+            else (await import('./editor')).changeLook(message.look);
+        } else if (message?.type === 'correct') {
             document.body.className = 'correcting';
             (await import('./editor')).openEditor(message);
         } else if (message?.type === 'photo') (await import('./editor')).showPhoto(message.page, message.data);

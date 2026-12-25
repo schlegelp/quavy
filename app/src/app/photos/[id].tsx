@@ -1,14 +1,15 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { Button } from '../../Button';
 import { readPhoto, usePiece } from '../../library';
-import { colours, emptyStyle } from '../../theme';
+import { makeStyles, useColours, useTexts } from '../../theme';
 
 /** The photos of a scanned piece, one at a time. */
 export default function PhotosScreen() {
+    const styles = useStyles();
     const { id } = useLocalSearchParams<{ id: string }>();
     const scan = usePiece(id)?.scan;
     const insets = useSafeAreaInsets();
@@ -34,10 +35,10 @@ export default function PhotosScreen() {
 }
 
 /** A web page, because it brings zooming with two fingers on both kinds of phone. "show" gets the photo as a data URL. */
-const html = `<!DOCTYPE html>
+const pageWith = (background: string) => `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=8">
 <style>
-body { margin: 0; background: ${colours.panel}; }
+body { margin: 0; background: ${background}; }
 div { position: relative; width: 100vw; overflow: hidden; }
 img { position: absolute; left: 50%; top: 50%; }
 </style>
@@ -60,6 +61,9 @@ function show(data, stored) {
 </script>`;
 
 function Photo({ id, page, turns }: { id: string; page: number; turns: number | undefined }) {
+    const styles = useStyles();
+    const texts = useTexts();
+    const colours = useColours();
     const view = useRef<WebView<object>>(null);
     /** Undefined while it is loading, and null if it is missing. */
     const [data, setData] = useState<string | null>();
@@ -73,14 +77,14 @@ function Photo({ id, page, turns }: { id: string; page: number; turns: number | 
         return () => void (isOpen = false);
     }, [id, page]);
 
-    if (data === null) return <Text style={[emptyStyle, styles.view]}>This photo is missing.</Text>;
+    if (data === null) return <Text style={[texts.empty, styles.view]}>This photo is missing.</Text>;
     if (data === undefined) return <View style={styles.view} />;
     return (
         <WebView<object>
             key={run}
             ref={view}
             style={styles.view}
-            source={{ html }}
+            source={{ html: pageWith(colours.panel) }}
             originWhitelist={['*']}
             setDisplayZoomControls={false}
             onLoadEnd={() => view.current?.injectJavaScript(`show(${JSON.stringify(data)}, ${turns ?? null});true;`)}
@@ -90,9 +94,9 @@ function Photo({ id, page, turns }: { id: string; page: number; turns: number | 
     );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     screen: { flex: 1, backgroundColor: colours.panel },
     view: { flex: 1, backgroundColor: colours.panel },
     buttons: { flexDirection: 'row', gap: 12, padding: 12 },
     button: { flex: 1 }
-});
+}));

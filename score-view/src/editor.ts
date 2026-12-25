@@ -1,10 +1,10 @@
 /** The screen for correcting a score: one bar at a time, next to its photo. */
 import * as alphaTab from '@coderline/alphatab';
-import { loadButtonFont, makeSettings, soundFont } from './alphatab';
+import { applyLook, loadButtonFont, makeSettings, soundFont } from './alphatab';
 import { type Length, QUARTER } from './bar';
 import { handName } from './check';
 import { Correction, isSame, type NoteInfo, type Place } from './correct';
-import type { ToView } from './messages';
+import type { LookState, ToView } from './messages';
 import { $, send } from './page';
 import { findOnPhoto, PhotoView, type Picture, type Region } from './photo';
 
@@ -43,6 +43,8 @@ settings.notation.elements.set(alphaTab.NotationElement.BarNumber, false);
 const api = new alphaTab.AlphaTabApi(scoreEl, settings);
 
 export function openEditor(message: Extract<ToView, { type: 'correct' }>) {
+    applyLook(settings, message.look.shown);
+    api.updateSettings();
     score = new Correction(message.xml);
     turns = message.turns;
     // As in the player, the chosen tempo is for the start of the piece, and later changes follow it.
@@ -51,6 +53,12 @@ export function openEditor(message: Extract<ToView, { type: 'correct' }>) {
     problems = score.problems();
     showBar(Math.max(0, Math.min(score.count - 1, message.bar)));
     $('message').textContent = '';
+}
+
+export function changeLook({ shown }: LookState) {
+    applyLook(settings, shown);
+    api.updateSettings();
+    refresh();
 }
 
 // ------------------------------------------------------------------- Showing

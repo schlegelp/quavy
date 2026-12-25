@@ -7,7 +7,7 @@ import { Icon } from './Icon';
 import { instrumentNames } from './InstrumentField';
 import { changePiece, isNew, type Piece } from './library';
 import { ReadingStatus } from './ReadingStatus';
-import { colours, emptyStyle, nameStyle, quietStyle } from './theme';
+import { makeStyles, useColours, useTexts } from './theme';
 
 /** A piece without a score yet opens its details, where the reading is shown. */
 export const openPiece = ({ id, unread }: Piece) => router.push({ pathname: unread ? '/details/[id]' : '/piece/[id]', params: { id } });
@@ -24,6 +24,7 @@ interface Props {
 }
 
 export function PieceList({ ref, pieces, empty, isNumbered, header, footer }: Props) {
+    const texts = useTexts();
     return (
         <FlatList
             ref={ref}
@@ -33,7 +34,7 @@ export function PieceList({ ref, pieces, empty, isNumbered, header, footer }: Pr
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={header}
             ListFooterComponent={footer}
-            ListEmptyComponent={<Text style={emptyStyle}>{empty}</Text>}
+            ListEmptyComponent={<Text style={texts.empty}>{empty}</Text>}
             renderItem={({ item, index }) => <Row piece={item} number={isNumbered ? index + 1 : undefined} />}
         />
     );
@@ -41,6 +42,9 @@ export function PieceList({ ref, pieces, empty, isNumbered, header, footer }: Pr
 
 /** Drawn again only when its own piece changes, not with every change in the library. */
 const Row = memo(function Row({ piece, number }: { piece: Piece; number?: number }) {
+    const styles = useStyles();
+    const colours = useColours();
+    const texts = useTexts();
     const { id, title, composer, favourite, instrument } = piece;
     return (
         <View style={styles.row}>
@@ -48,9 +52,9 @@ const Row = memo(function Row({ piece, number }: { piece: Piece; number?: number
             <Pressable accessibilityRole="button" style={({ pressed }) => [styles.piece, pressed && styles.pressed]} onPress={() => openPiece(piece)}>
                 <Icon name={instrument} label={instrumentNames[instrument]} colour={colours.quiet} size={24} />
                 <View style={styles.words}>
-                    <Text style={nameStyle} numberOfLines={2}>{title}</Text>
+                    <Text style={texts.name} numberOfLines={2}>{title}</Text>
                     {(isNew(piece) || !!composer) && (
-                        <Text style={quietStyle} numberOfLines={1}>
+                        <Text style={texts.quiet} numberOfLines={1}>
                             {isNew(piece) && <Text style={styles.new}>New</Text>}
                             {isNew(piece) && !!composer && '  ·  '}
                             {composer}
@@ -80,7 +84,7 @@ const Row = memo(function Row({ piece, number }: { piece: Piece; number?: number
     );
 });
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     row: { flexDirection: 'row', paddingRight: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
     piece: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingLeft: 16, minHeight: 64 },
     words: { flex: 1, gap: 2 },
@@ -89,4 +93,4 @@ const styles = StyleSheet.create({
     pressed: { opacity: 0.5 },
     new: { fontWeight: '600', color: colours.accent },
     dots: { fontSize: 22, color: colours.quiet }
-});
+}));

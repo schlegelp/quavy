@@ -1,5 +1,5 @@
 import { TextInput } from 'react-native';
-import { colours, inputStyle } from './theme';
+import { useColours, useTexts } from './theme';
 
 interface Props {
     value: string;
@@ -8,9 +8,11 @@ interface Props {
 }
 
 export function SearchField({ value, onChange, placeholder }: Props) {
+    const colours = useColours();
+    const texts = useTexts();
     return (
         <TextInput
-            style={[inputStyle, { margin: 12 }]}
+            style={[texts.input, { margin: 12 }]}
             value={value}
             onChangeText={onChange}
             placeholder={placeholder}

@@ -6,6 +6,7 @@
   "license": "AGPL-3.0-only",
   "exports": {
     "./musicxml": "./src/musicxml.ts",
+    "./looks": "./src/looks.ts",
     "./messages": "./src/messages.ts",
     "./speed": "./src/speed.ts"
   },

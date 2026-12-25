@@ -8,7 +8,7 @@ These pieces come with the app. The music is so old that it is free of copyright
 | `prelude-c.mxl` | J. S. Bach, Prelude in C major, BWV 846 | [Abelio on MuseScore](https://musescore.com/user/19750301/scores/3872551) | Removed bar 23, which an early editor added and Bach did not write |
 | `fur-elise.mxl` | Beethoven, Für Elise, WoO 59 | [Conservatorio Almendralejo on MuseScore](https://musescore.com/user/25833366/scores/5938638) | None |
 | `april.mxl` | Tchaikovsky, April, Op. 37a No. 4 | [Public-Domain Scores](https://github.com/learno/public-domain-scores) | Removed the text signs `<` and `>` that stand for getting louder and softer |
-| `greensleeves.mxl` | Traditional, Greensleeves, for guitar | [Aaron Fontaine at the Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=109) | Converted from LilyPond, with a tempo of 120 |
+| `greensleeves.mxl` | Traditional, Greensleeves, for guitar | [Aaron Fontaine at the Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=109) | Converted from LilyPond, with a tempo of 120. Left out the rest at the very start of the lower voice |
 | `carcassi-study.mxl` | Matteo Carcassi, Study in A major, Op. 60 No. 3, for guitar | [Jeff Covey at the Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=14) | Converted from LilyPond, with a tempo of 66 |
 
 The notes of the two guitar pieces are the same as in the MIDI files that come with the sources.

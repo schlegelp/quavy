@@ -1,4 +1,5 @@
 /** What the app and the score view say to each other. */
+import type { Look, LookChoice } from './looks';
 
 /** Instruments with strings to press, which have a tablature. */
 export type StringInstrument = 'guitar' | 'ukulele';
@@ -27,13 +28,21 @@ export const defaultSettings: PlaySettings = {
     countIn: true
 };
 
+/** What the user has chosen, and what this means now. */
+export interface LookState {
+    chosen: LookChoice;
+    shown: Look;
+}
+
 export type ToView =
     /** "at" is the bar to start from, as shown (with repeats written out). "mark" is the speed mark printed on the page, for scans. */
-    | { type: 'open'; xml: string; mark?: string; settings: PlaySettings; at?: number; favourite?: boolean; instrument: Instrument }
+    | { type: 'open'; xml: string; mark?: string; settings: PlaySettings; at?: number; favourite?: boolean; instrument: Instrument; look: LookState }
     /** The answer to a tap on the star: whether the piece is a favourite now. */
     | { type: 'favourite'; favourite: boolean }
     /** Shows one bar at a time next to its photo. "turns" has one entry per photo; see the engine's Photo. */
-    | { type: 'correct'; xml: string; bar: number; turns: (number | null)[]; mark?: string; tempo: number | null }
+    | { type: 'correct'; xml: string; bar: number; turns: (number | null)[]; mark?: string; tempo: number | null; look: LookState }
+    /** The answer to "look". It also comes when the phone changes between day and night. */
+    | { type: 'look'; look: LookState }
     /** The answer to "photo": the picture as a data URL, or null if it is missing. */
     | { type: 'photo'; page: number; data: string | null };
 
@@ -44,6 +53,8 @@ export type FromView =
     | { type: 'settings'; settings: PlaySettings }
     /** The user tapped the star. The app saves it and answers. */
     | { type: 'favourite'; favourite: boolean }
+    /** The user wants other colours, in the whole app. The app saves it and answers. */
+    | { type: 'look'; look: LookChoice }
     /** The user wants to correct a bar. "bar" counts in the file, "shown" with repeats written out. */
     | { type: 'correct'; bar: number; shown: number }
     /** The score after a correction. */

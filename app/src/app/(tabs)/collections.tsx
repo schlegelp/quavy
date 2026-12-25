@@ -7,11 +7,14 @@ import { addCollection, useCollections } from '../../collections';
 import { attempt } from '../../dialogs';
 import { Icon } from '../../Icon';
 import { NameDialog } from '../../NameDialog';
-import { colours, emptyStyle, nameStyle, quietStyle } from '../../theme';
+import { makeStyles, useColours, useTexts } from '../../theme';
 
 const countOf = (count: number) => (count === 1 ? '1 piece' : `${count} pieces`);
 
 export default function Collections() {
+    const styles = useStyles();
+    const colours = useColours();
+    const texts = useTexts();
     const collections = useCollections();
     const [isNaming, setNaming] = useState(false);
 
@@ -26,13 +29,13 @@ export default function Collections() {
                 data={collections}
                 keyExtractor={({ name }) => name}
                 contentContainerStyle={{ paddingBottom: ADD_BUTTON_SPACE }}
-                ListEmptyComponent={<Text style={emptyStyle}>Group your pieces, for example for lessons or for Christmas. A piece can be in several collections. Tap + to start one.</Text>}
+                ListEmptyComponent={<Text style={texts.empty}>Group your pieces, for example for lessons or for Christmas. A piece can be in several collections. Tap + to start one.</Text>}
                 renderItem={({ item: { name, count } }) => (
                     <Pressable accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={() => open(name)}>
                         <Icon name="folder" colour={colours.accent} size={28} />
                         <View style={styles.words}>
-                            <Text style={nameStyle} numberOfLines={2}>{name}</Text>
-                            <Text style={quietStyle}>{countOf(count)}</Text>
+                            <Text style={texts.name} numberOfLines={2}>{name}</Text>
+                            <Text style={texts.quiet}>{countOf(count)}</Text>
                         </View>
                     </Pressable>
                 )}
@@ -43,9 +46,9 @@ export default function Collections() {
     );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     screen: { flex: 1 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 68, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
     pressed: { opacity: 0.5 },
     words: { flex: 1, gap: 2 }
-});
+}));

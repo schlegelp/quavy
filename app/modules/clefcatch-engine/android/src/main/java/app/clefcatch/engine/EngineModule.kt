@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import androidx.core.view.WindowCompat
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
@@ -93,6 +94,16 @@ class EngineModule : Module() {
     }
 
     Function("stop") { isStopped = true }
+
+    // Android sets these once when the app starts, by the look of the phone. The app can have another one.
+    Function("setNightButtons") { isNight: Boolean ->
+      appContext.currentActivity?.let { activity ->
+        activity.runOnUiThread {
+          WindowCompat.getInsetsController(activity.window, activity.window.decorView).isAppearanceLightNavigationBars = !isNight
+        }
+      }
+      Unit
+    }
 
     Function("startWork") { ReadingService.start(context) }
 

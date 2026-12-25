@@ -1,5 +1,6 @@
 /** The settings that the player and the correction screen share. */
 import * as alphaTab from '@coderline/alphatab';
+import { type Look, looks, variablesOf } from './looks';
 import { $, scriptUrl } from './page';
 
 const fontUrl = () => `data:font/woff2;base64,${$('font').textContent}`;
@@ -15,6 +16,18 @@ export function soundFont(): Uint8Array {
     return data;
 }
 
+/** Changes the colours of the page. The score has to be drawn again after it. */
+export function applyLook(settings: alphaTab.Settings, look: Look) {
+    document.documentElement.setAttribute('style', variablesOf(look));
+    const { text, staffLine, barNumber } = looks[look];
+    const colour = (hex: string) => alphaTab.model.Color.fromJson(hex)!;
+    const { resources } = settings.display;
+    // Piano music often has two voices per staff. Draw both in black, not one in grey.
+    resources.mainGlyphColor = resources.secondaryGlyphColor = resources.scoreInfoColor = resources.barSeparatorColor = colour(text);
+    resources.staffLineColor = colour(staffLine);
+    resources.barNumberColor = colour(barNumber);
+}
+
 export function makeSettings(): alphaTab.Settings {
     const settings = new alphaTab.Settings();
     settings.core.enableLazyLoading = false;
@@ -24,8 +37,6 @@ export function makeSettings(): alphaTab.Settings {
     settings.core.smuflFontSources = new Map([[alphaTab.FontFileFormat.Woff2, fontUrl()]]);
     settings.display.staveProfile = alphaTab.StaveProfile.Score;
     settings.display.padding = [12, 8];
-    // Piano music often has two voices per staff. Draw both in black, not one in grey.
-    settings.display.resources.secondaryGlyphColor = settings.display.resources.mainGlyphColor;
     settings.player.playerMode = alphaTab.PlayerMode.EnabledSynthesizer;
     settings.player.enableCursor = false;
     settings.player.enableUserInteraction = false;

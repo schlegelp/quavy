@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import { type Piece, photosOf } from './library';
 import { placeUpright, turnsOf } from './photos';
-import { colours } from './theme';
+import { makeStyles } from './theme';
 
 /** The top of the first photo, where the title and composer usually are. */
 export function PhotoPreview({ piece, onPress }: { piece: Piece; onPress(): void }) {
+    const styles = useStyles();
     const [wide, setWide] = useState(0);
     // Most photos have this shape, so that they seldom have to be drawn twice.
     const [size, setSize] = useState({ width: 3, height: 4 });
@@ -40,9 +41,9 @@ export function PhotoPreview({ piece, onPress }: { piece: Piece; onPress(): void
     );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     frame: { height: 200, borderRadius: 10, borderWidth: 1, borderColor: colours.line, backgroundColor: colours.panel, overflow: 'hidden' },
     photo: { position: 'absolute' },
     hint: { position: 'absolute', right: 8, bottom: 8, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: 'rgba(28, 28, 30, 0.75)' },
-    hintText: { fontSize: 14, color: '#fff' }
-});
+    hintText: { fontSize: 14, color: colours.onFill }
+}));

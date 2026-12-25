@@ -1,15 +1,16 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { Button } from '../Button';
 import { type Credit, credits, SOURCE } from '../credits';
 import { messageOf, tell } from '../dialogs';
-import { colours, nameStyle, quietStyle, usePagePadding } from '../theme';
+import { makeStyles, usePagePadding, useTexts } from '../theme';
 
 const open = (url: string) => Linking.openURL(url).catch(error => tell('Could not open the website', messageOf(error)));
 const showLicence = (name: string) => router.push({ pathname: '/licence', params: { name } });
 
 export default function About() {
+    const styles = useStyles();
     const padding = usePagePadding();
     return (
         <ScrollView contentContainerStyle={[styles.page, padding]}>
@@ -47,9 +48,11 @@ export default function About() {
 }
 
 function Item({ item: { name, text, url, licence } }: { item: Credit }) {
+    const styles = useStyles();
+    const texts = useTexts();
     return (
         <View style={styles.item}>
-            <Text style={nameStyle}>{name}</Text>
+            <Text style={texts.name}>{name}</Text>
             <Text style={styles.text}>{text}</Text>
             <View style={styles.links}>
                 <Link label="Website" of={name} onPress={() => open(url)} />
@@ -60,6 +63,7 @@ function Item({ item: { name, text, url, licence } }: { item: Credit }) {
 }
 
 function Link({ label, of, onPress }: { label: string; of: string; onPress(): void }) {
+    const styles = useStyles();
     return (
         <Pressable accessibilityRole="link" accessibilityLabel={`${label} of ${of}`} onPress={onPress} style={styles.link}>
             <Text style={styles.linkText}>{label}</Text>
@@ -67,14 +71,14 @@ function Link({ label, of, onPress }: { label: string; of: string; onPress(): vo
     );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(colours => ({
     page: { paddingTop: 16, gap: 20 },
     app: { fontSize: 22, fontWeight: '700', color: colours.text },
     section: { gap: 12 },
-    heading: { ...quietStyle, fontWeight: '600' },
+    heading: { fontSize: 14, color: colours.quiet, fontWeight: '600' },
     item: { gap: 4 },
     text: { fontSize: 15, lineHeight: 22, color: colours.text },
     links: { flexDirection: 'row', gap: 24 },
     link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
     linkText: { fontSize: 15, color: colours.accent }
-});
+}));
