@@ -6,6 +6,7 @@ import { readBar } from './bar';
 import { isEvenlyShort } from './check';
 import { mayBeShort, parseScore } from './score';
 import { barLengthIn, removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart } from './signs';
+import { suggestTempo } from './tempo';
 import { all, child } from './xml';
 
 interface BarInfo {
@@ -158,6 +159,8 @@ export interface Unfolded {
     xml: string;
     /** For every bar shown, the bar of the original score (counted from 0). */
     order: number[];
+    /** Quarter notes per minute, if the score does not say how fast to play it. */
+    tempo: number | null;
 }
 
 /** Upbeats and bars divided by a repeat sign. Without a mark, alphaTab would fill them up with silence. */
@@ -172,8 +175,10 @@ function shortBars(bars: Element[][], states: State[][]): Set<number> {
     return found;
 }
 
-export function unfold(source: string): Unfolded {
+/** "mark" is the speed mark printed on the page, for scans. */
+export function unfold(source: string, mark?: string): Unfolded {
     const { doc, parts, bars } = parseScore(source);
+    const tempo = suggestTempo(bars, mark);
     const order = playingOrder(readBars(bars));
     const states = bars.map(measures => {
         const before: State[] = [new Map()];
@@ -200,5 +205,5 @@ export function unfold(source: string): Unfolded {
         });
         part.replaceChildren(...result);
     }
-    return { xml: new XMLSerializer().serializeToString(doc), order };
+    return { xml: new XMLSerializer().serializeToString(doc), order, tempo };
 }

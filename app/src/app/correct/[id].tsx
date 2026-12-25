@@ -58,7 +58,7 @@ export default function CorrectScreen() {
         if (message.type === 'ready') {
             const scan = piece?.scan;
             const turns = Array.from({ length: scan?.photos ?? 0 }, (_, i) => scan?.turns?.[i] ?? null);
-            reply({ type: 'correct', ...current.current, turns, tempo: piece?.settings?.tempo ?? null });
+            reply({ type: 'correct', ...current.current, turns, mark: scan?.mark, tempo: piece?.settings?.tempo ?? null });
         } else if (message.type === 'photo') {
             const data = await readPhoto(id, message.page).catch(() => null);
             reply({ type: 'photo', page: message.page, data });

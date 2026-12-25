@@ -46,7 +46,8 @@ export function openEditor(message: Extract<ToView, { type: 'correct' }>) {
     score = new Correction(message.xml);
     turns = message.turns;
     // As in the player, the chosen tempo is for the start of the piece, and later changes follow it.
-    if (message.tempo) api.playbackSpeed = message.tempo / loadBar(0).tempo;
+    const tempo = message.tempo ?? score.suggestedTempo(message.mark);
+    if (tempo) api.playbackSpeed = tempo / loadBar(0).tempo;
     problems = score.problems();
     showBar(Math.max(0, Math.min(score.count - 1, message.bar)));
     $('message').textContent = '';

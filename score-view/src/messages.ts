@@ -6,7 +6,7 @@ export type Instrument = 'piano' | StringInstrument;
 export const hasStrings = (instrument: Instrument): instrument is StringInstrument => instrument !== 'piano';
 
 export interface PlaySettings {
-    /** Quarter notes per minute, or null to use the tempo in the file. */
+    /** Quarter notes per minute, or null as long as the user has not chosen one. */
     tempo: number | null;
     layout: 'auto' | 'ribbon' | 'lines';
     /** Only for instruments with strings. Missing in settings from before there were any. */
@@ -28,12 +28,12 @@ export const defaultSettings: PlaySettings = {
 };
 
 export type ToView =
-    /** "at" is the bar to start from, as shown (with repeats written out). */
-    | { type: 'open'; xml: string; settings: PlaySettings; at?: number; favourite?: boolean; instrument: Instrument }
+    /** "at" is the bar to start from, as shown (with repeats written out). "mark" is the speed mark printed on the page, for scans. */
+    | { type: 'open'; xml: string; mark?: string; settings: PlaySettings; at?: number; favourite?: boolean; instrument: Instrument }
     /** The answer to a tap on the star: whether the piece is a favourite now. */
     | { type: 'favourite'; favourite: boolean }
     /** Shows one bar at a time next to its photo. "turns" has one entry per photo; see the engine's Photo. */
-    | { type: 'correct'; xml: string; bar: number; turns: (number | null)[]; tempo: number | null }
+    | { type: 'correct'; xml: string; bar: number; turns: (number | null)[]; mark?: string; tempo: number | null }
     /** The answer to "photo": the picture as a data URL, or null if it is missing. */
     | { type: 'photo'; page: number; data: string | null };
 

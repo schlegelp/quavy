@@ -31,6 +31,8 @@ export interface Details {
         peakMemoryMb?: number;
         /** Quarter turns that make each photo upright. Missing in scans from before corrections were possible. */
         turns?: number[];
+        /** How fast to play it, as printed above the first staff: "Andante". Empty if there is nothing, and missing in scans from before this was read. */
+        mark?: string;
     };
     /** Only while the music has not been read from the photos yet. There is no score then. */
     unread?: {
@@ -140,6 +142,12 @@ export function nameScan(id: string, names: Names) {
     if (found.length) changePiece(id, { ...Object.fromEntries(found.map(name => [name, names[name]])), automatic });
 }
 
+/** Keeps the speed mark that was found on the page. */
+export function markScan(id: string, mark: string) {
+    const scan = allPieces().find(p => p.id === id)?.scan;
+    if (scan) changePiece(id, { scan: { ...scan, mark } });
+}
+
 /** Most people play the same instrument as last time. */
 export const lastInstrument = (): Instrument =>
     allPieces()
@@ -154,7 +162,7 @@ export function finishScan(id: string, { musicXml, ...result }: Reading) {
     // From an earlier reading of the same photos.
     storage.removeFile(`${folder(id)}/original.mxl`);
     writeScore(id, musicXml);
-    changePiece(id, { scan: { ...piece.scan, ...result }, unread: undefined, corrected: undefined });
+    changePiece(id, { scan: { mark: '', ...piece.scan, ...result }, unread: undefined, corrected: undefined });
 }
 
 export function changePiece(id: string, changes: Partial<Details>) {

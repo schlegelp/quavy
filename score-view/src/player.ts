@@ -32,8 +32,10 @@ const state = {
     layout: 'ribbon' as 'ribbon' | 'lines',
     instrument: 'piano' as Instrument,
     settings: structuredClone(defaultSettings) as PlaySettings,
-    /** Tempo in the file, in quarter notes per minute. */
+    /** What alphaTab takes for the tempo, in quarter notes per minute. */
     baseTempo: 120,
+    /** The tempo until the user chooses one: from the file or the printed page, or our own guess. */
+    startTempo: 120,
     /** Where each bar starts and ends, in ticks. */
     bars: [] as { start: number; end: number }[],
     /** Section to repeat, as bar numbers from 0. "to" is null while the user picks the end. */
@@ -205,7 +207,7 @@ function afterRender() {
     showNumbers();
 }
 
-const tempo = () => state.settings.tempo ?? Math.round(state.baseTempo);
+const tempo = () => state.settings.tempo ?? Math.round(state.startTempo);
 
 function showNumbers() {
     $('tempo').textContent = `♩=${tempo()}`;
@@ -219,12 +221,12 @@ export function showFavourite(favourite: boolean) {
 }
 
 /** Shows a score, from the bar with the number "at" (counted from 0 as shown). */
-export function openScore({ xml: source, settings: playSettings, at = 0, favourite = false, instrument }: Extract<ToView, { type: 'open' }>) {
+export function openScore({ xml: source, mark, settings: playSettings, at = 0, favourite = false, instrument }: Extract<ToView, { type: 'open' }>) {
     showFavourite(favourite);
     try {
         stopFollowing();
         api.stop();
-        const { xml, order } = unfold(source);
+        const { xml, order, tempo: suggested } = unfold(source, mark);
         state.order = order;
         const prepared = hasStrings(instrument) ? addStrings(xml, instrument) : xml;
         const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(prepared), settings);
@@ -235,6 +237,7 @@ export function openScore({ xml: source, settings: playSettings, at = 0, favouri
         const bar = score.masterBars[Math.min(1, score.masterBars.length - 1)];
         state.barTicks = bar.calculateDuration();
         state.baseTempo = score.tempo;
+        state.startTempo = suggested ?? score.tempo;
         state.timeline = null;
         state.fit = 1;
         state.settings = playSettings;

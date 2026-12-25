@@ -6,7 +6,8 @@
   "license": "AGPL-3.0-only",
   "exports": {
     "./musicxml": "./src/musicxml.ts",
-    "./messages": "./src/messages.ts"
+    "./messages": "./src/messages.ts",
+    "./speed": "./src/speed.ts"
   },
   "scripts": {
     "build": "node build.mjs",

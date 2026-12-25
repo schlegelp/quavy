@@ -150,6 +150,33 @@ describe('reading scans in the background', () => {
         expect(await storage.read(`library/${id}/original.mxl`)).toBeNull();
         expect(find(id)?.corrected).toBeFalsy();
     });
+    it('keeps the speed mark from the page', async () => {
+        const id = await add('Scan');
+        listeners.heading({ json: JSON.stringify({ width: 60, lines: [{ text: 'Andante', confidence: 1, left: 3, right: 9, above: 3, height: 1.5, slope: 0 }] }) });
+        started[0].done();
+        await settle();
+        expect(find(id)?.scan).toMatchObject({ mark: 'Andante', seconds: 30 });
+    });
+    it('looks once for the speed mark of older scans, and stops when it has it', async () => {
+        const id = await add('Scan');
+        started[0].done();
+        await settle();
+        const { mark, ...scan } = find(id)!.scan!;
+        expect(mark).toBe('');
+        library.changePiece(id, { scan });
+        startWork.mockClear();
+        void reader.readWaiting();
+        await settle();
+        expect(started).toHaveLength(2);
+        listeners.heading({ json: JSON.stringify({ width: 60, lines: [{ text: 'Largo', confidence: 1, left: 3, right: 9, above: 3, height: 1.5, slope: 0 }] }) });
+        await settle();
+        expect(stop).toHaveBeenCalled();
+        expect(find(id)).toMatchObject({ title: 'Scan', scan: { mark: 'Largo', seconds: 30 }, unread: undefined });
+        expect(startWork).not.toHaveBeenCalled();
+        void reader.readWaiting();
+        await settle();
+        expect(started).toHaveLength(2);
+    });
     it('reads one piece at a time, the oldest first', async () => {
         const first = await add('One');
         const second = await add('Two');

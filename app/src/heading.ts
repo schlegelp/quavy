@@ -1,4 +1,5 @@
-/** Finds the title and the composer among the lines of text above the music. */
+/** Finds the title, the composer and the speed mark among the lines of text above the music. */
+import { isTempoMark } from '@clefcatch/score-view/speed';
 import type { Heading, TextLine } from '../modules/clefcatch-engine';
 
 /** Either can be empty: a gap is easier to notice than a wrong name. */
@@ -66,10 +67,22 @@ const middle = (l: TextLine) => (l.left + l.right) / 2;
 /** Titles in other scripts than Latin are left to the user, because these rules were never tried on them. */
 const letters = (text: string) => text.match(/\p{Script=Latin}/gu)?.length ?? 0;
 
-export function namesIn({ width, lines }: Heading): Names {
-    // A shorter "staff" is a drawing or a table that was mistaken for one.
-    if (width < 25) return { title: '', composer: '' };
-    const rows = joinRows(lines.filter(l => l.confidence >= POSSIBLE && l.above > 0.3 && middle(l) > -0.08 * width && middle(l) < 1.08 * width)).sort((a, b) => b.above - a.above);
+/** From top to bottom. A shorter "staff" is a drawing or a table that was mistaken for one. */
+const rowsOf = ({ width, lines }: Heading) =>
+    width < 25 ? [] : joinRows(lines.filter(l => l.confidence >= POSSIBLE && l.above > 0.3 && middle(l) > -0.08 * width && middle(l) < 1.08 * width)).sort((a, b) => b.above - a.above);
+
+/** How fast to play the piece, such as "Andante", "= 80" or both. It stands above the beginning of the first staff. */
+export function tempoMarkIn(heading: Heading): string {
+    const { width } = heading;
+    const rows = rowsOf(heading);
+    const title = findTitle(rows, width);
+    const marks = rows.filter(r => r.confidence >= CERTAIN && r.left < 0.35 * width && r.above < 0.25 * width && !title.includes(r) && !creditsIn(r.text).length && isTempoMark(r.text));
+    return marks.map(r => r.text).join(' ');
+}
+
+export function namesIn(heading: Heading): Names {
+    const { width } = heading;
+    const rows = rowsOf(heading);
     const title = findTitle(rows, width);
     const rest = rows.filter(r => r.confidence >= CERTAIN && !title.includes(r));
     return {
