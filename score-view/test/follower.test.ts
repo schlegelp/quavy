@@ -16,12 +16,14 @@ const piece: Piece = {
     bars: bass.map((_, i) => i * 3840),
     skips: [],
     end: 32 * 960,
-    tempo: 100
+    tempos: [{ from: 0, tempo: 100 }]
 };
 
 interface Played {
     midi: number;
     at: number;
+    /** 1 is normal. */
+    loud?: number;
 }
 
 /** Plays the notes from one moment on, each at its place in time. */
@@ -31,30 +33,34 @@ function play(from: number, to: number, start: number, tempo: number, hands = [0
         .map(n => ({ midi: n.midi, at: start + ((n.start - from) / 960) * (60 / tempo) }));
 }
 
-function soundOf(played: Played[], seconds: number): Float32Array {
+/** Sound of these notes, with quiet noise. "bumps" are dull knocks at these moments, such as from a chair. */
+function soundOf(played: Played[], seconds: number, bumps: number[] = []): Float32Array {
     const sound = new Float32Array(Math.round(seconds * RATE));
     let seed = 1;
     for (let i = 0; i < sound.length; i++) {
         seed = (seed * 16807) % 2147483647;
         sound[i] = (seed / 2147483647 - 0.5) * 0.0005;
     }
-    for (const { midi, at } of played) {
+    for (const at of bumps) {
+        for (let i = 0; i < RATE / 4; i++) sound[Math.round(at * RATE) + i] += 0.004 * Math.sin((2 * Math.PI * 95 * i) / RATE) * Math.exp((-20 * i) / RATE) * Math.min(1, i / 400);
+    }
+    for (const { midi, at, loud = 1 } of played) {
         const first = Math.round(at * RATE);
         for (let i = 0; i < RATE && first + i < sound.length; i++) {
             const t = i / RATE;
             let wave = 0;
             for (let h = 1; h <= 6; h++) wave += Math.sin(2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) * h * t) / h;
-            sound[first + i] += 0.05 * wave * Math.exp(-3 * t) * Math.min(1, t * 200);
+            sound[first + i] += 0.05 * loud * wave * Math.exp(-3 * t) * Math.min(1, t * 200);
         }
     }
     return sound;
 }
 
 /** The place heard at each of these moments, in quarter notes. */
-function follow(played: Played[], moments: number[], from = 0): number[] {
-    const follower = new Follower(piece, RATE);
+function follow(played: Played[], moments: number[], from = 0, bumps: number[] = [], music = piece): number[] {
+    const follower = new Follower(music, RATE);
     follower.goTo(from);
-    const sound = soundOf(played, Math.max(...moments) + 0.1);
+    const sound = soundOf(played, Math.max(...moments) + 0.1, bumps);
     const heard: { at: number; place: number }[] = [];
     for (let i = 0; i < sound.length; i += 500) {
         const result = follower.push(sound.subarray(i, i + 500));
@@ -81,6 +87,20 @@ describe('following', () => {
         near(follow(played, [10, 14.5]), [15, 13]);
     });
     it('follows one hand alone', () => near(follow(play(0, 1e9, 1, 100, [0]), [7, 13]), [10, 20]));
+    it('stays in place when loud playing follows a soft beginning', () => {
+        const played = play(0, 1e9, 1, 100).map(n => ({ ...n, loud: n.at < 6 ? 0.08 : 1 }));
+        near(follow(played, [5.5, 6.7, 9]), [7.5, 9.5, 13.3]);
+    });
+    it('waits for the first note after a noise', () => {
+        const [waiting, ...playing] = follow(play(0, 1e9, 16, 100), [15.5, 19, 22], 0, [1.5]);
+        expect(waiting).toBeLessThan(1.1);
+        near(playing, [5, 10]);
+    });
+    it('keeps up when the tempo in the score changes', () => {
+        const music = { ...piece, tempos: [{ from: 0, tempo: 60 }, { from: 7680, tempo: 160 }] };
+        const played = [...play(0, 7680, 1, 60), ...play(7680, 1e9, 9, 160)];
+        near(follow(played, [5, 12, 15], 0, [], music), [4, 16, 24]);
+    });
     it('starts in the middle', () => near(follow(play(15360, 1e9, 1, 100), [4, 7], 15360), [21, 26]));
 });
 
@@ -95,13 +115,26 @@ describe('notes to listen for', () => {
         note('C', 5, 1, 'stop') + back + note('G', 2, 2) + repeat,
         note('E', 5, 1) + back + note('A', 2, 2)
     ];
-    const xml = `<score-partwise><part-list><score-part id="P1"><part-name/></score-part></part-list><part id="P1">${bars.map((b, i) => `<measure number="${i + 1}">${b}</measure>`).join('')}</part></score-partwise>`;
-    const { xml: written, order } = unfold(xml);
-    const read = pieceOf(alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(written), new alphaTab.Settings()), order, 100);
+    function readPiece(bars: string[]): Piece {
+        const { xml, order } = unfold(`<score-partwise><part-list><score-part id="P1"><part-name/></score-part></part-list><part id="P1">${bars.map((b, i) => `<measure number="${i + 1}">${b}</measure>`).join('')}</part></score-partwise>`);
+        return pieceOf(alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(xml), new alphaTab.Settings()), order, 100);
+    }
+    const read = readPiece(bars);
 
     it('joins tied notes and tells the hands apart', () => {
         const notes = read.notes.map(n => [n.midi, n.start / 3840, n.end / 3840, n.hand]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
         expect(notes).toEqual([[48, 0, 1, 1], [72, 0, 2, 0], [43, 1, 2, 1], [48, 2, 3, 1], [72, 2, 4, 0], [43, 3, 4, 1], [45, 4, 5, 1], [76, 4, 5, 0]]);
+    });
+    it('knows where a first ending may be left out', () => {
+        const ending = (n: string, type: string) => `<barline location="${type === 'start' ? 'left' : 'right'}"><ending number="${n}" type="${type}"/>${n === '1' && type === 'stop' ? '<repeat direction="backward"/>' : ''}</barline>`;
+        const long = (attributes = '') => attributes + note('C', 5, 1) + back + note('C', 3, 2);
+        const read = readPiece([long(start), long(), ending('1', 'start') + long() + ending('1', 'stop'), ending('2', 'start') + long() + ending('2', 'stop')]);
+        expect(read.skips).toEqual([{ from: 2 * 3840, to: 5 * 3840 }, { from: 3 * 3840, to: 5 * 3840 }]);
+    });
+    it('follows the tempo changes in the score', () => {
+        const mark = (tempo: number) => `<direction><direction-type><words>x</words></direction-type><sound tempo="${tempo}"/></direction>`;
+        const read = readPiece([start + mark(60) + note('C', 5, 1), mark(90) + note('C', 5, 1)]);
+        expect(read.tempos).toEqual([{ from: 0, tempo: 100 }, { from: 3840, tempo: 150 }]);
     });
     it('knows where a repeat may be left out', () => expect(read.skips).toEqual([{ from: 2 * 3840, to: 4 * 3840 }]));
 });

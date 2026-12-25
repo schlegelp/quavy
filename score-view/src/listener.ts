@@ -27,10 +27,13 @@ const collector = `registerProcessor('collector', class extends AudioWorkletProc
 /**
  * Starts listening and returns at once with a function that stops it, even
  * while the phone still asks for permission. "onEnd" is called when listening
- * could not start or was ended from outside.
+ * could not start (with the error) or was interrupted.
  */
 export function listen(piece: Piece, at: number, onHeard: (heard: Heard) => void, onEnd: (error?: unknown) => void): () => void {
     let stopped = false;
+    const end = (error?: unknown) => {
+        if (!stopped) onEnd(error);
+    };
     let microphone: MediaStream | undefined;
     let context: AudioContext | undefined;
     let worker: Worker | undefined;
@@ -46,7 +49,7 @@ export function listen(piece: Piece, at: number, onHeard: (heard: Heard) => void
         });
         if (stopped) return release();
         // For example when a phone call takes over the microphone.
-        microphone.getAudioTracks()[0].onended = () => onEnd();
+        microphone.getAudioTracks()[0].onended = () => end();
         context = new AudioContext();
         const script = scriptUrl(collector);
         await context.audioWorklet.addModule(script);
@@ -56,7 +59,7 @@ export function listen(piece: Piece, at: number, onHeard: (heard: Heard) => void
         worker = new Worker(code);
         URL.revokeObjectURL(code);
         worker.onmessage = (event: MessageEvent<Heard>) => onHeard(event.data);
-        worker.onerror = onEnd;
+        worker.onerror = end;
         const { port1, port2 } = new MessageChannel();
         worker.postMessage({ piece, rate: context.sampleRate, at, sound: port1 } satisfies ToWorker, [port1]);
         const node = new AudioWorkletNode(context, 'collector');
@@ -64,12 +67,11 @@ export function listen(piece: Piece, at: number, onHeard: (heard: Heard) => void
         // Some browsers only run what leads to the loudspeaker. The node itself stays silent.
         context.createMediaStreamSource(microphone).connect(node).connect(context.destination);
         await context.resume();
+        context.onstatechange = () => end();
     };
     // iPhones need to know that the page now also records.
     if (audioSession) audioSession.type = 'play-and-record';
-    start().catch(error => {
-        if (!stopped) onEnd(error);
-    });
+    start().catch(end);
     return () => {
         stopped = true;
         release();

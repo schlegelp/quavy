@@ -55,11 +55,14 @@ const settings = makeSettings();
 const clock = { tick: 0, at: 0, perMs: 0, running: false, shown: 0 };
 
 function currentTick(now: number): number {
-    const target = clock.running ? clock.tick + (now - clock.at) * clock.perMs : clock.tick;
+    const following = !!state.stopListening;
+    // While following, results come about 30 times per second. Without them, wait.
+    const since = following ? Math.min(300, now - clock.at) : now - clock.at;
+    const target = clock.running ? clock.tick + since * clock.perMs : clock.tick;
     const difference = target - clock.shown;
     const far = Math.abs(difference) > 960;
     // The player went to another place: glide there, so that the eye can follow.
-    if (far && state.stopListening) clock.shown += difference * Math.min(1, (now - lastFrame) / 120);
+    if (following && (far || difference < -240)) clock.shown += difference * Math.min(1, (now - lastFrame) / 120);
     // Large differences are real jumps (restart, new piece); small ones are drift.
     else if (far || !clock.running) clock.shown = target;
     else {
@@ -275,9 +278,12 @@ function follow() {
     };
     const onEnd = (error?: unknown) => {
         stopFollowing();
-        if (!error) return;
         const refused = error instanceof DOMException && error.name === 'NotAllowedError';
-        showStatus(refused ? 'To follow you, the app needs the microphone. You can allow it in the phone’s settings.' : 'The microphone could not be started.', true, 6);
+        showStatus(
+            refused ? 'To follow you, the app needs the microphone. You can allow it in the phone’s settings.' : error ? 'The microphone could not be started.' : 'Listening was interrupted.',
+            true,
+            6
+        );
     };
     state.stopListening = listen(pieceOf(api.score, state.order, tempo()), start, onHeard, onEnd);
     showStatus('Starting the microphone', true);

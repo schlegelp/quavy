@@ -16,8 +16,8 @@ export interface Piece {
     /** Places where the player may leave out a repeat. */
     skips: { from: number; to: number }[];
     end: number;
-    /** Expected quarter notes per minute. The real tempo may be from a third to about twice this. */
-    tempo: number;
+    /** Expected quarter notes per minute, from each of these places on. The real tempo may be from a third to about twice this. */
+    tempos: { from: number; tempo: number }[];
 }
 
 export interface Heard {
@@ -103,8 +103,12 @@ export class Follower {
     private smooth: Float32Array | null = null;
     private novelty = 0;
     private frames = 0;
-    /** The frame in which the first note was heard, or 0. */
+    /** The frame in which something was first heard, or 0. */
     private begun = 0;
+    /** Whether a clear new note was heard since then. */
+    private played = false;
+    /** The certainty over the last seconds since then. */
+    private trust = 0;
     /** The cell where the player was expected to start. */
     private start = 0;
     /** The most likely place, in cells. It may lie between two of them. */
@@ -121,9 +125,9 @@ export class Follower {
     /** How likely each of these is: both hands, or only one of them, as in practice. */
     private readonly chances: Float64Array;
     private readonly usual: Float64Array;
-    /** For each cell, the last event (or the number of events before the first one) and the cells since then. */
+    /** For each cell, the last event (or the number of events before the first one) and the cells since then, at the pace of the start. */
     private readonly eventAt: Int32Array;
-    private readonly since: Int32Array;
+    private readonly since: Float64Array;
     /** The cell of the event after each cell. */
     private readonly nextEvent: Int32Array;
     private readonly cells: number;
@@ -135,8 +139,10 @@ export class Follower {
      */
     private readonly targets: number[][];
     private readonly skipCells: { from: number; to: number }[];
-    /** Cells per frame for each tempo. The first row is standing still. */
+    /** Cells per frame for each tempo, at the start of the piece. The first row is standing still. */
     private readonly speeds: number[];
+    /** For each cell, how much faster than at the start of the piece the music is expected to go. */
+    private readonly pace: Float64Array;
     private rows: Float64Array[];
     private spare: Float64Array[];
     /** The cells that are possible at any tempo, in order. All others can be passed over. */
@@ -155,7 +161,9 @@ export class Follower {
         const cellOf = (tick: number) => this.cellOf(tick);
         this.barCells = [...new Set(piece.bars.map(cellOf))];
         this.skipCells = piece.skips.map(s => ({ from: cellOf(s.from), to: cellOf(s.to) }));
-        const ticksPerSecond = (piece.tempo / 60) * 960;
+        const { tempos } = piece;
+        const ticksPerSecond = (tempos[0].tempo / 60) * 960;
+        this.pace = Float64Array.from({ length: this.cells }, (_, cell) => (tempos.findLast(t => cellOf(t.from) <= cell) ?? tempos[0]).tempo / tempos[0].tempo);
         this.speeds = [0, ...TEMPOS.map(t => t * (ticksPerSecond / CELL) * this.frame)];
 
         const { notes } = piece;
@@ -168,12 +176,12 @@ export class Follower {
         }
         this.events = [...starting.keys()].sort((a, b) => a - b);
         this.eventAt = new Int32Array(this.cells);
-        this.since = new Int32Array(this.cells);
+        this.since = new Float64Array(this.cells);
         this.nextEvent = new Int32Array(this.cells);
         for (let cell = 0, e = -1; cell < this.cells; cell++) {
             if (this.events[e + 1] === cell) e++;
             this.eventAt[cell] = e < 0 ? this.events.length : e;
-            this.since[cell] = e < 0 ? 1e6 : cell - this.events[e];
+            this.since[cell] = e < 0 ? 1e6 : (cell - this.events[e]) / this.pace[cell];
             this.nextEvent[cell] = this.events[e + 1] ?? 1e9;
         }
         // The first few notes of each bar, to recognise bars that begin alike.
@@ -206,7 +214,7 @@ export class Follower {
         const waiting = Math.max(0, this.start - 1);
         this.rows[0][waiting] = 1;
         this.live = [waiting];
-        this.limit = Infinity;
+        this.limit = (this.events.find(cell => cell >= this.start) ?? Infinity) * CELL;
     }
 
     private cellOf(tick: number): number {
@@ -276,10 +284,11 @@ export class Follower {
         let from = 0;
         for (const cell of this.events) {
             const now = cell * CELL;
+            const perSecond = ticksPerSecond * this.pace[cell];
             const held = new Float32Array(BANDS);
             const struck = new Float32Array(BANDS);
             let isNew = false;
-            while (sorted[from] && now - sorted[from].start > 8 * ticksPerSecond) from++;
+            while (sorted[from] && now - sorted[from].start > 8 * perSecond) from++;
             for (let i = from; i < sorted.length && this.cellOf(sorted[i].start) <= cell; i++) {
                 const { midi, start, end } = sorted[i];
                 const tone = tones.get(midi)!;
@@ -287,9 +296,9 @@ export class Follower {
                     addTo(struck, tone, 1);
                     isNew = true;
                 }
-                const age = Math.max(0, now - start) / ticksPerSecond;
+                const age = Math.max(0, now - start) / perSecond;
                 // After its end a note may still sound a little, because of the pedal.
-                const over = Math.max(0, now - end + 1) / ticksPerSecond;
+                const over = Math.max(0, now - end + 1) / perSecond;
                 const loudness = Math.exp(-age * tuning.decay * 2 ** ((midi - 60) / 24)) * (over > 0 ? tuning.ring * Math.exp(-over * 2) : 1);
                 if (loudness > 0.02) addTo(held, tone, loudness ** 2);
             }
@@ -337,8 +346,14 @@ export class Follower {
             // Until something stands out from the room, nobody plays yet.
             if (loudest <= room) return { tick: this.place * CELL, ticksPerSecond: 0, certainty: 1 };
             this.begun = this.frames;
-        } else if ((this.frames - this.begun) * this.frame < 10 && loudest > this.peak * 6) {
-            // Something far louder soon after that is the real beginning; before, it was only a page or a chair.
+            this.played = false;
+            this.trust = 0;
+        } else if (!this.played && loudest <= room) {
+            // Quiet again without a note: it was only a page or a chair.
+            this.begun = 0;
+            this.goTo(this.start * CELL);
+        } else if ((this.frames - this.begun) * this.frame < 10 && loudest > this.peak * 6 && this.trust < 0.8) {
+            // Something far louder soon after that is the real beginning, unless the notes before it fitted well.
             this.goTo(this.start * CELL);
         }
         // Follow the loudness of the instrument and the distance of the phone.
@@ -421,15 +436,19 @@ export class Follower {
             for (let i = 0; i < chances.length; i++) chances[i] = ((chances[i] * all[i]) / total) * (1 - handChange) + handChange * this.usual[i];
         }
         const heard = this.best();
+        this.trust += (heard.certainty - this.trust) * 0.02;
         // In a pause the likely places slowly run ahead. Show no more than the next note until a new one is heard.
-        if (clarity > tuning.heard) this.limit = this.nextEvent[Math.round(this.place)] * CELL;
+        if (clarity > tuning.heard) {
+            this.played = true;
+            this.limit = this.nextEvent[Math.round(this.place)] * CELL;
+        }
         return heard.tick < this.limit ? heard : { ...heard, tick: this.limit, ticksPerSecond: 0 };
     }
 
     /** Moves every possibility on by one frame. */
     private move(clarity: number) {
         const { tempoChange, pause, wait, resume, near, far, skip } = tuning;
-        const { rows, spare, cells, speeds, live } = this;
+        const { rows, spare, cells, speeds, pace, live } = this;
         for (const row of spare) row.fill(0);
         const still = spare[0];
         const playing = speeds.length - 1;
@@ -438,11 +457,12 @@ export class Follower {
             const to = spare[r];
             const slower = spare[Math.max(1, r - 1)];
             const faster = spare[Math.min(playing, r + 1)];
-            const whole = Math.floor(speeds[r]);
-            const part = speeds[r] - whole;
             for (const cell of live) {
                 const p = row[cell];
                 if (p === 0) continue;
+                const speed = speeds[r] * pace[cell];
+                const whole = Math.floor(speed);
+                const part = speed - whole;
                 still[cell] += p * pause;
                 const next = this.nextEvent[cell];
                 for (let i = 0; i < 2; i++) {
@@ -470,7 +490,7 @@ export class Follower {
         }
         for (const { from, to } of this.skipCells) {
             for (let r = 1; r <= playing; r++) {
-                for (let cell = from; cell < Math.min(cells, from + Math.ceil(speeds[r])); cell++) {
+                for (let cell = from; cell < Math.min(cells, from + Math.ceil(speeds[r] * pace[from])); cell++) {
                     const p = spare[r][cell] * skip;
                     spare[r][cell] -= p;
                     spare[r][to] += p;
@@ -527,7 +547,7 @@ export class Follower {
         for (let cell = found.at; cell < found.at + reach; cell++) {
             for (let r = 0; r < rows.length; r++) {
                 place += cell * rows[r][cell];
-                speed += this.speeds[r] * rows[r][cell];
+                speed += this.speeds[r] * this.pace[cell] * rows[r][cell];
             }
         }
         const scale = found.certainty || 1;

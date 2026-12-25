@@ -22,9 +22,16 @@ export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: num
     // Where the music goes back, the player may also go straight on.
     const skips: Piece['skips'] = [];
     for (let i = 0; i + 1 < order.length; i++) {
-        if (order[i + 1] === order[i] + 1) continue;
+        if (order[i + 1] > order[i]) continue;
         const next = order.indexOf(order[i] + 1, i + 1);
-        if (next > 0) skips.push({ from: bars[i + 1], to: bars[next] });
+        if (next < 0) continue;
+        // With a first and second ending, this is where the first ending starts: as
+        // many bars into this time through as "next" is into the last one.
+        const ending = order.lastIndexOf(order[i + 1], i) + next - order.lastIndexOf(order[i + 1], next);
+        for (const from of new Set([ending, i + 1])) skips.push({ from: bars[from], to: bars[next] });
     }
-    return { notes, bars, skips, end, tempo };
+    // The chosen tempo is for the start; later changes in the score are in proportion.
+    const tempos = score.masterBars.flatMap(b => b.tempoAutomations.map(t => ({ from: b.start + t.ratioPosition * b.calculateDuration(), tempo: (t.value / score.tempo) * tempo })));
+    if (!tempos.length || tempos[0].from > 0) tempos.unshift({ from: 0, tempo });
+    return { notes, bars, skips, end, tempos };
 }
