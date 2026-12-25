@@ -9,7 +9,7 @@ import { applyLook, makeSettings, setStartTempo, soundFont } from './alphatab';
 import { $, audioSession, send } from './page';
 import { type Arrangement, defaultSettings, hasStrings, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { addStrings, setInstrument, setStringSound, setStrumming } from './strings';
-import { readStrumming, strumAgain } from './strum';
+import { openStrummed, strumAgain } from './strum';
 import { Timeline } from './timeline';
 import { unfold } from './unfold';
 
@@ -298,21 +298,22 @@ const showAgain = (changes: { xml?: string }, place: { tick: number } | { bar: n
 
 function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
     opened = what;
-    const { xml: source, mark, settings: playSettings, playsRepeats, at = 0, favourite = false, instrument, look } = what.score;
+    const { mark, settings: playSettings, playsRepeats, at = 0, favourite = false, instrument, look } = what.score;
     showFavourite(favourite);
     showLook(look);
     try {
         stopFollowing();
         api.stop();
+        const strummed = hasStrings(instrument) ? openStrummed(what.score.xml, instrument) : null;
+        state.strumming = strummed && strummed.strumming;
         const withRepeats = playSettings.repeats ?? playsRepeats;
-        const { xml, order, numbers, hasRepeats, tempo: suggested } = unfold(source, mark, withRepeats);
+        const { xml, order, numbers, hasRepeats, tempo: suggested } = unfold(strummed?.xml ?? what.score.xml, mark, withRepeats);
         Object.assign(state, { order, numbers });
         showRepeats(withRepeats ? 'play' : 'skip');
         $('repeats-option').hidden = !hasRepeats;
         const prepared = hasStrings(instrument) ? addStrings(xml, instrument) : xml;
         const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(prepared), settings);
         setInstrument(score, instrument, playSettings.staves);
-        state.strumming = hasStrings(instrument) ? readStrumming(source) : null;
         if (state.strumming) setStrumming(score);
         // Strummed on steel, the chords stand out from the piano.
         const strings = playSettings.strings ?? (state.strumming ? 'steel' : 'nylon');

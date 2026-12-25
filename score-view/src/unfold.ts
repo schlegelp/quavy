@@ -83,10 +83,16 @@ export function playingOrder(bars: BarInfo[], withRepeats = true): number[] {
     /** The ending in which the current section began. Its numbers count for the section before. */
     let entered: number[] | null = null;
     let i = 0;
-    const anotherEndingFollows = (index: number) => {
+    const afterEnding = (index: number) => {
         let j = index;
         while (j < bars.length && bars[j].passes === bars[index].passes) j++;
-        return bars[index].passes != null && bars[j]?.passes != null;
+        return j;
+    };
+    const anotherEndingFollows = (index: number) => bars[index].passes != null && bars[afterEnding(index)]?.passes != null;
+    /** Its repeat sign can also tell that there is a later ending, which is then only not marked as one. */
+    const isLastEnding = (index: number) => {
+        const after = afterEnding(index);
+        return !anotherEndingFollows(index) && !(after < bars.length && bars[after - 1].backward > Math.max(...bars[index].passes!));
     };
     // The limit only guards against broken files that would loop forever.
     while (i < bars.length && order.length < bars.length * 20) {
@@ -98,7 +104,7 @@ export function playingOrder(bars: BarInfo[], withRepeats = true): number[] {
         }
         if (bar.passes) {
             // After D.C. or D.S., repeats are skipped and the last ending is played.
-            const play = jumped || !withRepeats ? !anotherEndingFollows(i) : bar.passes === entered || bar.passes.includes(pass);
+            const play = jumped || !withRepeats ? isLastEnding(i) : bar.passes === entered || bar.passes.includes(pass);
             if (!play) {
                 i++;
                 continue;

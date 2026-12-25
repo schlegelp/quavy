@@ -8,7 +8,7 @@
  * it keeps a probability for every place and tempo (a hidden Markov model).
  */
 import { centred, dot, Ear, LOWEST, type Moment } from './ear';
-import { bestStretch, CELL, cellAt, type Heard, type Piece } from './follower';
+import { bestStretch, CELL, cellAt, type Heard, paceOf, type Piece } from './follower';
 
 /** Tuned on recordings; see the "Following" part of the plan. */
 export const strumTuning = {
@@ -42,6 +42,8 @@ export const strumTuning = {
     atFirst: 4.5,
     /** Chance at each strum that the player leaves out or adds a beat, or a bar. */
     slip: 2e-5,
+    /** Chance to go straight on where a repeat may be left out. */
+    skip: 0.013,
     /** Another place must be this many times as likely, for this many seconds. */
     convince: 3,
     patience: 1.4,
@@ -69,14 +71,21 @@ export class ChordFollower {
     private readonly cells: number;
     /** Cells per moment for each tempo. */
     private readonly speeds: number[];
-    /** For each cell, its chord as an index into "shapes", or -1 for none. */
+    /** For each cell, how much faster than at the start of the piece the music is expected to go. */
+    private readonly pace: Float64Array;
+    /** For each cell, its chord as an index into "shapes", or -1 where nothing is strummed. */
     private readonly chordAt: Int32Array;
     /** How strong each of the twelve notes should be. */
     private readonly shapes: Float32Array[];
     /** For each cell, how much a strum is expected. */
     private readonly grid: Float64Array;
     private readonly first: number;
+    /** Of the usual lengths, in cells. */
+    private readonly beat: number;
     private readonly bar: number;
+    /** How far one moment can lead. */
+    private readonly reach: number;
+    private readonly skips: { from: number; to: number }[];
     private rows: Float64Array[];
     private spare: Float64Array[];
     /** All possible cells lie between these two. */
@@ -88,6 +97,8 @@ export class ChordFollower {
     private mix: Float32Array | null = null;
     /** The moment of the last strum, and the moments between the strums before it. */
     private lastStrum = 0;
+    /** The last moment at which the marker was where nothing is strummed. */
+    private lastSilence = 0;
     private gaps: number[] = [];
     private tempo = USUAL;
     /** For how many moments another place has been better. */
@@ -96,31 +107,29 @@ export class ChordFollower {
     private shown = 0;
 
     constructor(piece: Piece, rate: number) {
+        const { bars, end } = piece;
+        const { chords, beats } = piece.strummed!;
         this.ear = new Ear(rate);
-        this.cells = Math.ceil(piece.end / CELL) + 1;
+        this.cells = Math.ceil(end / CELL) + 1;
+        this.pace = paceOf(piece, this.cells);
         const ticksPerSecond = (piece.tempos[0].tempo / 60) * 960;
         this.speeds = TEMPOS.map(t => t * (ticksPerSecond / CELL) * this.ear.frame);
-        const [one, two = one] = piece.bars.slice(1).map(b => cellAt(b, this.cells));
+        const [one, two = one] = bars.slice(1).map(b => cellAt(b, this.cells));
         this.bar = two > one ? two - one : 4 * BEAT;
+        this.beat = Math.round((beats[1] ?? beats[0]) / CELL);
+        this.reach = Math.max(this.beat, this.bar, Math.ceil(this.speeds.at(-1)! * this.pace.reduce((a, b) => Math.max(a, b))) + 1);
+        this.skips = piece.skips.map(s => ({ from: cellAt(s.from, this.cells), to: cellAt(s.to, this.cells) }));
 
-        const strums = new Map<number, Set<number>>();
-        for (const { start, midi } of piece.notes) {
-            const cell = cellAt(start, this.cells);
-            strums.set(cell, (strums.get(cell) ?? new Set()).add(midi % 12));
-        }
-        const order = [...strums].sort((a, b) => a[0] - b[0]);
-        this.first = order[0]?.[0] ?? 0;
         this.chordAt = new Int32Array(this.cells).fill(-1);
-        const chords: Set<number>[] = [];
-        for (const [cell, notes] of order) {
-            // A stroke up has only some notes of the chord.
-            const known = chords.at(-1);
-            if (known && [...notes].every(n => known.has(n))) continue;
-            chords.push(notes);
-            this.chordAt.fill(chords.length - 1, cell);
+        const different: number[][] = [];
+        for (const { from, notes } of chords) {
+            let index = notes ? different.findIndex(known => known.join() === notes.join()) : -1;
+            if (notes && index < 0) index = different.push(notes) - 1;
+            this.chordAt.fill(index, cellAt(from, this.cells));
         }
+        this.first = Math.max(0, this.chordAt.findIndex(index => index >= 0));
         const { fifth, third, onBeat, onEighth, onSixteenth } = strumTuning;
-        this.shapes = chords.map(notes => {
+        this.shapes = different.map(notes => {
             const shape = new Float32Array(12);
             for (const n of notes) {
                 shape[n] += 1;
@@ -130,19 +139,30 @@ export class ChordFollower {
             return centred(shape);
         });
         const near = (cell: number, every: number) => Math.exp(-((((cell + every / 2) % every) - every / 2) ** 2) / 2);
-        this.grid = Float64Array.from({ length: this.cells }, (_, c) => Math.max(onBeat * near(c, BEAT), onEighth * near(c, BEAT / 2), onSixteenth * near(c, BEAT / 4)));
+        this.grid = new Float64Array(this.cells);
+        for (const [i, from] of bars.entries()) {
+            const to = bars[i + 1] ?? end;
+            // The beats of an upbeat are counted back from the next bar.
+            const start = i ? from : to - Math.ceil((to - from) / beats[i]) * beats[i];
+            for (let c = cellAt(from, this.cells); c <= cellAt(to, this.cells); c++) {
+                const at = c - start / CELL;
+                if (this.chordAt[c] >= 0) this.grid[c] = Math.max(onBeat * near(at, beats[i] / CELL), onEighth * near(at, BEAT / 2), onSixteenth * near(at, BEAT / 4));
+            }
+        }
         const empty = () => Array.from({ length: STILL + 1 }, () => new Float64Array(this.cells));
         this.rows = empty();
         this.spare = empty();
         this.goTo(0);
     }
 
-    /** Expect the player at this place. An upbeat without chords is left out. */
+    /** Expect the player at this place, or at the next chord if nothing is strummed there, as in an upbeat. */
     goTo(tick: number) {
-        this.start = Math.max(this.first, cellAt(tick, this.cells));
+        const cell = cellAt(tick, this.cells);
+        const next = this.chordAt.findIndex((index, c) => c >= cell && index >= 0);
+        this.start = next < 0 ? cell : next;
         this.shown = this.start * CELL;
         this.hasBegun = false;
-        this.lastStrum = 0;
+        this.lastStrum = this.lastSilence = 0;
         this.gaps = [];
     }
 
@@ -158,7 +178,7 @@ export class ChordFollower {
         let passed = this.ear.frames - this.lastStrum;
         for (const gap of [...this.gaps].reverse().concat(0)) {
             for (const [r, tempo] of TEMPOS.entries()) {
-                const cell = Math.min(this.cells - 1, this.start + Math.round(passed * this.speeds[r]));
+                const cell = Math.min(this.cells - 1, this.start + Math.round(passed * this.speeds[r] * this.pace[this.start]));
                 this.rows[r][cell] += Math.exp(-((Math.log(tempo) / strumTuning.spread) ** 2) / 2);
                 this.to = Math.max(this.to, cell);
             }
@@ -171,6 +191,7 @@ export class ChordFollower {
     private step(moment: Moment): Heard {
         const { chord, beat, usual, high, blur, heard, alike, enough, alone } = strumTuning;
         const { now, clarity } = this.ear.compare(moment);
+        if (this.hasBegun && this.chordAt[Math.round(this.shown / CELL)] < 0) this.lastSilence = this.ear.frames;
         const isOverdue = this.countStrums(clarity > heard);
 
         const mix = new Float32Array(12);
@@ -181,7 +202,7 @@ export class ChordFollower {
         const loudness = Math.min(1, moment.loudest / this.ear.peak / 0.1);
         const fits = this.shapes.map(shape => Math.exp(chord * loudness * dot(sound, shape)));
 
-        const isAlone = !this.gaps.length && this.ear.frames - this.lastStrum > (alone * BEAT) / this.speeds[USUAL];
+        const isAlone = !this.gaps.length && this.ear.frames - Math.max(this.lastStrum, this.lastSilence) > alone * this.inBeat();
         if (this.hasBegun && isAlone) this.goTo(this.start * CELL);
         if (!this.hasBegun) {
             // Until something like the first chord stands out from the room, nobody plays yet.
@@ -217,16 +238,23 @@ export class ChordFollower {
         return this.best(sums);
     }
 
+    /** The moments in a quarter note where the marker is. */
+    private inBeat(): number {
+        return BEAT / (this.speeds[USUAL] * this.pace[Math.round(this.shown / CELL)]);
+    }
+
     /** Returns whether the next strum should have come long ago, so that this must be a pause. */
     private countStrums(isStrum: boolean): boolean {
         const { overdue, atLeast, atFirst } = strumTuning;
         const { frames, frame } = this.ear;
         if (isStrum && (frames - this.lastStrum) * frame > 0.11) {
-            if (this.lastStrum) this.gaps.push(frames - this.lastStrum);
+            if (this.lastStrum > this.lastSilence) this.gaps.push(frames - this.lastStrum);
             if (this.gaps.length > 6) this.gaps.shift();
             this.lastStrum = frames;
         }
-        const inBeat = BEAT / this.speeds[USUAL];
+        const inBeat = this.inBeat();
+        // After a silence, the first strum should come at once.
+        if (this.lastSilence > this.lastStrum) return frames - this.lastSilence > atLeast * inBeat;
         // The longest one may have been a pause itself.
         const longest = [...this.gaps].sort((a, b) => b - a)[1];
         return frames - this.lastStrum > Math.max(atLeast * inBeat, this.gaps.length < 3 ? atFirst * inBeat : overdue * longest);
@@ -234,17 +262,19 @@ export class ChordFollower {
 
     /** Moves every possibility on by one moment. */
     private move(clarity: number, isOverdue: boolean) {
-        const { change, stop, halt, resume, slip } = strumTuning;
-        const { rows, spare, speeds, cells } = this;
+        const { change, stop, halt, resume, slip, skip } = strumTuning;
+        const { rows, spare, speeds, pace, chordAt, cells } = this;
         for (const row of spare) row.fill(0);
-        const pause = isOverdue ? halt : stop;
-        const slips = clarity > 0.3 ? [BEAT, -BEAT, this.bar, -this.bar] : [];
-        for (const [r, speed] of speeds.entries()) {
-            const whole = Math.floor(speed);
+        const slips = clarity > 0.3 ? [this.beat, -this.beat, this.bar, -this.bar] : [];
+        for (const r of speeds.keys()) {
             const to = [spare[r], spare[Math.max(0, r - 1)], spare[Math.min(STILL - 1, r + 1)]];
             for (let c = this.from; c <= this.to; c++) {
                 const p = rows[r][c];
                 if (p === 0) continue;
+                const speed = speeds[r] * pace[c];
+                const whole = Math.floor(speed);
+                // In a silence that belongs to the piece, a pause cannot be told apart. So go on.
+                const pause = chordAt[c] < 0 ? 0 : isOverdue ? halt : stop;
                 spare[STILL][c] += p * pause;
                 for (let i = 0; i < 2; i++) {
                     const next = Math.min(cells - 1, c + whole + i);
@@ -264,9 +294,20 @@ export class ChordFollower {
             spare[STILL][c] += p * (1 - goes);
             for (let d = -3; d <= 3; d++) spare[Math.max(0, Math.min(STILL - 1, this.tempo + d))][c] += (p * goes) / 7;
         }
-        const reach = Math.max(this.bar, BEAT, Math.ceil(speeds.at(-1)!) + 1);
-        this.from = Math.max(0, this.from - reach);
-        this.to = Math.min(cells - 1, this.to + reach);
+        let furthest = 0;
+        for (const { from, to } of this.skips) {
+            for (let r = 0; r < STILL; r++) {
+                for (let c = from; c < Math.min(cells, from + Math.ceil(speeds[r] * pace[from])); c++) {
+                    const p = spare[r][c] * skip;
+                    if (p === 0) continue;
+                    spare[r][c] -= p;
+                    spare[r][to] += p;
+                    furthest = Math.max(furthest, to);
+                }
+            }
+        }
+        this.from = Math.max(0, this.from - this.reach);
+        this.to = Math.min(cells - 1, Math.max(this.to + this.reach, furthest));
         this.rows = spare;
         this.spare = rows;
     }
@@ -301,7 +342,7 @@ export class ChordFollower {
         }
         if (moving > 1e-6) this.tempo = Math.round(tempo / moving);
         const goal = found.certainty > 1e-9 ? (place / found.certainty) * CELL : this.shown;
-        const most = catchUp * speeds[USUAL] * CELL;
+        const most = catchUp * speeds[USUAL] * this.pace[here] * CELL;
         this.shown = isElsewhere ? goal : Math.max(this.shown - most, Math.min(this.shown + most, goal));
         return { tick: this.shown, ticksPerSecond: ((speed / (found.certainty || 1)) * CELL) / frame, certainty: Math.max(0, found.certainty) };
     }

@@ -22,8 +22,13 @@ export interface Piece {
     end: number;
     /** Expected quarter notes per minute, from each of these places on. The real tempo may be from a third to about twice this. */
     tempos: { from: number; tempo: number }[];
-    /** Whether these are chords to strum, which need a follower of their own. */
-    isStrummed?: boolean;
+    /** Only for chords to strum, which need a follower of their own. */
+    strummed?: {
+        /** From each of these places on: the notes, counted from C whatever their octave, or null where nothing is strummed. */
+        chords: { from: number; notes: number[] | null }[];
+        /** The length of a beat in each bar. */
+        beats: number[];
+    };
 }
 
 export interface Heard {
@@ -80,6 +85,11 @@ export const tuning = {
 /** The length of one place, in ticks. */
 export const CELL = 80;
 export const cellAt = (tick: number, cells: number) => Math.max(0, Math.min(cells - 1, Math.round(tick / CELL)));
+/** For each place, how much faster than at the start of the piece the music is expected to go. */
+export function paceOf({ tempos }: Piece, cells: number): Float64Array {
+    return Float64Array.from({ length: cells }, (_, cell) => (tempos.findLast(t => cellAt(t.from, cells) <= cell) ?? tempos[0]).tempo / tempos[0].tempo);
+}
+
 /** Less likely places are left out, to save time. */
 const SMALL = 1e-15;
 const TEMPOS = Array.from({ length: 13 }, (_, i) => 0.36 * 1.16 ** i);
@@ -141,9 +151,8 @@ export class Follower {
         const cellOf = (tick: number) => cellAt(tick, this.cells);
         this.barCells = [...new Set(piece.bars.map(cellOf))];
         this.skipCells = piece.skips.map(s => ({ from: cellOf(s.from), to: cellOf(s.to) }));
-        const { tempos } = piece;
-        const ticksPerSecond = (tempos[0].tempo / 60) * 960;
-        this.pace = Float64Array.from({ length: this.cells }, (_, cell) => (tempos.findLast(t => cellOf(t.from) <= cell) ?? tempos[0]).tempo / tempos[0].tempo);
+        const ticksPerSecond = (piece.tempos[0].tempo / 60) * 960;
+        this.pace = paceOf(piece, this.cells);
         this.speeds = [0, ...TEMPOS.map(t => t * (ticksPerSecond / CELL) * this.ear.frame)];
 
         const { notes } = piece;
@@ -348,7 +357,7 @@ export class Follower {
 
     /** Lets the marker catch up instead of leaping, unless the player has gone to another place. */
     private glide(heard: Heard): Heard {
-        const most = tuning.catchUp * this.speeds[this.speeds.length >> 1] * CELL;
+        const most = tuning.catchUp * this.speeds[this.speeds.length >> 1] * this.pace[Math.round(this.shown / CELL)] * CELL;
         this.shown = Math.max(this.shown - most, Math.min(this.shown + most, heard.tick));
         return { ...heard, tick: this.shown };
     }

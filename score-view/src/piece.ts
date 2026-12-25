@@ -1,5 +1,7 @@
 /** Reads from a score which notes to listen for. */
 import type * as alphaTab from '@coderline/alphatab';
+import { QUARTER } from './bar';
+import { beatOf } from './chords';
 import type { Piece } from './follower';
 
 /** "order" has the original bar for every bar shown, because repeats are written out. Of a strummed piece, only the first part is played. */
@@ -36,5 +38,20 @@ export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: num
     // The chosen tempo is for the start; later changes in the score are in proportion.
     const tempos = score.masterBars.flatMap(b => b.tempoAutomations.map(t => ({ from: b.start + t.ratioPosition * b.calculateDuration(), tempo: (t.value / score.tempo) * tempo })));
     if (!tempos.length || tempos[0].from > 0) tempos.unshift({ from: 0, tempo });
-    return { notes, bars, skips, end, tempos, ...(isStrummed && { isStrummed }) };
+    return { notes, bars, skips, end, tempos, ...(isStrummed && { strummed: chordsIn(score, staves[0]) }) };
+}
+
+function chordsIn(score: alphaTab.model.Score, staff: alphaTab.model.Staff): Piece['strummed'] {
+    const beats = score.masterBars.map(({ timeSignatureNumerator: beats, timeSignatureDenominator: beatType }) => {
+        const beat = beatOf({ beats, beatType });
+        // A bar of 3/8 is a single beat, and there are strums within it.
+        return beats === 3 && beatType === 8 ? 960 : (beat * 960) / QUARTER;
+    });
+    // The name of a chord is written wherever it begins, always with a stroke down, which has all its notes.
+    const chords = staff.bars.flatMap(bar =>
+        bar.voices[0].beats
+            .filter(beat => beat.isRest || beat.hasChord)
+            .map(beat => ({ from: beat.absolutePlaybackStart, notes: beat.isRest ? null : [...new Set(beat.notes.map(n => n.realValue % 12))].sort((a, b) => a - b) }))
+    );
+    return { chords, beats };
 }

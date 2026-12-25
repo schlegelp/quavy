@@ -1,5 +1,6 @@
 import * as alphaTab from '@coderline/alphatab';
 import { describe, expect, it } from 'vitest';
+import { arrange } from '../src/arrange';
 import { ChordFollower } from '../src/chord-follower';
 import { Follower, type Piece } from '../src/follower';
 import { pieceOf } from '../src/piece';
@@ -64,7 +65,7 @@ function soundOf(played: Played[], seconds: number, bumps: number[] = []): Float
 
 /** The place heard at each of these moments, in quarter notes. */
 function follow(played: Played[], moments: number[], from = 0, bumps: number[] = [], music = piece): number[] {
-    const follower = new (music.isStrummed ? ChordFollower : Follower)(music, RATE);
+    const follower = new (music.strummed ? ChordFollower : Follower)(music, RATE);
     follower.goTo(from);
     const sound = soundOf(played, Math.max(...moments) + 0.1, bumps);
     const heard: { at: number; place: number }[] = [];
@@ -133,14 +134,20 @@ describe('following', () => {
         const played = [...play(0, 7680, 1, 60), ...play(7680, 1e9, 9, 160)];
         near(follow(played, [5, 12, 15], 0, [], music), [4, 16, 24]);
     });
+    it('keeps up when a slow beginning is followed by a fast part', () => {
+        const music = { ...piece, tempos: [{ from: 0, tempo: 40 }, { from: 3840, tempo: 170 }] };
+        const played = [...play(0, 3840, 1, 40), ...play(3840, 1e9, 7, 170)];
+        near(follow(played, [4, 11, 14], 0, [], music), [2, 15.3, 23.8]);
+    });
     it('starts in the middle', () => near(follow(play(15360, 1e9, 1, 100), [4, 7], 15360), [21, 26]));
 });
 
 describe('following chords', () => {
     const chords = [[48, 52, 55, 60, 64], [43, 47, 50, 55, 59], [45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [48, 52, 55, 60, 64], [40, 47, 52, 55, 59], [41, 48, 53, 57, 60], [43, 47, 50, 55, 59]];
+    const classes = (midis: number[]) => [...new Set(midis.map(m => m % 12))];
     /** One chord per bar, on the given eighth notes. */
     const strums = (eighths: number[], from = 0, to = 8) => chords.slice(from, to).flatMap((midis, bar) => eighths.flatMap(e => midis.map(midi => ({ midi, start: (from + bar) * 3840 + e * 480 }))));
-    const music: Piece = { ...piece, notes: strums([0, 2, 3, 5, 6, 7]).map(n => ({ ...n, end: n.start + 480, hand: 0 as const })), isStrummed: true };
+    const music: Piece = { ...piece, notes: strums([0, 2, 3, 5, 6, 7]).map(n => ({ ...n, end: n.start + 480, hand: 0 as const })), strummed: { chords: chords.map((midis, bar) => ({ from: bar * 3840, notes: classes(midis) })), beats: Array(8).fill(960) } };
     const at = (notes: { midi: number; start: number }[], start: number, tempo: number, from = 0): Played[] => notes.map(n => ({ midi: n.midi, at: start + ((n.start - from) / 960) * (60 / tempo), loud: 0.4 }));
     it('keeps up with the pattern as written', () => near(follow(at(strums([0, 2, 3, 5, 6, 7]), 1, 100), [4, 10, 16], 0, [], music), [5, 15, 25]));
     it('keeps up with another pattern and another tempo', () => near(follow(at(strums([0, 2, 4, 6]), 1, 88), [7, 13, 19], 0, [], music), [8.8, 17.6, 26.4]));
@@ -161,6 +168,33 @@ describe('following chords', () => {
         near([after], [20.3]);
     });
     it('starts in the middle', () => near(follow(at(strums([0, 2, 4, 6], 4), 1, 100, 4 * 3840), [5, 8], 4 * 3840, [], music), [22.7, 27.7]));
+    it('goes on through a silence in the piece', () => {
+        const { chords, beats } = music.strummed!;
+        const quiet = { ...music, strummed: { chords: chords.map(c => (c.from >= 2 * 3840 && c.from < 5 * 3840 ? { ...c, notes: null } : c)), beats } };
+        const played = [...at(strums([0, 2, 4, 6], 0, 2), 1, 100), ...at(strums([0, 2, 4, 6], 5), 13, 100, 5 * 3840)];
+        const [within, ...after] = follow(played, [8, 14.5, 18], 0, [], quiet);
+        // Nothing can be heard there, so this is only roughly right.
+        expect(Math.abs(within - 11.7)).toBeLessThan(2);
+        near(after, [22.5, 28.3]);
+    });
+    it('keeps to the beats after an upbeat of an eighth note', () => {
+        const by = 480;
+        const { chords } = music.strummed!;
+        const shifted: Piece = { ...music, bars: [0, ...music.bars.map(b => b + by)], end: music.end + by, strummed: { chords: [{ from: 0, notes: null }, ...chords.map(c => ({ ...c, from: c.from + by }))], beats: Array(9).fill(960) } };
+        const played = at(strums([0, 2, 4, 6]).map(n => ({ ...n, start: n.start + by })), 1, 88, by);
+        for (const [i, place] of follow(played, [7, 10, 13, 19], 0, [], shifted).entries()) expect(Math.abs(place - [9.3, 13.7, 18.1, 26.9][i])).toBeLessThan(0.4);
+    });
+    it('keeps up when the tempo in the score changes', () => {
+        const faster = { ...music, tempos: [{ from: 0, tempo: 60 }, { from: 2 * 3840, tempo: 130 }] };
+        const played = [...at(strums([0, 2, 4, 6], 0, 2), 1, 60), ...at(strums([0, 2, 4, 6], 2), 9, 130, 2 * 3840)];
+        near(follow(played, [5, 12, 16], 0, [], faster), [4, 14.5, 23.2]);
+    });
+    it('goes straight on when a repeat is left out', () => {
+        // The first two bars twice, then the others.
+        const { chords, beats } = music.strummed!;
+        const long: Piece = { ...music, bars: Array.from({ length: 10 }, (_, i) => i * 3840), end: 10 * 3840, skips: [{ from: 2 * 3840, to: 4 * 3840 }], strummed: { chords: [...chords.slice(0, 2), ...chords.map(c => ({ ...c, from: c.from + 2 * 3840 }))], beats: [...beats, 960, 960] } };
+        near(follow(at(strums([0, 2, 4, 6]), 1, 100), [13, 18], 0, [], long), [28, 36.3]);
+    });
 });
 
 describe('notes to listen for', () => {
@@ -198,6 +232,19 @@ describe('notes to listen for', () => {
         const mark = (tempo: number) => `<direction><direction-type><words>x</words></direction-type><sound tempo="${tempo}"/></direction>`;
         const read = readPiece([start + mark(60) + note('C', 5, 1), mark(90) + note('C', 5, 1)]);
         expect(read.tempos).toEqual([{ from: 0, tempo: 100 }, { from: 3840, tempo: 150 }]);
+    });
+    it('knows the chords and silences of a piece to strum', () => {
+        const wide = (kind: string, fifths: string[]) => fifths.map((n, i) => `<note>${i ? '<chord/>' : ''}<pitch><step>${n}</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>`).join('') + kind;
+        const time = '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>';
+        const rest = '<note><rest measure="yes"/><duration>4</duration></note>';
+        const source = `<score-partwise><part-list><score-part id="P1"><part-name/></score-part></part-list><part id="P1">${[time + wide('', ['A', 'C', 'E', 'G']), wide('', ['C', 'E', 'G']), rest].map((b, i) => `<measure number="${i + 1}">${b}</measure>`).join('')}</part></score-partwise>`;
+        const strumming = { pattern: 'folk' as const, chords: [{ bar: 0, at: 0, chord: { root: 9, kind: 'minor-seventh' as const } }, { bar: 1, at: 0, chord: { root: 0, kind: 'major' as const } }, { bar: 2, at: 0, chord: null }] };
+        const { xml, order } = unfold(arrange(source, 'guitar', 'strum', 0, '', strumming).xml);
+        const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(xml), new alphaTab.Settings());
+        const { chords, beats } = pieceOf(score, order, 100, true).strummed!;
+        // Am7 has all the notes of C, which still is a chord of its own.
+        expect(chords).toEqual([{ from: 0, notes: [0, 4, 7, 9] }, { from: 3840, notes: [0, 4, 7] }, { from: 7680, notes: null }]);
+        expect(beats).toEqual([960, 960, 960]);
     });
     it('knows where a repeat may be left out', () => expect(read.skips).toEqual([{ from: 2 * 3840, to: 4 * 3840 }]));
 });

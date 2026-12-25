@@ -73,14 +73,16 @@ export function readHeader(xml: string): { title: string; composer: string } {
     };
 }
 
+/** Whether a piece has chords to strum, next to the melody. */
+export const hasStrumming = (xml: string) =>
+    new RegExp(`<miscellaneous-field[^>]*name\\s*=\\s*["'](?:${STRUMMING}|${OLD_STRUMMING})["']`).test(xml.slice(0, xml.search(/<measure[\s>]/) >>> 0));
+
 /** Guitar or ukulele, if the file says so. */
 export function readInstrument(xml: string): StringInstrument | undefined {
     const list = /<part-list[\s>][\s\S]*?<\/part-list>/.exec(xml)?.[0].replace(/<!--[\s\S]*?-->/g, '') ?? '';
-    // Next to the melody, one part is strummed.
-    const isStrummed = new RegExp(`<miscellaneous-field[^>]*name\\s*=\\s*["'](?:${STRUMMING}|${OLD_STRUMMING})["']`).test(xml.slice(0, xml.search(/<measure[\s>]/) >>> 0));
     const names = [...list.matchAll(/<(?:part-name|instrument-name|instrument-sound)[^>]*>([^<]*)</g)].map(m => m[1]).join('\n');
     // Pieces for several instruments are shown and played as they are.
-    if ((list.match(/<score-part[\s>]/g)?.length ?? 0) > 1 && !isStrummed) return undefined;
+    if ((list.match(/<score-part[\s>]/g)?.length ?? 0) > 1 && !hasStrumming(xml)) return undefined;
     if (/ukulele|ukelele/i.test(names)) return 'ukulele';
     // Bass guitars have four strings and a tuning of their own.
     if (/bass/i.test(names)) return undefined;

@@ -70,6 +70,27 @@ describe('adding a copy of a library', () => {
         expect(titles()).toEqual(['April', 'Minuet']);
         expect(library.findPiece('old1')?.favourite).toBe(true);
     });
+    it('waits for the library, so that pieces are not taken for new ones', async () => {
+        incoming('a1', { title: 'Old' }, 'Old');
+        storage.write('library/a1/score.mxl', writeMxl(xml('Corrected')));
+        storage.write('library/a1/details.json', '{"title":"Corrected"}');
+        vi.resetModules();
+        library = await import('../src/library');
+        copy = await import('../src/copy');
+        expect(await copy.addIncoming()).toEqual({ added: 0, known: 1 });
+        expect(titles()).toEqual(['Corrected']);
+    });
+    it('leaves the order of collections that have pieces already', async () => {
+        const add = (title: string) => library.addScore({ title, composer: '', instrument: 'piano', mxl: writeMxl(xml(title)) }, ['Lessons']);
+        add('Aria');
+        collections.addCollection('Empty');
+        incoming('z1', { title: 'Zoo', collections: ['Lessons', 'Empty'] }, 'Zoo');
+        incoming('b1', { title: 'Bell', collections: ['Lessons', 'Empty'] }, 'Bell');
+        storage.write('incoming/collections.json', JSON.stringify([{ name: 'Lessons', order: ['z1', 'b1'] }, { name: 'Empty', order: ['z1', 'b1'] }]));
+        await copy.addIncoming();
+        expect(collections.piecesIn('Lessons').map(p => p.title)).toEqual(['Aria', 'Bell', 'Zoo']);
+        expect(collections.piecesIn('Empty').map(p => p.title)).toEqual(['Zoo', 'Bell']);
+    });
     it('leaves no empty collection of examples behind', async () => {
         library.addScore({ title: 'Minuet', composer: '', instrument: 'piano', mxl: writeMxl(xml('Minuet')) }, ['Examples']);
         collections.listAll();

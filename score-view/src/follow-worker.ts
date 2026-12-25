@@ -6,7 +6,7 @@ export type ToWorker = { piece: Piece; rate: number; at: number; sound: MessageP
 
 const scope = self as unknown as { onmessage: (event: MessageEvent<ToWorker>) => void; postMessage(heard: Heard): void };
 scope.onmessage = ({ data }) => {
-    const follower = new (data.piece.isStrummed ? ChordFollower : Follower)(data.piece, data.rate);
+    const follower = new (data.piece.strummed ? ChordFollower : Follower)(data.piece, data.rate);
     follower.goTo(data.at);
     data.sound.onmessage = (event: MessageEvent<Float32Array>) => {
         const heard = follower.push(event.data);

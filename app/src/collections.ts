@@ -30,14 +30,14 @@ export async function loadCollections(): Promise<void> {
     }
 }
 
-/** Adds the collections of another library. Those that exist already keep their order. */
-export function addLists(found: unknown) {
+/** Adds the collections of another library. Those named in "own" keep their order, which is from A to Z if there is none. */
+export function addLists(found: unknown, own: Set<string>) {
     if (!Array.isArray(found)) return;
     const next = [...listed.get()];
     for (const entry of found) {
         const { name, order } = typeof entry === 'string' ? { name: entry, order: undefined } : (entry ?? {});
         if (typeof name !== 'string' || !name.trim()) continue;
-        const ids = Array.isArray(order) ? order.filter(id => typeof id === 'string') : undefined;
+        const ids = Array.isArray(order) && !own.has(name) ? order.filter(id => typeof id === 'string') : undefined;
         const known = next.findIndex(c => c.name === name);
         if (known < 0) next.push({ name, order: ids });
         else next[known] = { name, order: next[known].order ?? ids };

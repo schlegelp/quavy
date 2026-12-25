@@ -1,11 +1,12 @@
 /** Writes chords to strum on guitar or ukulele: how to hold them, when to strum, and the part in the file. */
 import { barLength, beamAgain, closestLength, type Event, insert, isRest, midiOfLine, put, QUARTER, readBar, setLength, setPitch, silence, steps, unitsOf, writeBar } from './bar';
 import { beatOf, chordAt, kinds, moveChord, printedChords, spell, tidy } from './chords';
-import { type Chord, type Kind, OLD_STRUMMING, type Pattern, type Placed, type StringInstrument, STRUMMING, type Strumming } from './messages';
-import { isStrummed, parseScore, strummingField, writeScore } from './score';
+import { type Chord, type Kind, type Pattern, type Placed, type StringInstrument, STRUMMING, type Strumming } from './messages';
+import { hasStrumming } from './musicxml';
+import { isStrummed, parseScore, type Score, strummingField, writeScore } from './score';
 import { beamBeatIn, fifthsIn, readTime, type State, statesIn, trebleClef } from './signs';
 import { instruments, partEntry, setProgram } from './strings';
-import { all, child, children, make } from './xml';
+import { all, child, children, make, textOf } from './xml';
 
 // ------------------------------------------------------- Holding a chord
 
@@ -274,8 +275,22 @@ export function addStrumming(doc: Document, instrument: StringInstrument, { patt
 /** Reads back what addStrumming() has written. Null for other files. */
 export function readStrumming(source: string): Strumming | null {
     // Most files have none, and reading a long one takes a while.
-    if (![STRUMMING, OLD_STRUMMING].some(name => source.includes(name))) return null;
-    const { doc, bars } = parseScore(source);
+    return hasStrumming(source) ? strummingIn(parseScore(source)) : null;
+}
+
+/** The same with the file, in which the chords are for this instrument. The user may have chosen another one since it was written. */
+export function openStrummed(source: string, instrument: StringInstrument): { xml: string; strumming: Strumming } | null {
+    if (!hasStrumming(source)) return null;
+    const score = parseScore(source);
+    const strumming = strummingIn(score);
+    if (!strumming) return null;
+    const [entry] = all(score.doc.documentElement, 'score-part');
+    if (textOf(entry, 'part-name') === instruments[instrument].name) return { xml: source, strumming };
+    addStrumming(score.doc, instrument, strumming);
+    return { xml: writeScore(score.doc), strumming };
+}
+
+function strummingIn({ doc, bars }: Score): Strumming | null {
     if (!isStrummed(doc.documentElement)) return null;
     const pattern = strummingField(doc.documentElement)!.textContent?.trim();
     const chords = printedChords([bars[0]]);

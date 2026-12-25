@@ -6,7 +6,7 @@ import type { Kind, Placed, StringInstrument } from '../src/messages';
 import { readInstrument } from '../src/musicxml';
 import { parseScore } from '../src/score';
 import { instruments } from '../src/strings';
-import { changeChord, patterns, readStrumming, shapeFor, strokesOf, strumAgain } from '../src/strum';
+import { changeChord, openStrummed, patterns, readStrumming, shapeFor, strokesOf, strumAgain } from '../src/strum';
 import { unfold } from '../src/unfold';
 import { all, child, textOf } from '../src/xml';
 
@@ -122,6 +122,14 @@ describe('chords to strum', () => {
         expect(parseScore(again).parts).toHaveLength(2);
         expect(again.match(/miscellaneous-field /g)).toHaveLength(1);
         expect(strumAgain(again, 'guitar', strumming)).toBe(again);
+    });
+    it('writes the chords again when the piece is now for another instrument', () => {
+        const { xml } = strum(piano([C, G]));
+        expect(openStrummed(xml, 'guitar')!.xml).toBe(xml);
+        const { xml: other, strumming } = openStrummed(xml, 'ukulele')!;
+        expect(other).toBe(strumAgain(xml, 'ukulele', strumming));
+        expect(all(parseScore(other).doc.documentElement, 'frame-strings').map(s => s.textContent)).toEqual(['4', '4']);
+        expect(openStrummed(piano([C, G]), 'guitar')).toBeNull();
     });
     it('still knows pieces from when the app had another name', () => {
         const xml = strum(piano([C, G]), 'ukulele').xml.replace('quavy-strumming', 'clefcatch-strumming');

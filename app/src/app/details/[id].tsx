@@ -1,4 +1,5 @@
 import { hasStrings } from '@quavy/score-view/messages';
+import { hasStrumming } from '@quavy/score-view/musicxml';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -8,7 +9,7 @@ import { Chip, ChipField } from '../../Chip';
 import { addCollection, useCollections } from '../../collections';
 import { ask, attempt, messageOf, tell } from '../../dialogs';
 import { InstrumentField } from '../../InstrumentField';
-import { changePiece, type Piece, restoreOriginal, usePiece } from '../../library';
+import { changePiece, type Piece, readScore, restoreOriginal, usePiece } from '../../library';
 import { NameDialog } from '../../NameDialog';
 import { PhotoPreview } from '../../PhotoPreview';
 import { readAgain } from '../../reader';
@@ -53,6 +54,15 @@ function Form({ piece }: { piece: Piece }) {
             setCollections(all => (all.includes(name) ? all : [...all, name]));
         });
     };
+    const correct = async () => {
+        try {
+            // The next change of a chord writes all strums again, so corrections there would be lost.
+            if (hasStrumming(await readScore(piece.id))) await tell('This piece has chords to strum', 'To change them, open the piece and tap “Chords”.');
+            else router.push({ pathname: '/correct/[id]', params: { id: piece.id } });
+        } catch (error) {
+            await tell('Could not open the score', messageOf(error));
+        }
+    };
     const restore = async () => {
         if (!(await ask('Undo all corrections?', 'The score goes back to how it was first read or imported.', 'Undo all', true))) return;
         try {
@@ -95,7 +105,7 @@ function Form({ piece }: { piece: Piece }) {
                     <Button label="Try again" onPress={() => saveAnd(() => void readAgain(piece.id))} />
                 </>
             )}
-            {!piece.unread && <Button label="Correct the notes" onPress={() => router.push({ pathname: '/correct/[id]', params: { id: piece.id } })} />}
+            {!piece.unread && <Button label="Correct the notes" onPress={() => void correct()} />}
             {piece.corrected && <Button label="Undo all corrections" onPress={() => void restore()} />}
             {piece.scan?.seconds !== undefined && (
                 <Text style={texts.quiet}>

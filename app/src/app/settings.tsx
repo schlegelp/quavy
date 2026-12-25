@@ -1,10 +1,9 @@
 import type { LookChoice } from '@quavy/score-view/looks';
 import { router } from 'expo-router';
-import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Button } from '../Button';
 import { Chip, ChipField } from '../Chip';
-import { addFromCopy, canCopy, saveLibrary } from '../copy';
+import { addFromCopy, canCopy, saveLibrary, useCopying } from '../copy';
 import { attempt } from '../dialogs';
 import { choosePlaysRepeats, usePlaysRepeats } from '../repeats';
 import { chooseLook, useLook, usePagePadding, useTexts } from '../theme';
@@ -21,11 +20,7 @@ export default function Settings() {
     const texts = useTexts();
     const { chosen } = useLook();
     const playsRepeats = usePlaysRepeats();
-    const [busy, setBusy] = useState<'save' | 'add' | null>(null);
-    const run = (what: 'save' | 'add', action: () => Promise<void>) => {
-        setBusy(what);
-        void action().finally(() => setBusy(null));
-    };
+    const busy = useCopying();
     return (
         <ScrollView contentContainerStyle={[{ paddingTop: 16, gap: 32 }, padding]}>
             <View style={{ gap: 10 }}>
@@ -47,8 +42,8 @@ export default function Settings() {
             {canCopy && (
                 <View style={{ gap: 10 }}>
                     <Text style={texts.quiet}>Library</Text>
-                    <Button label={busy === 'save' ? 'Saving…' : 'Save a copy'} disabled={!!busy} onPress={() => run('save', saveLibrary)} />
-                    <Button label={busy === 'add' ? 'Adding…' : 'Add pieces from a copy'} disabled={!!busy} onPress={() => run('add', addFromCopy)} />
+                    <Button label={busy === 'save' ? 'Saving…' : 'Save a copy'} disabled={!!busy} onPress={() => void saveLibrary()} />
+                    <Button label={busy === 'add' ? 'Adding…' : 'Add pieces from a copy'} disabled={!!busy} onPress={() => void addFromCopy()} />
                     <Text style={texts.quiet}>One file with all your pieces, photos, collections and settings, to keep safe or to move to another phone. Adding a copy never changes pieces that you have already.</Text>
                 </View>
             )}
