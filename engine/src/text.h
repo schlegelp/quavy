@@ -17,9 +17,14 @@ struct FoundText {
     double confidence = 0;
     /** Clockwise from the top left. */
     std::array<cv::Point2f, 4> corners;
+    /** The middle of the first letter of each word, as a share of the length. */
+    std::vector<double> words;
 };
 
 /** Expects a grey picture with 8 bits per pixel. Text that runs up or down is left out. */
 std::vector<FoundText> readText(const ModelLoader& load, const cv::Mat& image);
+
+/** The same for several pictures. This loads the models only once. */
+std::vector<std::vector<FoundText>> readTexts(const ModelLoader& load, const std::vector<cv::Mat>& images);
 
 }  // namespace quavy

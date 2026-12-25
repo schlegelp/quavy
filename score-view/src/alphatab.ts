@@ -34,6 +34,19 @@ export function setStartTempo(score: alphaTab.model.Score, tempo: number | null)
     if (tempo && first && !first.isVisible) first.value = tempo;
 }
 
+/** Hides the rests that only carry the names of chords in these bars, see placeNames(). */
+export function hideNameRests(score: alphaTab.model.Score, bars: number[]) {
+    const { BeatStyle, BeatSubElement, Color } = alphaTab.model;
+    for (const bar of bars.flatMap(b => score.tracks.map(t => t.staves[0].bars[b]))) {
+        const beats = bar.voices.map(v => v.beats).filter(some => some.some(b => b.hasChord) && some.every(b => b.isRest));
+        // The last voice. Others can be real rests with a name.
+        for (const beat of beats.at(-1) ?? []) {
+            beat.style = new BeatStyle();
+            for (const part of [BeatSubElement.StandardNotationRests, BeatSubElement.GuitarTabRests]) beat.style.colors.set(part, new Color(0, 0, 0, 0));
+        }
+    }
+}
+
 export function makeSettings(): alphaTab.Settings {
     const settings = new alphaTab.Settings();
     settings.core.enableLazyLoading = false;
@@ -43,6 +56,8 @@ export function makeSettings(): alphaTab.Settings {
     settings.core.smuflFontSources = new Map([[alphaTab.FontFileFormat.Woff2, fontUrl()]]);
     settings.display.staveProfile = alphaTab.StaveProfile.Score;
     settings.display.padding = [12, 8];
+    // As in songbooks: large and upright, to be read while playing.
+    settings.display.resources.elementFonts.set(alphaTab.NotationElement.EffectChordNames, new alphaTab.model.Font('system-ui, sans-serif', 17, alphaTab.model.FontStyle.Plain, alphaTab.model.FontWeight.Bold));
     settings.player.playerMode = alphaTab.PlayerMode.EnabledSynthesizer;
     settings.player.enableCursor = false;
     settings.player.enableUserInteraction = false;

@@ -12,7 +12,7 @@ Quavy is an open-source app for Android and iOS. You photograph your sheet music
 |---|---|
 | Android and iOS | Tablet-specific layouts, web version |
 | Piano music, both hands | Other instruments, ensembles |
-| Scan from camera, photos or PDF | Handwritten music, lyrics, chord symbols |
+| Scan from camera, photos or PDF, with printed chord names | Handwritten music, lyrics |
 | Recognition on the phone, offline | Cloud recognition |
 | Check and correct the result | Full notation editor |
 | Library with search, favourites, collections and setlists | Sync between devices |
@@ -21,7 +21,7 @@ Quavy is an open-source app for Android and iOS. You photograph your sheet music
 
 The app needs no account and no server.
 
-**Piano comes first:** printed music on two joined staves, with the left and right hands shown and played together. I found no support for lyrics or chord symbols in homr's code, so the digital version will lack them for now. The original photo is always kept, so nothing is lost for good.
+**Piano comes first:** printed music on two joined staves, with the left and right hands shown and played together. I found no support for lyrics or chord symbols in homr's code. Our engine now reads chord names with other models; lyrics are still missing. The original photo is always kept, so nothing is lost for good.
 
 **Room for other instruments:** the library, player and engine must accept any number of instruments and staves from the start, even though we only test piano. This avoids a rewrite later.
 
@@ -191,7 +191,7 @@ On a real Pixel, two pages took 56 seconds and 518 MB of memory, so about half a
 | 16 modern pages from Mutopia | 15 right, 1 without its "º" | 16 right |
 | 11 pages printed around 1870 | 7 right, 2 with a wrong letter, 2 empty | 8 right, 2 with wrong letters, 1 empty |
 
-Titles printed along a curve are the main gap. Lyrics and chord symbols could use the same two models.
+Titles printed along a curve are the main gap. The same two models read chord names, see [below](#printed-chord-names-status-on-26-december-2026). Lyrics could use them too.
 
 ### Guitar and ukulele: status on 25 December 2026
 
@@ -204,7 +204,7 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 | Arranging piano music for guitar or ukulele, as a new piece | First version built: melody and bass, as full as one hand can hold, or chords to strum, in the original or an easier key. See [below](#arranging-piano-music-for-guitar-and-ukulele-status-on-25-december-2026) |
 | Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on 60 clean or drawn pages, some altered to look like photos |
 | Fingering numbers beside the notes, which are read as flats | Not yet |
-| Chord names above the staff | Not yet. The text models can read them |
+| Chord names above the staff | Built, see [below](#printed-chord-names-status-on-26-december-2026) |
 | Pages with tablature only | Not yet, and the app says so. See the [draft plan](#pages-with-tablature-only-draft-plan) |
 | Correcting a scan with strings and frets | Not yet. Notes can be corrected as for piano |
 
@@ -221,6 +221,18 @@ Ten first pages of classical guitar music by different composers (Mutopia, clean
 - **Tests:** on 168 arrangements for each instrument of examples, scans and test pages, every note can be played, and all bars keep their length except in one badly read scan. No guitarist has judged the results yet.
 - **Not yet:** the speed of the piece does not count. The strings are chosen by the app and cannot be changed. Arranging guitar music for ukulele could come later.
 
+### Printed chord names: status on 26 December 2026
+
+The engine reads names such as "Bbm", "D/F#" and "N.C." above the music, finds the beat for each, and writes them into the score as standard chord symbols. The player shows them, and "Chords to strum" uses them.
+
+- **How:** the strip above each line of music is straightened, enlarged and read with the two models that also read the title. The finder misses single letters at their normal size, so the strip is read at two larger sizes. This needs no new model.
+- **Finding the beat:** from the note below the name. Between two notes, such as over a long one, the time is worked out from the distance and moved to the nearest beat.
+- **What is left out:** letters that mark sections (only A, B, C and so on), words in lyrics and headings, and anything read with little certainty, such as pencil marks. German names, in which H is B and B is B flat, are translated if there is an H.
+- **How often this is right:** on ten photographed pages with 117 names, 115 were found, and all of those were read correctly. The two others are on a page with a coda beside the last bars, where part of the staff was not recognised. In 97% of the beats the right chord is in force, and all 32 changes within a bar are on the right beat. The sizes and limits were chosen with these pages, so other books may do worse. On 20 pages without chords, no name was added.
+- **Other kinds of names:** the ten pages have mostly simple ones. 69 kinds of names, printed in five fonts, were understood in 98% of the cases, but this was clean print and not a photo. The sign "ø" is not known to the model.
+- **Cost:** about 3 seconds per page on a virtual Pixel, and less if there are no names. No more memory than before.
+- **Not yet:** correcting a name, adding names to pieces that were scanned earlier (they have to be read again), and names between two staves.
+
 ### Chords to strum: status on 25 December 2026
 
 The third version of an arrangement has two parts: chords to strum, with their names, finger diagrams and arrows for the strokes, and below them the melody for a voice or another instrument.
@@ -232,7 +244,8 @@ The third version of an arrangement has two parts: chords to strum, with their n
 - **Changing chords:** a tap on a chord opens buttons for its root and kind, for any beat, both in the preview and in the saved piece. The pattern can be changed there too.
 - **Sound:** steel strings for the chords and a piano for the melody, about equally loud, so that they can be told apart. The melody can be switched off, and nylon strings can be chosen.
 - **In the file:** plain MusicXML with chord names, diagrams and strokes, so that other programs can read it. A field with the name of the pattern tells Quavy how to write the strummed part again after a change.
-- **Not yet:** reading printed chord names from photos, lyrics, patterns of one's own, a capo, and other shapes for a chord. No guitarist has judged the results yet.
+- **Printed names:** if the page has chord names, those are used instead of a guess from the notes.
+- **Not yet:** lyrics, patterns of one's own, a capo, and other shapes for a chord. No guitarist has judged the results yet.
 
 ### Pages with tablature only: draft plan
 
@@ -447,7 +460,7 @@ In rough order of priority:
    Improvements go back to homr where possible, so that we don't maintain a separate version of its models.
 2. **F-Droid.** See below.
 3. **More instruments:** guitar and ukulele have begun, see [above](#guitar-and-ukulele-status-on-25-december-2026). Then other single-staff instruments, then ensembles with a choice of which parts to show. Transposing instruments such as clarinet need separate handling of written and sounding pitch.
-4. **Lyrics and chord symbols.** The engine can read text now. What is missing is matching each word or chord to its note.
+4. **Lyrics.** The engine can read text now. What is missing is matching each word to its note. And a way to correct a chord name that was read wrongly.
 5. **Following other instruments** by microphone. The first version is for piano.
 
 ### What F-Droid would take

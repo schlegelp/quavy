@@ -37,6 +37,8 @@ struct Symbol {
     std::optional<cv::Point2d> onPhoto = {};
     /** Which photo that is, counted from 0. */
     int page = 0;
+    /** Counts the rows of staves, over all pages. */
+    int system = -1;
 
     bool is(const char* prefix) const { return rhythm.starts_with(prefix); }
     bool isTimed() const { return is("note") || is("rest"); }

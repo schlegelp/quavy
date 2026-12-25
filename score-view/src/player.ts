@@ -6,7 +6,7 @@ import { createDrag, type Track } from './drag';
 import { type Listener, listen } from './listener';
 import { pieceOf } from './piece';
 import type { Heard } from './follower';
-import { applyLook, makeSettings, setStartTempo, soundFont } from './alphatab';
+import { applyLook, hideNameRests, makeSettings, setStartTempo, soundFont } from './alphatab';
 import { $, audioSession, send } from './page';
 import { type Arrangement, defaultSettings, hasStrings, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { hasStrumming } from './musicxml';
@@ -326,12 +326,13 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         const strummed = hasStrings(instrument) ? openStrummed(what.score.xml, instrument) : null;
         state.strumming = strummed && strummed.strumming;
         const withRepeats = playSettings.repeats ?? playsRepeats;
-        const { xml, order, numbers, hasRepeats, tempo: suggested } = unfold(strummed?.xml ?? what.score.xml, mark, withRepeats);
+        const { xml, order, numbers, named, hasRepeats, tempo: suggested } = unfold(strummed?.xml ?? what.score.xml, mark, withRepeats);
         Object.assign(state, { order, numbers });
         showRepeats(withRepeats ? 'play' : 'skip');
         $('repeats-option').hidden = !hasRepeats;
         const prepared = hasStrings(instrument) ? addStrings(xml, instrument) : xml;
         const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(prepared), settings);
+        hideNameRests(score, named);
         setInstrument(score, instrument, playSettings.staves);
         if (state.strumming) setStrumming(score);
         // Strummed on steel, the chords stand out from the piano.

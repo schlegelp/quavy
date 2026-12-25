@@ -14,6 +14,7 @@ import {
     removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, writeSign, beamBeatIn
 } from './signs';
 import { suggestTempo } from './tempo';
+import { placeNames } from './chords';
 import { barNumbers } from './unfold';
 import { all, child, children, make, textOf } from './xml';
 
@@ -189,6 +190,8 @@ export class Correction {
             const wanted = new Map([...this.stateBefore(part, bar)].filter(([key]) => !own.has(key)));
             if (!own.has('divisions#')) wanted.set('divisions#', make(measure, 'divisions', String(QUARTER)));
             this.continueOctaves(part, bar, measure);
+            // The user can only correct notes and rests, so there must be none that are not in the file.
+            placeNames(measure, false);
             // Ties to bars that are not shown would be drawn into nothing.
             const content = readBar(measure);
             for (const place of this.notes(bar).filter(n => n.part === part)) {

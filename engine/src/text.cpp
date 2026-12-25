@@ -129,6 +129,8 @@ FoundText readLine(Model& reader, const std::vector<std::string>& alphabet, cons
     for (int64_t strip = 0; strip < shape[1]; strip++, chances += classes) {
         const auto best = static_cast<size_t>(std::max_element(chances, chances + classes) - chances);
         if (best != 0 && best != last) {
+            if (alphabet[best] != " " && (result.text.empty() || result.text.back() == ' '))
+                result.words.push_back((static_cast<double>(strip) + 0.5) / static_cast<double>(shape[1]) * full / width);
             result.text += alphabet[best];
             sum += chances[best];
             count++;
@@ -141,24 +143,28 @@ FoundText readLine(Model& reader, const std::vector<std::string>& alphabet, cons
 
 }  // namespace
 
-std::vector<FoundText> readText(const ModelLoader& load, const cv::Mat& image) {
-    std::vector<Corners> lines;
+std::vector<std::vector<FoundText>> readTexts(const ModelLoader& load, const std::vector<cv::Mat>& images) {
+    std::vector<std::vector<Corners>> lines;
     {
         Model finder = load("text_finder");
-        lines = findLines(finder, image);
+        for (const auto& image : images) lines.push_back(findLines(finder, image));
     }
-    if (lines.empty()) return {};
+    std::vector<std::vector<FoundText>> result(images.size());
+    if (std::all_of(lines.begin(), lines.end(), [](const auto& found) { return found.empty(); })) return result;
     Model reader = load("text_reader");
     const auto alphabet = alphabetOf(reader);
-    std::vector<FoundText> result;
-    for (const auto& corners : lines) {
-        const cv::Mat line = cutOut(image, corners);
-        if (line.empty()) continue;
-        FoundText found = readLine(reader, alphabet, line);
-        found.corners = corners;
-        if (!found.text.empty()) result.push_back(std::move(found));
+    for (size_t i = 0; i < images.size(); i++) {
+        for (const auto& corners : lines[i]) {
+            const cv::Mat line = cutOut(images[i], corners);
+            if (line.empty()) continue;
+            FoundText found = readLine(reader, alphabet, line);
+            found.corners = corners;
+            if (!found.text.empty()) result[i].push_back(std::move(found));
+        }
     }
     return result;
 }
+
+std::vector<FoundText> readText(const ModelLoader& load, const cv::Mat& image) { return std::move(readTexts(load, {image})[0]); }
 
 }  // namespace quavy

@@ -7,6 +7,7 @@
 #include <variant>
 #include <vector>
 
+#include "chord_names.h"
 #include "parts.h"
 
 namespace quavy::xml {
@@ -41,6 +42,8 @@ struct Note {
     std::vector<std::string> ornaments, articulations, direct;
     std::optional<cv::Point> onPhoto;
     int page = 0;
+    /** As in PrintedChord. */
+    int system = -1;
 
     int end() const { return start + duration.value_or(0); }
     bool isRest() const { return !pitch; }
@@ -55,13 +58,14 @@ struct StaffShown { int time, staff; bool shown; };
 struct Dynamics { int time, staff; std::vector<std::pair<std::string, std::string>> marks; };
 struct OctaveShift { int time, staff; std::string type, placement; };
 struct NewSystem { int time; };
+struct Harmony { int time; ChordName name; };
 struct Barline {
     int time;
     bool left;
     std::string style, repeat;
     std::optional<std::pair<std::string, int>> ending;
 };
-using Item = std::variant<Note, Clef, Key, Time, LongRest, StaffShown, Dynamics, OctaveShift, NewSystem, Barline>;
+using Item = std::variant<Note, Clef, Key, Time, LongRest, StaffShown, Dynamics, OctaveShift, NewSystem, Harmony, Barline>;
 
 struct Bar {
     int number = 1;
@@ -91,6 +95,9 @@ void complete(Part& part);
 
 /** If the piece starts with an incomplete bar, shortens the rests of silent parts to match. */
 void shortenPickupRests(std::vector<Part>& parts);
+
+/** Writes the names of chords into the parts. The places of the names and of the notes have to be on the same photo. */
+void placeChords(std::vector<Part>& parts, const std::vector<PrintedChord>& names);
 
 std::string write(const std::vector<Part>& parts);
 

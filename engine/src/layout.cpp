@@ -440,6 +440,7 @@ private:
         if (!s.articulation.starts_with("dynamic")) addArticulations(note, s.articulation);
         if (s.onPhoto) note.onPhoto = cv::Point(roundEven(s.onPhoto->x), roundEven(s.onPhoto->y));
         note.page = s.page;
+        note.system = s.system;
         return note;
     }
 

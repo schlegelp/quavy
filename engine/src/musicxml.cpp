@@ -210,7 +210,7 @@ private:
         for (const auto& i : bar.items) {
             if (const auto* d = std::get_if<Dynamics>(&i)) voiceOn(d->staff).push_back(&i);
             else if (const auto* o = std::get_if<OctaveShift>(&i)) voiceOn(o->staff).push_back(&i);
-            else if (isAttribute(i)) voices[0].push_back(&i);
+            else if (isAttribute(i) || std::holds_alternative<Harmony>(i)) voices[0].push_back(&i);
         }
         const auto order = [](const Item* i) { return std::pair(timeOf(*i), std::holds_alternative<Note>(*i)); };
         for (auto& v : voices) sortBy(v, order);
@@ -242,7 +242,22 @@ private:
                 out.element("direction-type", {}, [&] { out.empty("octave-shift", {{"type", o->type}, {"size", "8"}, {"number", std::to_string(o->staff)}}); });
                 out.value("staff", o->staff);
             });
-        } else writeAttributes(items);
+        } else if (const auto* h = std::get_if<Harmony>(&first)) writeHarmony(h->name);
+        else writeAttributes(items);
+    }
+
+    void writeHarmony(const ChordName& name) {
+        const auto writeTone = [&](const std::string& kind, const ChordName::Tone& tone) {
+            out.element(kind, {}, [&] {
+                out.value(kind + "-step", std::string(1, tone.first));
+                if (tone.second) out.value(kind + "-alter", tone.second);
+            });
+        };
+        out.element("harmony", {}, [&] {
+            writeTone("root", name.root);
+            out.value("kind", name.kind, {{"text", name.text}});
+            if (name.bass) writeTone("bass", *name.bass);
+        });
     }
 
     void writeAttributes(const std::vector<const Item*>& items) {
@@ -316,7 +331,7 @@ std::string write(const std::vector<Part>& parts) {
 
 }  // namespace xml
 
-std::string toMusicXml(const std::vector<Part>& symbols) {
+std::string toMusicXml(const std::vector<Part>& symbols, const std::vector<PrintedChord>& chords) {
     std::vector<xml::Part> parts;
     for (const auto& part : symbols) {
         parts.push_back(xml::layOut(part));
@@ -324,6 +339,7 @@ std::string toMusicXml(const std::vector<Part>& symbols) {
     }
     if (parts.empty()) return "";
     xml::shortenPickupRests(parts);
+    xml::placeChords(parts, chords);
     return xml::write(parts);
 }
 

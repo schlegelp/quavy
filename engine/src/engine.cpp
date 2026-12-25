@@ -1,10 +1,12 @@
 // The steps from photo to staves, in the order of homr's main.py.
 #include "quavy/engine.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <opencv2/imgproc.hpp>
 #include <stdexcept>
 
+#include "chord_names.h"
 #include "heading.h"
 #include "maths.h"
 #include "model.h"
@@ -107,7 +109,7 @@ Heading Engine::readHeading(const Page& page) {
     return quavy::readHeading([&](const char* name) { return models->load(name); }, page);
 }
 
-std::string Engine::read(const std::vector<Page>& pages, const Progress& progress, Trace* trace) {
+std::string Engine::read(const std::vector<Page>& pages, const Progress& progress, Trace* trace, bool withChords) {
     std::vector<std::vector<System>> systems;
     size_t total = 0, done = 0;
     for (const auto& page : pages) {
@@ -115,12 +117,38 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
         for (const auto& s : systems.back()) total += s.staves.size();
     }
     if (total == 0) return "";
+
+    // For each page and system, and before the other models need the memory.
+    std::vector<std::vector<std::vector<PrintedChord>>> names(pages.size());
+    if (withChords)
+        for (size_t i = 0; i < pages.size(); i++) names[i] = readChordNames([&](const char* name) { return models->load(name); }, pages[i].image, systems[i]);
+    std::vector<PrintedChord> chords;
+    int rows = 0;
+
     Model encoder = models->load("reading_encoder"), decoder = models->load("reading_decoder"), numbers = models->load("numbers");
 
     std::vector<std::vector<Part>> read;
     for (size_t i = 0; i < pages.size(); i++) {
         const Page& page = pages[i];
+        // The staves come in their order on the page, but the systems may have been divided meanwhile.
+        std::vector<std::vector<PrintedChord>*> above;
+        for (size_t s = 0; s < names[i].size(); s++) {
+            above.push_back(&names[i][s]);
+            above.resize(above.size() + systems[i][s].staves.size() - 1, nullptr);
+        }
+        size_t staves = 0;
+        int last = 0;
         read.push_back(readParts(systems[i], [&](const Staff& staff, const std::vector<System>& all) {
+            const auto row = std::find_if(all.begin(), all.end(), [&](const System& s) { return std::any_of(s.staves.begin(), s.staves.end(), [&](const Staff& t) { return &t == &staff; }); });
+            last = rows + static_cast<int>(row - all.begin());
+            if (const size_t n = staves++; n < above.size() && above[n]) {
+                for (auto chord : *above[n]) {
+                    chord.x = chord.x * page.scaleX + page.cropOrigin.x;
+                    chord.unit *= page.scaleX;
+                    chord.system = last;
+                    chords.push_back(chord);
+                }
+            }
             const StaffImage image = flattenStaff(staff, all, page.image);
             auto symbols = readStaff(encoder, decoder, image.image);
             if (!staff.grand) std::erase_if(symbols, [](const Symbol& s) { return s.isLower(); });
@@ -130,6 +158,7 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
                 const cv::Point2d p = image.toPage(*s.place);
                 s.onPhoto = {p.x * page.scaleX + page.cropOrigin.x, p.y * page.scaleY + page.cropOrigin.y};
                 s.page = static_cast<int>(i);
+                s.system = last;
             }
             if (trace) {
                 trace->staffImages.push_back(image.image);
@@ -139,8 +168,10 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
             if (progress) progress(static_cast<double>(++done) / static_cast<double>(total));
             return symbols;
         }));
+        rows = last + 1;
     }
-    return toMusicXml(joinPages(read));
+    checkChordNames(chords);
+    return toMusicXml(joinPages(read), chords);
 }
 
 }  // namespace quavy

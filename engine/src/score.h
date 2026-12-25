@@ -3,10 +3,11 @@
 
 #include <string>
 
+#include "chord_names.h"
 #include "parts.h"
 
 namespace quavy {
 
-std::string toMusicXml(const std::vector<Part>& parts);
+std::string toMusicXml(const std::vector<Part>& parts, const std::vector<PrintedChord>& chords = {});
 
 }  // namespace quavy

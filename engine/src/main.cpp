@@ -52,7 +52,8 @@ void save(const std::string& path, const std::string& text) {
 
 int main(int argc, char** argv) {
     std::vector<std::string> args(argv + 1, argv + argc);
-    const bool clean = std::erase(args, "--clean") > 0, heading = std::erase(args, "--heading") > 0, strings = std::erase(args, "--strings") > 0;
+    const bool clean = std::erase(args, "--clean") > 0, heading = std::erase(args, "--heading") > 0, strings = std::erase(args, "--strings") > 0,
+               plain = std::erase(args, "--no-chords") > 0;
     std::vector<std::string> more;
     for (auto it = args.begin(); it != args.end();) {
         if (*it != "--next" || it + 1 == args.end()) {
@@ -63,12 +64,13 @@ int main(int argc, char** argv) {
         it = args.erase(it, it + 2);
     }
     if (args.size() < 2 || args.size() > 4) {
-        std::cerr << "Usage: quavy-engine [--clean] [--heading] [--strings] [--next PHOTO]... MODEL_FOLDER PHOTO [SCORE.musicxml [TRACE_FOLDER]]\n"
+        std::cerr << "Usage: quavy-engine [--clean] [--heading] [--strings] [--no-chords] [--next PHOTO]... MODEL_FOLDER PHOTO [SCORE.musicxml [TRACE_FOLDER]]\n"
                      "Reads an upright photo of sheet music. Without a score file, only finds the\n"
                      "staves and prints them. The trace folder must exist and gets the results of\n"
                      "the steps in between. --clean first removes print showing through from the back.\n"
                      "--heading prints the text above the first staff instead of the staves.\n"
                      "--strings is for guitar and ukulele, and leaves out tablature.\n"
+                     "--no-chords leaves out the names of chords, as homr does.\n"
                      "--next adds a further page of the same piece.\n";
         return 2;
     }
@@ -91,7 +93,7 @@ int main(int argc, char** argv) {
         if (args.size() == 2) return 0;
 
         Engine::Trace trace;
-        const std::string score = engine.read(pages, {}, &trace);
+        const std::string score = engine.read(pages, {}, &trace, !plain);
         if (score.empty()) throw std::runtime_error("No staves found.");
         save(args[2], score);
         std::cerr << "Read in " << seconds() << " s\n";

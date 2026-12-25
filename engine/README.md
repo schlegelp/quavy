@@ -2,7 +2,7 @@
 
 A C++ library that reads sheet music from a photo. It is a port of the parts of [homr](https://github.com/liebharc/homr) (AGPL-3.0) that the app needs, because Python is hard to ship on phones.
 
-It goes all the way from one or more photos to a MusicXML score. It can tell when a photo lies on its side, but not when it is upside down. It also reads the text above the first staff, from which [the app](../app/src/heading.ts) picks the title and the composer. Still missing is the build for iOS.
+It goes all the way from one or more photos to a MusicXML score. It can tell when a photo lies on its side, but not when it is upside down. It also reads the names of chords above the music, and the text above the first staff, from which [the app](../app/src/heading.ts) picks the title and the composer. Still missing is the build for iOS.
 
 ## Build
 
@@ -43,7 +43,7 @@ The homr models are licensed CC BY-SA 4.0 by the homr authors. This version foll
 build/out/bin/quavy-engine --clean models photo.jpg score.musicxml
 ```
 
-`--clean` removes print that shows through from the back of the page. Leave it out for clean scans. `--heading` prints the text above the first staff. `--strings` is for guitar and ukulele: it skips tablature and chord diagrams. For a piece with several pages, add `--next page2.jpg` for each further page. To compare every step with homr on a folder of photos, run this with the Python of a homr installation:
+`--clean` removes print that shows through from the back of the page. Leave it out for clean scans. `--heading` prints the text above the first staff. `--strings` is for guitar and ukulele: it skips tablature and chord diagrams. `--no-chords` leaves out the names of chords, which homr does not read. For a piece with several pages, add `--next page2.jpg` for each further page. To compare every step with homr on a folder of photos, run this with the Python of a homr installation:
 
 ```bash
 python tools/compare.py HOMR_FOLDER build/out/bin/quavy-engine models PHOTO_FOLDER
@@ -83,6 +83,8 @@ homr itself uses a newer version. The two can differ by rounding, which now and 
 | `src/parts.cpp` | Puts the staves together into parts |
 | `src/layout.cpp`, `src/complete.cpp`, `src/musicxml.cpp` | Bars, voices, ties, accidentals and beams, and the MusicXML file |
 | `src/text.cpp` | Finds and reads lines of text |
-| `src/heading.cpp` | Straightens the area above the first staff and reads its text |
+| `src/above.cpp` | Cuts out and straightens the area above a staff |
+| `src/heading.cpp` | Reads the text above the first staff |
+| `src/chord_names.cpp`, `src/place_chords.cpp` | Reads the names of chords, and finds the beat for each |
 | `src/tablature.cpp` | Leaves out tablature and chord diagrams, for guitar and ukulele |
 | `src/engine.cpp` | Runs all the steps |

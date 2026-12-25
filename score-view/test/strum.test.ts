@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { arrange } from '../src/arrange';
 import { barLength, isRest, midiOf, QUARTER, readBar } from '../src/bar';
-import { chordAt, chordName, kinds, notesOf } from '../src/chords';
+import { chordAt, chordName, kinds, notesOf, placeNames } from '../src/chords';
 import type { Kind, Placed, StringInstrument } from '../src/messages';
 import { hasStrumming, readInstrument } from '../src/musicxml';
 import { parseScore } from '../src/score';
@@ -158,5 +158,33 @@ describe('chords to strum', () => {
         const { xml, order } = unfold(strum(piano([C, start + C, G + end])).xml);
         expect(order).toEqual([0, 1, 2, 1, 2]);
         expect(parseScore(xml).bars[0].map(m => textOf(child(all(m, 'harmony')[0], 'root')!, 'root-step'))).toEqual(['C', 'C', 'G', 'C', 'G']);
+    });
+});
+
+describe('showing printed names', () => {
+    const name = (step: string, kind: string, more = '') => `<harmony><root><root-step>${step}</root-step></root><kind text="${{ minor: 'm', dominant: '7' }[kind] ?? ''}">${kind}</kind>${more}</harmony>`;
+    const whole = '<note><pitch><step>F</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><staff>1</staff></note>';
+    const measureOf = (notes: string) => parseScore(piano([notes])).bars[0][0];
+    it('leaves names alone that stand on notes', () => {
+        const measure = measureOf(name('D', 'minor') + whole);
+        expect(placeNames(measure)).toBe(false);
+        expect(readBar(measure).voices).toHaveLength(1);
+    });
+    it('puts a name over a long note at its own time', () => {
+        const measure = measureOf(name('D', 'minor') + whole + '<backup><duration>4</duration></backup>' + name('C', 'dominant') + '<forward><duration>4</duration></forward>');
+        expect(placeNames(measure)).toBe(true);
+        const { voices, extras } = readBar(measure);
+        expect(extras.filter(e => (e.node as Element).tagName === 'harmony').map(e => e.at / QUARTER)).toEqual([0, 2]);
+        expect(voices[1].events.map(e => [e.start / QUARTER, e.notes.every(isRest)])).toEqual([[0, true], [2, true]]);
+        expect(barLength(readBar(measure)) / QUARTER).toBe(4);
+        const other = measureOf(whole + '<backup><duration>4</duration></backup>' + name('C', 'dominant') + '<forward><duration>4</duration></forward>');
+        expect(placeNames(other, false)).toBe(false);
+        expect(all(other, 'harmony')).toHaveLength(0);
+    });
+    it('writes the bass and "no chord" so that alphaTab shows them', () => {
+        const measure = measureOf(name('B', 'minor', '<bass><bass-step>F</bass-step><bass-alter>1</bass-alter></bass>') + whole.replace('8<', '4<') + name('C', 'none') + whole.replace('8<', '4<'));
+        placeNames(measure);
+        expect(all(measure, 'kind').map(k => k.getAttribute('text'))).toEqual(['m/F#', 'N.C.']);
+        expect(all(measure, 'root')).toHaveLength(1);
     });
 });

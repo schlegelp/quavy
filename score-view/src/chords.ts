@@ -1,9 +1,9 @@
 /** Works out which chords go with a piece, from the names printed in it or from its notes. */
-import { barLength, type Event, isRest, midiOf, midiOfLine, QUARTER, readBar, steps } from './bar';
+import { barLength, type Event, type Extra, isRest, midiOf, midiOfLine, QUARTER, readBar, silence, staffOf, steps, writeBar } from './bar';
 import type { Chord, Kind, Placed } from './messages';
 import { mayBeShort } from './score';
 import { barLengthIn, fifthsIn, readTime, stateAtStart, statesIn } from './signs';
-import { child, textOf } from './xml';
+import { child, make, textOf } from './xml';
 
 /** The sign is what musicians write after the root. "notes" counts semitones from the root. */
 export const kinds: Record<Kind, { sign: string; notes: number[] }> = {
@@ -91,6 +91,60 @@ export function printedChords(parts: Element[][]): Placed[] {
         if (found.length) break;
     }
     return found.some(p => p.chord) ? found : [];
+}
+
+const isName = ({ node }: Extra) => (node as Element).tagName === 'harmony';
+
+/** alphaTab leaves out the bass, and would show the note C with "N.C.", for no chord. */
+function completeName(harmony: Element) {
+    const [root, kind, bass] = [child(harmony, 'root'), child(harmony, 'kind'), child(harmony, 'bass')];
+    if (!kind) return;
+    const name = kind.textContent ?? '';
+    if (name === 'none') {
+        root?.remove();
+        kind.setAttribute('text', 'N.C.');
+        return;
+    }
+    let text = kind.getAttribute('text') ?? (name in kinds ? kinds[name as Kind].sign : null);
+    if (text === null && !bass) return;
+    text ??= '';
+    if (bass) text += `/${textOf(bass, 'bass-step')}${{ '-1': 'b', '1': '#' }[textOf(bass, 'bass-alter')] ?? ''}`;
+    kind.setAttribute('text', text);
+}
+
+/**
+ * Only for showing a bar. alphaTab puts a name above the next note, which is
+ * wrong if it stands over a long note that goes on. Such names get a voice of
+ * their own with rests, and the answer is true. The rests have to be hidden.
+ * Without "mayAdd", these names are left out.
+ */
+export function placeNames(measure: Element, mayAdd = true): boolean {
+    const bar = readBar(measure);
+    const names = bar.extras.filter(isName).sort((a, b) => a.at - b.at);
+    for (const { node } of names) completeName(node as Element);
+    const [upper] = bar.voices;
+    const begins = (at: number) => upper?.events.some(e => e.start === at && !e.isGrace && e.notes.length && staffOf(e.notes[0]) === 1);
+    const free = names.filter(({ at }) => !begins(at));
+    if (!mayAdd) for (const { node } of free) (node as Element).remove();
+    if (!free.length || !mayAdd) return false;
+    const end = barLength(bar);
+    writeBar(measure, { ...bar, extras: bar.extras.filter(e => !isName(e)) });
+    const move = (name: 'backup' | 'forward', length: number) => {
+        const el = make(measure, name);
+        el.append(make(measure, 'duration', String(length)));
+        if (length) measure.append(el);
+    };
+    move('backup', end);
+    move('forward', Math.min(names[0].at, end));
+    for (const [i, { at, node }] of names.entries()) {
+        measure.append(node);
+        // A high number, because alphaTab draws the stems of the first voice as if it were alone.
+        for (const { notes } of silence(at, Math.max(at, names[i + 1]?.at ?? end), measure)) {
+            for (const note of notes) note.append(make(note, 'voice', '99'), make(note, 'staff', '1'));
+            measure.append(...notes);
+        }
+    }
+    return true;
 }
 
 // -------------------------------------------------------------- From the notes
