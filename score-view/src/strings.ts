@@ -15,7 +15,7 @@ interface Properties {
     program: number;
 }
 
-const instruments: Record<StringInstrument, Properties> = {
+export const instruments: Record<StringInstrument, Properties> = {
     guitar: { tuning: [64, 59, 55, 50, 45, 40], octaves: -1, program: 24 },
     // The fourth string is higher than the third. There is no ukulele among the usual sounds.
     ukulele: { tuning: [69, 64, 60, 67], octaves: 0, program: 24 }

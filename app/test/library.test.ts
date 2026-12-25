@@ -56,6 +56,16 @@ describe('library', () => {
         await library.restoreOriginal(piece.id);
         expect(await library.readScore(piece.id)).toBe(xml('Aria'));
     });
+    it('keeps an arrangement as a new piece, and leaves the original as it is', async () => {
+        const original = library.addPiece(file('Aria', 'Bach'), 'x.mxl', ['Slow']);
+        const added = library.addVersion(original, 'Aria (guitar)', 'guitar', xml('Aria'), 70);
+        await restart();
+        await library.loadLibrary();
+        expect(library.allPieces()).toHaveLength(2);
+        expect(library.findPiece(original.id)).toEqual(original);
+        expect(await library.readScore(original.id)).toBe(xml('Aria', 'Bach'));
+        expect(library.findPiece(added.id)).toMatchObject({ title: 'Aria (guitar)', composer: 'Bach', instrument: 'guitar', collections: ['Slow'], settings: { tempo: 70 } });
+    });
     it('uses the file name when the score has no title', async () => {
         const { addPiece } = library;
         expect(addPiece(file(''), 'My_Little_Tune.musicxml').title).toBe('My Little Tune');

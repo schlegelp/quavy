@@ -86,6 +86,9 @@ body {
   #options { grid-area: options; grid-template-columns: 1fr 1fr; gap: 6px 32px; padding: 8px 0 2px; }
 }
 body.playing #bar { display: none; }
+/* Before an arrangement is kept: only what is needed to listen to it. */
+.preview :is(#close, #favourite, .actions, #options) { display: none; }
+.preview #seek { margin-left: 4px; }
 button, select { font: inherit; color: inherit; min-height: 40px; min-width: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 select { max-width: 150px; }
 button:disabled { opacity: .5; }

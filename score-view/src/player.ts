@@ -1,10 +1,11 @@
 import * as alphaTab from '@coderline/alphatab';
+import { arrange } from './arrange';
 import { listen } from './listener';
 import { pieceOf } from './piece';
 import type { Heard } from './follower';
 import { applyLook, makeSettings, setStartTempo, soundFont } from './alphatab';
 import { $, audioSession, send } from './page';
-import { defaultSettings, hasStrings, type Instrument, type LookState, type PlaySettings, type ToView } from './messages';
+import { type Arrangement, defaultSettings, hasStrings, type Instrument, type LookState, type PlaySettings, type ToView } from './messages';
 import { addStrings, setInstrument } from './strings';
 import { Timeline } from './timeline';
 import { unfold } from './unfold';
@@ -248,6 +249,19 @@ export function changeLook(look: LookState) {
 
 export function showFavourite(favourite: boolean) {
     favouriteButton.ariaPressed = String(favourite);
+}
+
+/** Shows a piece as it would be on the guitar, and tells the app. */
+export function openArrangement({ xml, mark, version, semitones, settings, look }: Extract<ToView, { type: 'arrange' }>) {
+    let arrangement: Arrangement;
+    try {
+        arrangement = arrange(xml, version, semitones, mark);
+    } catch (error) {
+        send({ type: 'failed', problem: error instanceof Error ? error.message : String(error) });
+        return;
+    }
+    openScore({ type: 'open', xml: arrangement.xml, settings, instrument: 'guitar', look });
+    send({ type: 'arranged', version, ...arrangement });
 }
 
 /** Shows a score, from the bar with the number "at" (counted from 0 as shown). */

@@ -7,6 +7,9 @@ async function receive(message: ToView) {
         if (message?.type === 'open') {
             document.body.className = 'player';
             (await import('./player')).openScore(message);
+        } else if (message?.type === 'arrange') {
+            document.body.className = 'player preview';
+            (await import('./player')).openArrangement(message);
         } else if (message?.type === 'favourite') (await import('./player')).showFavourite(message.favourite);
         else if (message?.type === 'look') {
             if (document.body.classList.contains('player')) (await import('./player')).changeLook(message.look);

@@ -1,0 +1,110 @@
+import { type Arrangement, defaultSettings, type FromView, type PlaySettings, type ToView, type Version } from '@clefcatch/score-view/messages';
+import { useKeepAwake } from 'expo-keep-awake';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button } from '../../Button';
+import { Chip, ChipField } from '../../Chip';
+import { attempt, messageOf } from '../../dialogs';
+import { addVersion, loadLibrary, readScore, usePiece } from '../../library';
+import { ScoreView } from '../../ScoreView';
+import { makeStyles, useLook, useTexts } from '../../theme';
+
+const versions: Record<Version, string> = { simple: 'Melody and bass', full: 'As full as possible' };
+
+/** Turns a piece for piano into one for guitar. The player shows how it will be, and the original stays as it is. */
+export default function ArrangeForGuitar() {
+    const styles = useStyles();
+    const texts = useTexts();
+    const look = useLook();
+    useKeepAwake();
+    const { bottom, left, right } = useSafeAreaInsets();
+    const { id } = useLocalSearchParams<{ id: string }>();
+    const piece = usePiece(id);
+    const [xml, setXml] = useState<string | null>(null);
+    const [problem, setProblem] = useState('');
+    const [version, setVersion] = useState<Version>('simple');
+    /** The key, or null as long as the user has not chosen one. */
+    const [semitones, setSemitones] = useState<number | null>(null);
+    const [arrangement, setArrangement] = useState<Arrangement | null>(null);
+    /** While it is being made, the last one stays. The answers come in the order of the questions. */
+    const [isReady, setReady] = useState(false);
+    const waiting = useRef(0);
+    const settings = useRef<PlaySettings>({ ...defaultSettings, tempo: piece?.settings?.tempo ?? null, countIn: false });
+    const reply = useRef<((message: ToView) => void) | null>(null);
+
+    useEffect(() => {
+        loadLibrary()
+            .then(() => readScore(id))
+            .then(setXml, error => setProblem(messageOf(error)));
+    }, [id]);
+
+    const start = (version: Version, semitones: number | null) => {
+        setReady(false);
+        waiting.current++;
+        reply.current?.({ type: 'arrange', xml: xml!, mark: piece?.scan?.mark, version, semitones, settings: settings.current, look });
+    };
+    const onMessage = (message: FromView, answer: (message: ToView) => void) => {
+        if (message.type === 'ready') {
+            reply.current = answer;
+            waiting.current = 0;
+            start(version, semitones);
+        } else if (message.type === 'arranged') {
+            // The user may have chosen something else meanwhile.
+            if (--waiting.current) return;
+            setArrangement(message);
+            setReady(true);
+        } else if (message.type === 'failed') setProblem(message.problem);
+        else if (message.type === 'settings') settings.current = message.settings;
+    };
+    const choose = (version: Version, semitones: number | null) => {
+        setVersion(version);
+        setSemitones(semitones);
+        start(version, semitones);
+    };
+    const add = () =>
+        attempt('Could not add the arrangement', () => {
+            const { id } = addVersion(piece!, `${piece!.title} (guitar)`, 'guitar', arrangement!.xml, settings.current.tempo);
+            // The way back from the player leads to the details, not to this screen.
+            router.replace({ pathname: '/piece/[id]', params: { id } });
+        });
+
+    if (!piece) return null;
+    if (problem) return <Text style={texts.empty}>{problem}</Text>;
+    const keys = arrangement?.keys ?? [];
+    return (
+        <View style={[styles.screen, { paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}>
+            <View style={styles.choices}>
+                <ChipField label="Version" isChoice>
+                    {(Object.keys(versions) as Version[]).map(v => (
+                        <Chip key={v} role="radio" label={versions[v]} isChosen={v === version} onPress={() => choose(v, semitones)} />
+                    ))}
+                </ChipField>
+                <ChipField label="Key" isChoice>
+                    {!keys.length && <Chip role="radio" label="…" disabled onPress={() => {}} />}
+                    {keys.map((key, i) => (
+                        <Chip
+                            key={key.name}
+                            role="radio"
+                            label={keys.length === 1 ? key.name : `${key.name} (${i ? 'easier' : 'original'})`}
+                            isChosen={key.semitones === arrangement!.semitones}
+                            onPress={() => choose(version, key.semitones)}
+                        />
+                    ))}
+                </ChipField>
+            </View>
+            <View style={styles.score}>{xml !== null && <ScoreView onMessage={onMessage} />}</View>
+            <View style={styles.actions}>
+                <Button kind="main" label="Add to library" disabled={!isReady} onPress={add} />
+            </View>
+        </View>
+    );
+}
+
+const useStyles = makeStyles(colours => ({
+    screen: { flex: 1 },
+    choices: { padding: 16, gap: 12 },
+    score: { flex: 1, borderTopWidth: 1, borderColor: colours.line },
+    actions: { padding: 12, backgroundColor: colours.panel }
+}));

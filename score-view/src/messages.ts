@@ -28,6 +28,24 @@ export const defaultSettings: PlaySettings = {
     countIn: true
 };
 
+/** "simple" has the melody and single bass notes, "full" as many notes as one hand can hold. */
+export type Version = 'simple' | 'full';
+
+export interface Key {
+    /** How far the piece moves from the original. */
+    semitones: number;
+    /** Such as "G major". */
+    name: string;
+}
+
+export interface Arrangement {
+    xml: string;
+    /** The original key, and another one if that is much easier to play. */
+    keys: Key[];
+    /** The key of this arrangement. */
+    semitones: number;
+}
+
 /** What the user has chosen, and what this means now. */
 export interface LookState {
     chosen: LookChoice;
@@ -37,6 +55,8 @@ export interface LookState {
 export type ToView =
     /** "at" is the bar to start from, as shown (with repeats written out). "mark" is the speed mark printed on the page, for scans. */
     | { type: 'open'; xml: string; mark?: string; settings: PlaySettings; at?: number; favourite?: boolean; instrument: Instrument; look: LookState }
+    /** Arranges a piece for guitar and shows the result, with fewer controls. "semitones" is null for the easiest key. */
+    | { type: 'arrange'; xml: string; mark?: string; version: Version; semitones: number | null; settings: PlaySettings; look: LookState }
     /** The answer to a tap on the star: whether the piece is a favourite now. */
     | { type: 'favourite'; favourite: boolean }
     /** Shows one bar at a time next to its photo. "turns" has one entry per photo; see the engine's Photo. */
@@ -59,6 +79,10 @@ export type FromView =
     | { type: 'correct'; bar: number; shown: number }
     /** The score after a correction. */
     | { type: 'changed'; xml: string }
+    /** The answer to "arrange". */
+    | ({ type: 'arranged'; version: Version } & Arrangement)
+    /** Why a piece could not be arranged. */
+    | { type: 'failed'; problem: string }
     /** The user moved to another bar while correcting. */
     | { type: 'bar'; bar: number }
     /** Asks for a photo, counted from 1. */

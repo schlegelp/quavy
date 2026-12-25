@@ -103,6 +103,7 @@ function Form({ piece }: { piece: Piece }) {
                 </>
             )}
             {!piece.unread && <Button label="Correct the notes" onPress={() => router.push({ pathname: '/correct/[id]', params: { id: piece.id } })} />}
+            {!piece.unread && instrument === 'piano' && <Button label="Arrange for guitar" onPress={() => saveAnd(() => router.push({ pathname: '/guitar/[id]', params: { id: piece.id } }))} />}
             {piece.corrected && <Button label="Undo all corrections" onPress={() => void restore()} />}
             {!piece.unread && <Button label="Share as MusicXML" onPress={() => void sharePiece(piece)} />}
             <Button kind="danger" label="Delete" onPress={() => void remove()} />

@@ -65,6 +65,23 @@ function choicesFor(notes: number[], tuning: number[], fixed: (Position | undefi
     return found.sort((a, b) => a.cost - b.cost).slice(0, MOST_CHOICES);
 }
 
+/** How many fingers this takes. The first one can lie across several strings, unless an open string between them has to sound. */
+function fingersFor({ positions, hand }: Choice): number {
+    const pressed = positions.filter(p => !!p?.fret) as Position[];
+    const flat = pressed.filter(p => p.fret === hand).map(p => p.string);
+    const isBlocked = positions.some(p => p?.fret === 0 && p.string > Math.min(...flat) && p.string < Math.max(...flat));
+    return isBlocked ? pressed.length : pressed.length - flat.length + Math.min(1, flat.length);
+}
+
+/** The lowest place on the neck where one hand can hold all these notes at once, or null if there is none. */
+export function handFor(notes: number[], tuning: number[]): number | null {
+    if (notes.length > tuning.length) return null;
+    const hands = choicesFor(notes, tuning)
+        .filter(c => c.positions.every(p => p) && c.highest - (c.hand ?? 0) <= REACH && fingersFor(c) <= 4)
+        .map(c => c.hand ?? 0);
+    return hands.length ? Math.min(...hands) : null;
+}
+
 /**
  * Takes the notes that begin together, one group after the other, as MIDI
  * numbers. "tuning" has the open strings, starting with string 1. Looks for the

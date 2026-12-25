@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { arrange } from '../src/arrange';
+import { barLength, midiOf, QUARTER, readBar } from '../src/bar';
+import { readInstrument } from '../src/musicxml';
+import { parseScore } from '../src/score';
+import { children, textOf } from '../src/xml';
+
+const types: Record<number, string> = { 1: 'eighth', 2: 'quarter', 4: 'half', 8: 'whole' };
+/** Such as "C4" or "F#3", with its length in eighth notes. Several notes make a chord. */
+const play = (names: string, length: number, staff: number, more = '') =>
+    names
+        .split(' ')
+        .map((name, i) => {
+            const [, step, sign, octave] = /([A-G])([#b]?)(\d)/.exec(name)!;
+            const alter = sign && `<alter>${sign === '#' ? 1 : -1}</alter>`;
+            return `<note>${i ? '<chord/>' : ''}<pitch><step>${step}</step>${alter}<octave>${octave}</octave></pitch><duration>${length}</duration>${more}<voice>${staff}</voice><type>${types[length]}</type><staff>${staff}</staff></note>`;
+        })
+        .join('');
+const back = '<backup><duration>8</duration></backup>';
+const bar = (upper: string, lower: string) => upper + back + lower;
+const piano = (bars: string[], fifths = 0, mode = '') =>
+    `<score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${bars
+        .map((notes, i) => {
+            const start = `<attributes><divisions>2</divisions><key><fifths>${fifths}</fifths>${mode && `<mode>${mode}</mode>`}</key><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>`;
+            return `<measure number="${i + 1}">${i ? '' : start}${notes}</measure>`;
+        })
+        .join('')}</part></score-partwise>`;
+
+/** Each voice as "start:pitches", in eighth notes and MIDI numbers. */
+function read(xml: string, at = 0) {
+    const measure = parseScore(xml).bars[0][at];
+    const voices = readBar(measure).voices.map(v => v.events.filter(e => e.notes.some(n => midiOf(n) !== null)).map(e => `${(2 * e.start) / QUARTER}:${e.notes.map(midiOf).join('+')}`));
+    return { voices, length: (2 * barLength(readBar(measure))) / QUARTER, measure };
+}
+
+const melody = play('E5', 2, 1) + play('D5', 2, 1) + play('C5', 4, 1);
+const broken = ['C3', 'G3', 'E3', 'G3', 'C3', 'G3', 'E3', 'G3'].map(n => play(n, 1, 2)).join('');
+
+describe('arranging for guitar', () => {
+    it('keeps the melody and single bass notes in the simple version', () => {
+        const { xml } = arrange(piano([bar(melody, broken)]), 'simple', null);
+        const { voices, length } = read(xml);
+        // An octave lower than on the piano, which looks the same on paper. The bass would be too low there, so it stays.
+        expect(voices).toEqual([['0:64', '2:62', '4:60'], ['0:48', '4:48']]);
+        expect(length).toBe(8);
+    });
+    it('keeps broken chords in the full version, in their shape', () => {
+        const { voices } = read(arrange(piano([bar(melody, broken)]), 'full', null).xml);
+        expect(voices[1]).toEqual(['0:48', '1:55', '2:52', '3:55', '4:48', '5:55', '6:52', '7:55']);
+    });
+    it('leaves out what one hand cannot hold, but never the melody', () => {
+        const thick = bar(play('C4 D4 E4 F4 G4 A4 C5', 8, 1), play('C2 C3 E3 G3', 8, 2));
+        const { voices } = read(arrange(piano([thick]), 'full', 0).xml);
+        const notes = voices.flatMap(v => v.flatMap(e => e.split(':')[1].split('+').map(Number)));
+        expect(notes.length).toBeLessThanOrEqual(6);
+        expect(Math.max(...notes) % 12).toBe(0);
+        expect(Math.min(...notes) % 12).toBe(0);
+        expect(Math.min(...notes)).toBeGreaterThanOrEqual(40);
+    });
+    it('writes one staff for guitar, without the signs for a piano', () => {
+        const { xml } = arrange(piano([`<direction><direction-type><pedal type="start"/></direction-type><staff>2</staff></direction>${bar(melody, broken)}`]), 'full', null);
+        expect(readInstrument(xml)).toBe('guitar');
+        const { measure } = read(xml);
+        const [attributes] = children(measure, 'attributes');
+        expect(children(attributes, 'staves')).toEqual([]);
+        expect(children(attributes, 'clef').map(c => [textOf(c, 'sign'), textOf(c, 'clef-octave-change')])).toEqual([['G', '-1']]);
+        expect(xml).not.toMatch(/<pedal|<staff>|number="2"/);
+    });
+    it('suggests an easier key, and spells the notes right in it', () => {
+        // E flat major has hardly any open strings.
+        const flat = bar(play('G4 Bb4 Eb5', 4, 1) + play('Ab4 D5', 4, 1), play('Eb2 Eb3', 4, 2) + play('Bb2 F3', 4, 2));
+        const end = bar(play('G4 Bb4 Eb5', 8, 1), play('Eb2 Eb3', 8, 2));
+        const source = piano([flat, flat, end], -3, 'major');
+        const { keys, semitones, xml } = arrange(source, 'full', null);
+        expect(keys.map(k => k.name)[0]).toBe('E♭ major');
+        expect(keys).toHaveLength(2);
+        expect(semitones).toBe(keys[1].semitones);
+        expect(keys[1].name).toMatch(/^[CGDAE] major$/);
+        const altered = [...xml.matchAll(/<alter>(-?\d)<\/alter>/g)].map(m => Number(m[1]));
+        expect(altered.every(a => a === 1)).toBe(true);
+        // The original key can still be chosen, whatever its octave.
+        const kept = arrange(source, 'simple', keys[0].semitones);
+        expect(Math.abs(kept.semitones % 12)).toBe(0);
+        expect(kept.xml).toContain('<fifths>-3</fifths>');
+    });
+    it('does not suggest another key when the piece is in a good one', () => {
+        expect(arrange(piano([bar(melody, broken)]), 'full', null).keys).toEqual([{ semitones: expect.any(Number), name: 'C major' }]);
+    });
+    it('gives a tied note the same pitch as before, also in the next bar', () => {
+        const tie = (type: string) => `<tie type="${type}"/>`;
+        const bars = [bar(play('E5', 8, 1, tie('start')), broken), bar(play('E5', 8, 1, tie('stop')), play('C3', 8, 2))];
+        const { xml } = arrange(piano(bars), 'full', null);
+        expect(read(xml, 0).voices[0]).toEqual(read(xml, 1).voices[0]);
+    });
+    it('plays the left hand alone where the melody rests', () => {
+        const rest = '<note><rest/><duration>8</duration><voice>1</voice><type>whole</type><staff>1</staff></note>';
+        const { voices, length } = read(arrange(piano([bar(rest, broken)]), 'simple', null).xml);
+        expect(voices.flat()).toHaveLength(8);
+        expect(length).toBe(8);
+    });
+    it('shows the speed mark of a scan', () => {
+        expect(arrange(piano([bar(melody, broken)]), 'simple', null, 'Andante').xml).toContain('<words>Andante</words>');
+    });
+    it('says so when there is nothing to arrange', () => {
+        expect(() => arrange(piano(['']), 'full', null)).toThrow('no notes');
+    });
+});

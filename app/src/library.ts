@@ -4,7 +4,7 @@
  * been read. All details are kept in memory, which is fast enough for a
  * personal library, so there is no database to keep in step with the folders.
  */
-import type { Instrument, PlaySettings } from '@clefcatch/score-view/messages';
+import { defaultSettings, type Instrument, type PlaySettings } from '@clefcatch/score-view/messages';
 import { readHeader, readInstrument, readMusicXml, writeMxl } from '@clefcatch/score-view/musicxml';
 import type { Photo, Reading } from '../modules/clefcatch-engine';
 import type { Names } from './heading';
@@ -117,6 +117,13 @@ function create(id: string, details: Omit<Details, 'added'>): Piece {
 
 export interface Score extends Pick<Details, 'title' | 'composer' | 'instrument'> {
     mxl: Uint8Array;
+}
+
+/** Adds a score that the app has made from another piece. */
+export function addVersion(of: Piece, title: string, instrument: Instrument, xml: string, tempo: number | null): Piece {
+    const piece = addScore({ title, composer: of.composer, instrument, mxl: writeMxl(xml) }, of.collections);
+    if (tempo) changePiece(piece.id, { settings: { ...defaultSettings, tempo } });
+    return piece;
 }
 
 /** Opens a MusicXML file of any kind. Throws a readable error if it is not a score. */
