@@ -3,7 +3,7 @@ import { listen } from './listener';
 import { pieceOf } from './piece';
 import type { Heard } from './follower';
 import { makeSettings, soundFont } from './alphatab';
-import { $, send } from './page';
+import { $, audioSession, send } from './page';
 import { defaultSettings, type PlaySettings } from './messages';
 import { Timeline } from './timeline';
 import { unfold } from './unfold';
@@ -47,7 +47,6 @@ const state = {
 };
 
 const settings = makeSettings();
-const audioSession = (navigator as { audioSession?: { type: string } }).audioSession;
 
 // ---------------------------------------------------------------- Clock
 
@@ -58,13 +57,11 @@ const clock = { tick: 0, at: 0, perMs: 0, running: false, shown: 0 };
 function currentTick(now: number): number {
     const target = clock.running ? clock.tick + (now - clock.at) * clock.perMs : clock.tick;
     const difference = target - clock.shown;
-    if (state.stopListening && Math.abs(difference) > 960) {
-        // The player went to another place: glide there, so that the eye can follow.
-        clock.shown += difference * Math.min(1, (now - lastFrame) / 120);
-        return clock.shown;
-    }
+    const far = Math.abs(difference) > 960;
+    // The player went to another place: glide there, so that the eye can follow.
+    if (far && state.stopListening) clock.shown += difference * Math.min(1, (now - lastFrame) / 120);
     // Large differences are real jumps (restart, new piece); small ones are drift.
-    if (!clock.running || Math.abs(difference) > 960) clock.shown = target;
+    else if (far || !clock.running) clock.shown = target;
     else {
         const step = Math.min(50, now - lastFrame) * clock.perMs;
         clock.shown += Math.max(0, step + (difference - step) * 0.1);
@@ -264,60 +261,54 @@ function playPause() {
 
 /** Sound takes about this long to reach the follower and to be recognised, in seconds. */
 const DELAY = 0.15;
-let followStart = 0;
 
-async function follow() {
-    if (!api.score || !state.timeline) return;
+function follow() {
+    if (!api.score || !state.timeline || state.stopListening) return;
     api.pause();
-    followButton.disabled = true;
-    // iPhones need to know that the page now also records.
-    if (audioSession) audioSession.type = 'play-and-record';
-    try {
-        followStart = clock.tick >= state.timeline.endTick - 960 ? 0 : (state.bars[barAt(clock.tick)]?.start ?? 0);
-        Object.assign(clock, { tick: followStart, running: false });
-        state.stopListening = await listen(pieceOf(api.score, state.order, tempo()), followStart, onHeard, stopFollowing);
-        // The user may have pressed Play while the phone asked for permission.
-        api.pause();
-        listening.textContent = 'Listening: start playing';
-        listening.classList.remove('unsure');
-        listening.hidden = false;
-        document.body.classList.add('playing');
-    } catch (error) {
+    const start = state.bars[barAt(clock.tick)]?.start ?? 0;
+    Object.assign(clock, { tick: start, running: false });
+    let begun = false;
+    const onHeard = ({ tick, ticksPerSecond, certainty }: Heard) => {
+        Object.assign(clock, { tick: tick + ticksPerSecond * DELAY, at: performance.now(), perMs: ticksPerSecond / 1000, running: true });
+        begun ||= tick > start + 60;
+        showStatus(begun ? 'Listening' : 'Listening: start playing', certainty < 0.3);
+    };
+    const onEnd = (error?: unknown) => {
         stopFollowing();
+        if (!error) return;
         const refused = error instanceof DOMException && error.name === 'NotAllowedError';
-        showHint(refused ? 'To follow you, the app needs the microphone. You can allow it in the phone’s settings.' : 'The microphone could not be started.');
-    }
-    followButton.disabled = false;
-}
-
-function onHeard({ tick, ticksPerSecond, certainty }: Heard) {
-    Object.assign(clock, { tick: tick + ticksPerSecond * DELAY, at: performance.now(), perMs: ticksPerSecond / 1000, running: true });
-    if (tick > followStart + 60) listening.textContent = 'Listening';
-    listening.classList.toggle('unsure', certainty < 0.3);
+        showStatus(refused ? 'To follow you, the app needs the microphone. You can allow it in the phone’s settings.' : 'The microphone could not be started.', true, 6);
+    };
+    state.stopListening = listen(pieceOf(api.score, state.order, tempo()), start, onHeard, onEnd);
+    showStatus('Starting the microphone', true);
+    showMode();
 }
 
 function stopFollowing() {
     if (!state.stopListening) return;
     state.stopListening();
     state.stopListening = null;
-    if (audioSession) audioSession.type = 'playback';
-    listening.hidden = true;
-    document.body.classList.remove('playing');
-    // The next start, in either way, goes on from here.
-    clock.running = false;
-    clock.tick = Math.max(0, Math.min(clock.tick, state.bars.at(-1)?.start ?? 0));
+    showStatus('');
+    showMode();
+    // The next start, in either way, goes on from here, or from the top after the end.
+    const atEnd = clock.tick >= (state.bars.at(-1)?.end ?? 0) - 960;
+    Object.assign(clock, { tick: atEnd ? 0 : clock.tick, running: false });
     api.tickPosition = clock.tick;
 }
 
-let hintTimer = 0;
-function showHint(text: string) {
-    listening.textContent = text;
-    listening.classList.add('unsure');
-    listening.hidden = false;
-    clearTimeout(hintTimer);
-    hintTimer = window.setTimeout(() => {
-        if (!state.stopListening) listening.hidden = true;
-    }, 6000);
+let statusTimer = 0;
+/** Shows a short text above the score, for some seconds or until the next one. */
+function showStatus(text: string, unsure = false, seconds?: number) {
+    clearTimeout(statusTimer);
+    if (listening.textContent !== text) listening.textContent = text;
+    listening.classList.toggle('unsure', unsure);
+    listening.hidden = !text;
+    if (seconds) statusTimer = window.setTimeout(() => showStatus(''), seconds * 1000);
+}
+
+/** The controls make room for the score while it moves. */
+function showMode() {
+    document.body.classList.toggle('playing', !!state.stopListening || api.playerState === alphaTab.synth.PlayerState.Playing);
 }
 
 function applyTempo() {
@@ -371,14 +362,13 @@ api.playerPositionChanged.on(e => {
     clock.running = api.playerState === alphaTab.synth.PlayerState.Playing && !e.isSeek && e.currentTick > 0;
 });
 api.playerStateChanged.on(e => {
-    const playing = e.state === alphaTab.synth.PlayerState.Playing;
-    document.body.classList.toggle('playing', playing);
-    if (!playing) clock.running = false;
+    showMode();
+    if (e.state !== alphaTab.synth.PlayerState.Playing && !state.stopListening) clock.running = false;
 });
 
 stage.addEventListener('click', playPause);
 playButton.addEventListener('click', playPause);
-followButton.addEventListener('click', () => void follow());
+followButton.addEventListener('click', follow);
 // Never listen while something else is on the screen.
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopFollowing();

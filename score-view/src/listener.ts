@@ -1,7 +1,7 @@
 /** Connects the microphone to the follower. The sound is neither stored nor sent anywhere. */
 import type { ToWorker } from './follow-worker';
 import type { Heard, Piece } from './follower';
-import { $ } from './page';
+import { $, audioSession, scriptUrl } from './page';
 
 /** Runs in the audio thread and passes the sound on in blocks. */
 const collector = `registerProcessor('collector', class extends AudioWorkletProcessor {
@@ -24,41 +24,55 @@ const collector = `registerProcessor('collector', class extends AudioWorkletProc
     }
 });`;
 
-const urlOf = (script: string) => URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
-
-/** Starts listening and returns a function that stops it. */
-export async function listen(piece: Piece, at: number, onHeard: (heard: Heard) => void, onEnd: () => void): Promise<() => void> {
-    const microphone = await navigator.mediaDevices.getUserMedia({
-        // These are made for speech and would damage the sound of an instrument.
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
-    });
-    const context = new AudioContext();
-    let worker: Worker | null = null;
-    const stop = () => {
-        for (const track of microphone.getTracks()) track.stop();
+/**
+ * Starts listening and returns at once with a function that stops it, even
+ * while the phone still asks for permission. "onEnd" is called when listening
+ * could not start or was ended from outside.
+ */
+export function listen(piece: Piece, at: number, onHeard: (heard: Heard) => void, onEnd: (error?: unknown) => void): () => void {
+    let stopped = false;
+    let microphone: MediaStream | undefined;
+    let context: AudioContext | undefined;
+    let worker: Worker | undefined;
+    const release = () => {
+        for (const track of microphone?.getTracks() ?? []) track.stop();
         worker?.terminate();
-        if (context.state !== 'closed') void context.close();
+        void context?.close();
     };
-    try {
-        const script = urlOf(collector);
+    const start = async () => {
+        microphone = await navigator.mediaDevices.getUserMedia({
+            // These are made for speech and would damage the sound of an instrument.
+            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+        });
+        if (stopped) return release();
+        // For example when a phone call takes over the microphone.
+        microphone.getAudioTracks()[0].onended = () => onEnd();
+        context = new AudioContext();
+        const script = scriptUrl(collector);
         await context.audioWorklet.addModule(script);
         URL.revokeObjectURL(script);
-        const code = urlOf($('follower').textContent!);
+        if (stopped) return;
+        const code = scriptUrl($('follower').textContent!);
         worker = new Worker(code);
         URL.revokeObjectURL(code);
         worker.onmessage = (event: MessageEvent<Heard>) => onHeard(event.data);
+        worker.onerror = onEnd;
         const { port1, port2 } = new MessageChannel();
         worker.postMessage({ piece, rate: context.sampleRate, at, sound: port1 } satisfies ToWorker, [port1]);
-        const node = new AudioWorkletNode(context, 'collector', { numberOfOutputs: 1 });
+        const node = new AudioWorkletNode(context, 'collector');
         node.port.postMessage(port2, [port2]);
         // Some browsers only run what leads to the loudspeaker. The node itself stays silent.
         context.createMediaStreamSource(microphone).connect(node).connect(context.destination);
         await context.resume();
-        // For example when a phone call takes over the microphone.
-        microphone.getAudioTracks()[0].onended = onEnd;
-        return stop;
-    } catch (error) {
-        stop();
-        throw error;
-    }
+    };
+    // iPhones need to know that the page now also records.
+    if (audioSession) audioSession.type = 'play-and-record';
+    start().catch(error => {
+        if (!stopped) onEnd(error);
+    });
+    return () => {
+        stopped = true;
+        release();
+        if (audioSession) audioSession.type = 'playback';
+    };
 }

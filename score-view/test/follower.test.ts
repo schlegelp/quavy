@@ -1,13 +1,13 @@
 import * as alphaTab from '@coderline/alphatab';
 import { describe, expect, it } from 'vitest';
-import { Follower, type Heard, type Piece } from '../src/follower';
+import { Follower, type Piece } from '../src/follower';
 import { pieceOf } from '../src/piece';
 import { unfold } from '../src/unfold';
 
 const RATE = 24000;
 const melody = [60, 64, 67, 72, 71, 67, 62, 65, 69, 74, 72, 69, 64, 67, 71, 76, 74, 71, 65, 69, 72, 77, 76, 72, 67, 71, 74, 79, 77, 74, 72, 60];
 const bass = [48, 43, 50, 45, 52, 47, 53, 48];
-/** Eight bars of eight quarter notes each half as long, with a bass note per bar. */
+/** Eight bars of four quarter notes, with one bass note per bar. */
 const piece: Piece = {
     notes: [
         ...melody.map((midi, i) => ({ midi, start: i * 960, end: (i + 1) * 960, hand: 0 as const })),
@@ -22,14 +22,13 @@ const piece: Piece = {
 interface Played {
     midi: number;
     at: number;
-    tick: number;
 }
 
 /** Plays the notes from one moment on, each at its place in time. */
 function play(from: number, to: number, start: number, tempo: number, hands = [0, 1]): Played[] {
     return piece.notes
         .filter(n => hands.includes(n.hand) && n.start >= from && n.start < to)
-        .map(n => ({ midi: n.midi, at: start + ((n.start - from) / 960) * (60 / tempo), tick: n.start }));
+        .map(n => ({ midi: n.midi, at: start + ((n.start - from) / 960) * (60 / tempo) }));
 }
 
 function soundOf(played: Played[], seconds: number): Float32Array {
@@ -56,12 +55,12 @@ function follow(played: Played[], moments: number[], from = 0): number[] {
     const follower = new Follower(piece, RATE);
     follower.goTo(from);
     const sound = soundOf(played, Math.max(...moments) + 0.1);
-    const heard: { at: number; heard: Heard }[] = [];
+    const heard: { at: number; place: number }[] = [];
     for (let i = 0; i < sound.length; i += 500) {
         const result = follower.push(sound.subarray(i, i + 500));
-        if (result) heard.push({ at: (i + 500) / RATE, heard: result });
+        if (result) heard.push({ at: (i + 500) / RATE, place: result.tick / 960 });
     }
-    return moments.map(m => heard.findLast(h => h.at <= m)!.heard.tick / 960);
+    return moments.map(m => heard.findLast(h => h.at <= m)!.place);
 }
 
 const near = (found: number[], expected: number[]) => found.forEach((place, i) => expect(Math.abs(place - expected[i]), `${found} instead of ${expected}`).toBeLessThan(0.6));

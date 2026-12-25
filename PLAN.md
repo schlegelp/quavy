@@ -186,6 +186,8 @@ The first version of the correction screen is built. It shows one bar at a time:
 - **Testing:** 81 automatic tests, and random button presses on nine scores in two browser engines. On a virtual Pixel, correcting, saving and going back were tried by hand.
 - **Still open:** this milestone is done when a typical page can be fixed faster than typing it in. That needs a trial by a real user.
 
+For test images that we may keep in the repository, [scan-bench](https://github.com/fermata-music/scan-bench) looks suitable: public-domain scans with checked transcriptions.
+
 ### Following the player: status on 25 December 2026
 
 "Follow me" in the player listens through the microphone and moves the score along with the playing. The sound is neither stored nor sent anywhere.
@@ -208,8 +210,6 @@ The first version of the correction screen is built. It shows one bar at a time:
 - The simulated recordings use the example scores and scanned songs, played with samples of two pianos, with echo, noise and the uneven sound of a phone. The settings were chosen on about half of all recordings; the others gave similar results, except for one hand alone (71%).
 - **Weak point:** the left hand alone, when it keeps repeating the same few notes. The sound then fits several places.
 - **Still open:** a real phone on a real piano, singing or talking during playing, other instruments. Nothing of this has been tested on an iPhone.
-
-For test images that we may keep in the repository, [scan-bench](https://github.com/fermata-music/scan-bench) looks suitable: public-domain scans with checked transcriptions.
 
 ### Milestone 0: first recognition results
 

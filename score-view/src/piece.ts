@@ -6,20 +6,14 @@ import type { Piece } from './follower';
 export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: number): Piece {
     const notes: Piece['notes'] = [];
     const staves = score.tracks.flatMap(t => t.staves);
-    for (const [i, bar] of staves.flatMap((s, i) => s.bars.map(bar => [i, bar] as const))) {
+    for (const [i, staff] of staves.entries()) {
         const hand = i > 0 && i === staves.length - 1 ? 1 : 0;
-        for (const beat of bar.voices.flatMap(v => v.beats)) {
-            const start = beat.absolutePlaybackStart;
-            const end = start + beat.playbackDuration;
-            for (const note of beat.notes) {
-                // A tied note goes on sounding, so it belongs to the note it is tied to.
-                if (note.isTieDestination && note.tieOrigin) {
-                    let first = note.tieOrigin;
-                    while (first.isTieDestination && first.tieOrigin) first = first.tieOrigin;
-                    const known = notes.find(n => n.midi === first.realValue && n.start === first.beat.absolutePlaybackStart);
-                    if (known) known.end = Math.max(known.end, end);
-                } else notes.push({ midi: note.realValue, start, end, hand });
-            }
+        for (const note of staff.bars.flatMap(b => b.voices.flatMap(v => v.beats.flatMap(beat => beat.notes)))) {
+            // A tied note goes on sounding, so it belongs to the note it is tied to.
+            if (note.isTieDestination && note.tieOrigin) continue;
+            let last = note;
+            while (last.tieDestination) last = last.tieDestination;
+            notes.push({ midi: note.realValue, start: note.beat.absolutePlaybackStart, end: last.beat.absolutePlaybackStart + last.beat.playbackDuration, hand });
         }
     }
     const bars = score.masterBars.map(b => b.start);

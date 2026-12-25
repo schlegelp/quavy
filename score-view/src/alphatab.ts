@@ -1,6 +1,6 @@
 /** The settings that the player and the correction screen share. */
 import * as alphaTab from '@coderline/alphatab';
-import { $ } from './page';
+import { $, scriptUrl } from './page';
 
 const fontUrl = () => `data:font/woff2;base64,${$('font').textContent}`;
 
@@ -20,7 +20,7 @@ export function makeSettings(): alphaTab.Settings {
     settings.core.enableLazyLoading = false;
     settings.core.engine = 'svg';
     // Everything comes from this one page: the app has no web server to load from.
-    settings.core.scriptFile = URL.createObjectURL(new Blob([$('alphatab').textContent!], { type: 'text/javascript' }));
+    settings.core.scriptFile = scriptUrl($('alphatab').textContent!);
     settings.core.smuflFontSources = new Map([[alphaTab.FontFileFormat.Woff2, fontUrl()]]);
     settings.display.staveProfile = alphaTab.StaveProfile.Score;
     settings.display.padding = [12, 8];
