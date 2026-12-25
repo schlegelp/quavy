@@ -66,7 +66,7 @@ set_target_properties(onnxruntime PROPERTIES
 add_library(clefcatch_engine STATIC
   src/prepare.cpp src/segment.cpp src/shapes.cpp src/staves.cpp src/notes.cpp src/systems.cpp src/repair.cpp src/flatten.cpp
   src/vocabulary.cpp src/symbols.cpp src/triplets.cpp src/read.cpp src/numbers.cpp src/parts.cpp
-  src/layout.cpp src/complete.cpp src/musicxml.cpp src/text.cpp src/heading.cpp src/strings.cpp src/engine.cpp)
+  src/layout.cpp src/complete.cpp src/musicxml.cpp src/text.cpp src/heading.cpp src/tablature.cpp src/engine.cpp)
 target_include_directories(clefcatch_engine PUBLIC include PRIVATE src)
 target_include_directories(clefcatch_engine SYSTEM PUBLIC
   ${OPENCV_CONFIG_FILE_INCLUDE_DIR}

@@ -17,7 +17,7 @@
 #include "score.h"
 #include "segment.h"
 #include "staves.h"
-#include "strings.h"
+#include "tablature.h"
 #include "systems.h"
 
 namespace clefcatch {

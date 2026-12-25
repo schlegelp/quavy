@@ -84,5 +84,5 @@ homr itself uses a newer version. The two can differ by rounding, which now and 
 | `src/layout.cpp`, `src/complete.cpp`, `src/musicxml.cpp` | Bars, voices, ties, accidentals and beams, and the MusicXML file |
 | `src/text.cpp` | Finds and reads lines of text |
 | `src/heading.cpp` | Straightens the area above the first staff and reads its text |
-| `src/strings.cpp` | Leaves out tablature and chord diagrams, for guitar and ukulele |
+| `src/tablature.cpp` | Leaves out tablature and chord diagrams, for guitar and ukulele |
 | `src/engine.cpp` | Runs all the steps |
