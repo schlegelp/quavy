@@ -11,6 +11,7 @@
 #include "systems.h"
 
 namespace clefcatch {
+
 namespace {
 
 using StaffPtr = std::shared_ptr<const Staff>;
@@ -261,29 +262,16 @@ std::optional<Rows> groupByPattern(const Rows& rows) {
     return result;
 }
 
-/** The upper and lower staff of a grand staff. */
-std::vector<StaffPtr> split(const Staff& staff) {
-    std::vector<StaffPoint> above, below;
-    std::vector<double> middles;
-    for (const auto& p : staff.grid) {
-        if (p.y.size() != 10) continue;
-        above.emplace_back(p.x, std::vector(p.y.begin(), p.y.begin() + 5));
-        below.emplace_back(p.x, std::vector(p.y.begin() + 5, p.y.end()));
-        middles.push_back((p.y[4] + p.y[5]) / 2);
-    }
-    if (above.empty()) return {};
-    auto upper = std::make_shared<Staff>(std::move(above)), lower = std::make_shared<Staff>(std::move(below));
-    const double middle = median(middles);
-    for (const auto& b : staff.barLines) (b.y < middle ? upper : lower)->barLines.push_back(b);
-    return {upper, lower};
-}
-
 /** Merges or splits grand staves so that the row gets the layout. */
 std::optional<Row> convertTo(const Row& row, const Layout& layout) {
     if (layoutOf(row) == layout) return row;
     std::vector<StaffPtr> singles;
     for (const auto& s : row.staves) {
-        const auto parts = s->grand ? split(*s) : std::vector{s};
+        if (!s->grand) {
+            singles.push_back(s);
+            continue;
+        }
+        const auto parts = split(*s);
         if (parts.empty()) return std::nullopt;
         singles.insert(singles.end(), parts.begin(), parts.end());
     }
@@ -334,6 +322,22 @@ Rows repair(const Rows& detected) {
 }
 
 }  // namespace
+
+std::vector<std::shared_ptr<Staff>> split(const Staff& staff) {
+    std::vector<StaffPoint> above, below;
+    std::vector<double> middles;
+    for (const auto& p : staff.grid) {
+        if (p.y.size() != 10) continue;
+        above.emplace_back(p.x, std::vector(p.y.begin(), p.y.begin() + 5));
+        below.emplace_back(p.x, std::vector(p.y.begin() + 5, p.y.end()));
+        middles.push_back((p.y[4] + p.y[5]) / 2);
+    }
+    if (above.empty()) return {};
+    auto upper = std::make_shared<Staff>(std::move(above)), lower = std::make_shared<Staff>(std::move(below));
+    const double middle = median(middles);
+    for (const auto& b : staff.barLines) (b.y < middle ? upper : lower)->barLines.push_back(b);
+    return {upper, lower};
+}
 
 std::vector<System> repairSystems(const std::vector<System>& systems) {
     if (systems.empty()) return systems;

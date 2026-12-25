@@ -1,6 +1,9 @@
 /** What the app and the score view say to each other. */
 
-export type Instrument = 'piano' | 'guitar' | 'ukulele';
+/** Instruments with strings to press, which have a tablature. */
+export type StringInstrument = 'guitar' | 'ukulele';
+export type Instrument = 'piano' | StringInstrument;
+export const hasStrings = (instrument: Instrument): instrument is StringInstrument => instrument !== 'piano';
 
 export interface PlaySettings {
     /** Quarter notes per minute, or null to use the tempo in the file. */
@@ -26,7 +29,7 @@ export const defaultSettings: PlaySettings = {
 
 export type ToView =
     /** "at" is the bar to start from, as shown (with repeats written out). */
-    | { type: 'open'; xml: string; settings: PlaySettings; at?: number; favourite?: boolean; instrument?: Instrument }
+    | { type: 'open'; xml: string; settings: PlaySettings; at?: number; favourite?: boolean; instrument: Instrument }
     /** The answer to a tap on the star: whether the piece is a favourite now. */
     | { type: 'favourite'; favourite: boolean }
     /** Shows one bar at a time next to its photo. "turns" has one entry per photo; see the engine's Photo. */

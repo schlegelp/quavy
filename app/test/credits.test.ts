@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { libraries, texts } from '../assets/licences.json';
 import scoreView from '../../score-view/package.json';
 import app from '../package.json';
-import { credits, HOMR, HOMR_MODELS, paragraphs } from '../src/credits';
+import { credits, paragraphs } from '../src/credits';
 
 describe('credits', () => {
     it('have a licence text for each entry', () => {
@@ -14,7 +14,6 @@ describe('credits', () => {
         const all = credits.flatMap(c => c.items.map(i => i.text)).join('\n');
         expect(all).toContain('Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0');
         expect(all).toContain('homr model weights by the homr contributors, https://github.com/liebharc/homr, licensed under CC BY-SA 4.0');
-        expect([HOMR, HOMR_MODELS].every(text => all.includes(text))).toBe(true);
     });
     it('cover the libraries that the app asks for', () => {
         // These only help to build the app, or show up as part of "Expo for Android".

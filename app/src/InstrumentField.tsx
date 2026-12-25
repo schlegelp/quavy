@@ -1,7 +1,5 @@
 import type { Instrument } from '@clefcatch/score-view/messages';
-import { StyleSheet, Text, View } from 'react-native';
-import { Chip } from './Chip';
-import { quietStyle } from './theme';
+import { Chip, ChipField } from './Chip';
 
 const choices: [Instrument, string][] = [
     ['piano', 'Piano'],
@@ -10,25 +8,17 @@ const choices: [Instrument, string][] = [
 ];
 
 interface Props {
-    value: Instrument | undefined;
+    value: Instrument;
     disabled?: boolean;
     onChange(value: Instrument): void;
 }
 
-export function InstrumentField({ value = 'piano', disabled, onChange }: Props) {
+export function InstrumentField({ value, disabled, onChange }: Props) {
     return (
-        <View style={styles.field}>
-            <Text style={quietStyle}>Instrument</Text>
-            <View accessibilityRole="radiogroup" style={styles.chips}>
-                {choices.map(([instrument, label]) => (
-                    <Chip key={instrument} role="radio" label={label} isChosen={instrument === value} disabled={disabled} onPress={() => onChange(instrument)} />
-                ))}
-            </View>
-        </View>
+        <ChipField label="Instrument" isChoice>
+            {choices.map(([instrument, label]) => (
+                <Chip key={instrument} role="radio" label={label} isChosen={instrument === value} disabled={disabled} onPress={() => onChange(instrument)} />
+            ))}
+        </ChipField>
     );
 }
-
-const styles = StyleSheet.create({
-    field: { gap: 6 },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }
-});

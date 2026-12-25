@@ -1,4 +1,5 @@
 /** Reads scanned pieces in the background, one after the other, because reading needs a lot of memory. */
+import { hasStrings } from '@clefcatch/score-view/messages';
 import { useSyncExternalStore } from 'react';
 import { engine, type Heading } from '../modules/clefcatch-engine';
 import { messageOf, tell } from './dialogs';
@@ -79,7 +80,7 @@ async function read(piece: Piece) {
         if (tries > MOST_TRIES) throw new Error('The app was closed before it had read all of the music.');
         changePiece(id, { unread: { tries } });
         show({ id, share: 0 });
-        finishScan(id, await engine!.read(photosOf(piece), title, (piece.instrument ?? 'piano') !== 'piano'));
+        finishScan(id, await engine!.read(photosOf(piece), title, hasStrings(piece.instrument)));
     } catch (error) {
         mark(id, { tries, problem: messageOf(error) });
     }

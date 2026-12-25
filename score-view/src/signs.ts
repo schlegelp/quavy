@@ -123,7 +123,7 @@ export function fifthsIn(state: State): number {
 export type Clef = 'treble' | 'bass' | 'other';
 export const clefs = { treble: ['G', '2'], bass: ['F', '4'] } as const;
 
-const clefStaff = (clef: Element) => Number(clef.getAttribute('number')) || 1;
+export const clefStaff = (clef: Element) => Number(clef.getAttribute('number')) || 1;
 
 export const clefIn = (state: State, staff: number) => state.get(`clef#${staff}`);
 

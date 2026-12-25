@@ -1,6 +1,9 @@
 // Corrects the grouping of staves into systems.
 #pragma once
 
+#include <memory>
+#include <vector>
+
 #include "clefcatch/engine.h"
 
 namespace clefcatch {
@@ -10,5 +13,8 @@ namespace clefcatch {
  * because a brace was missed, this changes it to match the others if possible.
  */
 std::vector<System> repairSystems(const std::vector<System>& systems);
+
+/** The upper and lower staff of a grand staff. Empty if it has none. */
+std::vector<std::shared_ptr<Staff>> split(const Staff& staff);
 
 }  // namespace clefcatch

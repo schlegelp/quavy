@@ -20,6 +20,7 @@ const expo = read(join(modules, 'expo/LICENSE'));
 
 /** Name, short name of the licence, text. */
 const found = [
+    ['Clefcatch', 'AGPL-3.0', read(join(root, 'LICENSE'))],
     ['homr', 'AGPL-3.0', read(join(root, 'LICENSE'))],
     ['homr model weights', 'CC BY-SA 4.0', text('cc-by-sa-4.0')],
     ['PaddleOCR models and RapidOCR', 'Apache-2.0', text('rapidocr')],
@@ -27,7 +28,7 @@ const found = [
     ['TinySoundFont and SFZero', 'MIT', text('tinysoundfont')],
     ['Bravura', 'OFL-1.1', read(join(alphaTab, 'dist/font/Bravura-OFL.txt'))],
     ['Sonivox', 'Apache-2.0', `${read(join(alphaTab, 'dist/soundfont/LICENSE'))}\n\n${apache}`],
-    ['OpenCV', 'Apache-2.0', `${read(join(opencv, 'COPYRIGHT'))}\n\n${read(join(opencv, 'LICENSE'))}`],
+    ['OpenCV', 'Apache-2.0', `${read(join(opencv, 'COPYRIGHT'))}\n\n${apache}`],
     ['Carotene', 'BSD-3-Clause', text('carotene')],
     ['KleidiCV', 'Apache-2.0', apache],
     ['cpufeatures', 'Apache-2.0', read(join(opencv, '3rdparty/cpufeatures/LICENSE'))],

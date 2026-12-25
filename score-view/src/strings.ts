@@ -1,11 +1,12 @@
 /** Prepares a score for guitar or ukulele: its octave, its strings and its tablature. */
 import * as alphaTab from '@coderline/alphatab';
-import { readBar, staffOf } from './bar';
+import { isRest, midiOf, readBar, remove, staffOf, writeBar } from './bar';
+import { clefStaff } from './signs';
 import { findPositions, type Position } from './fingering';
-import type { Instrument, PlaySettings } from './messages';
+import { hasStrings, type Instrument, type PlaySettings, type StringInstrument } from './messages';
 import { all, child, children, make, textOf } from './xml';
 
-interface Strings {
+interface Properties {
     /** The open strings as MIDI numbers, starting with string 1. */
     tuning: number[];
     /** Octaves between the notes as they are usually printed and as they sound. */
@@ -14,20 +15,13 @@ interface Strings {
     program: number;
 }
 
-const instruments: Record<Exclude<Instrument, 'piano'>, Strings> = {
+const instruments: Record<StringInstrument, Properties> = {
     guitar: { tuning: [64, 59, 55, 50, 45, 40], octaves: -1, program: 24 },
     // The fourth string is higher than the third. There is no ukulele among the usual sounds.
     ukulele: { tuning: [69, 64, 60, 67], octaves: 0, program: 24 }
 };
 
-const steps: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-
-function midiOf(note: Element): number | null {
-    const pitch = child(note, 'pitch');
-    if (!pitch) return null;
-    return steps[textOf(pitch, 'step')] + (Number(textOf(pitch, 'octave')) + 1) * 12 + Math.round(Number(textOf(pitch, 'alter')) || 0);
-}
 
 function readPosition(note: Element): Position | null {
     const [string] = all(note, 'string');
@@ -38,7 +32,7 @@ function readPosition(note: Element): Position | null {
 function writePosition(note: Element, { string, fret }: Position) {
     const inside = (parent: Element, name: string) => child(parent, name) ?? parent.appendChild(make(parent, name));
     const technical = inside(inside(note, 'notations'), 'technical');
-    for (const old of [...children(technical, 'string'), ...children(technical, 'fret')]) old.remove();
+    remove(technical, 'string', 'fret');
     technical.append(make(technical, 'string', String(string)), make(technical, 'fret', String(fret)));
 }
 
@@ -53,10 +47,11 @@ function transpositionOf(part: Element): number | null {
  * sound twice. Its positions move to the notes, and the staff goes.
  */
 function mergeTablature(part: Element) {
-    const tabs = new Set(all(part, 'clef').flatMap(c => (textOf(c, 'sign') === 'TAB' ? [Number(c.getAttribute('number')) || 1] : [])));
+    const tabs = new Set(all(part, 'clef').flatMap(c => (textOf(c, 'sign') === 'TAB' ? [clefStaff(c)] : [])));
     if (!tabs.size || !all(part, 'note').some(note => !tabs.has(staffOf(note)))) return;
     for (const measure of children(part, 'measure')) {
-        const events = readBar(measure).voices.flatMap(v => v.events);
+        const bar = readBar(measure);
+        const events = bar.voices.flatMap(v => v.events);
         for (const { start, notes } of events) {
             for (const note of notes) {
                 const position = tabs.has(staffOf(note)) && readPosition(note);
@@ -65,24 +60,16 @@ function mergeTablature(part: Element) {
                 if (twin) writePosition(twin, position);
             }
         }
-        for (const note of children(measure, 'note')) {
-            if (!tabs.has(staffOf(note))) continue;
-            // The running position in the bar stays right if the time passes without a note.
-            if (!child(note, 'chord') && !child(note, 'grace')) {
-                const forward = make(measure, 'forward');
-                forward.append(make(forward, 'duration', textOf(note, 'duration')));
-                measure.insertBefore(forward, note);
-            }
-            note.remove();
-        }
-        for (const el of [...all(measure, 'clef'), ...all(measure, 'staff-details')]) if (tabs.has(Number(el.getAttribute('number')) || 1)) el.remove();
+        for (const event of events) event.notes = event.notes.filter(n => !tabs.has(staffOf(n)));
+        writeBar(measure, bar);
+        for (const clef of all(measure, 'clef')) if (tabs.has(clefStaff(clef))) clef.remove();
         for (const direction of children(measure, 'direction')) if (tabs.has(staffOf(direction))) direction.remove();
         for (const staves of all(measure, 'staves')) staves.textContent = String(Math.max(1, Number(staves.textContent) - tabs.size));
     }
 }
 
 /** Expects the bars in the order in which they are played. Returns the score with strings and frets. */
-export function addStrings(xml: string, instrument: Exclude<Instrument, 'piano'>): string {
+export function addStrings(xml: string, instrument: StringInstrument): string {
     const { tuning, octaves } = instruments[instrument];
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     for (const part of children(doc.documentElement, 'part')) {
@@ -109,15 +96,14 @@ export function addStrings(xml: string, instrument: Exclude<Instrument, 'piano'>
         // Notes that begin together need different strings, whatever voice they are in.
         const groups: Element[][][] = [];
         for (const measure of measures) {
-            /** For each time the strings that are needed, each with the notes that it plays. */
-            const byStart = new Map<string, Element[][]>();
+            const moments: { time: number; group: Element[][] }[] = [];
             for (const { start, isGrace, notes } of readBar(measure).voices.flatMap(v => v.events)) {
-                const sounding = notes.filter(n => midiOf(n) !== null);
+                const sounding = notes.filter(n => !isRest(n));
                 if (!sounding.length) continue;
-                const key = isGrace ? `${start} before ${byStart.size}` : String(start);
-                const group = byStart.get(key) ?? [];
-                byStart.set(key, group);
-                // A note that two voices share is played once.
+                const time = isGrace ? start - 0.5 : start;
+                let moment = isGrace ? undefined : moments.find(m => m.time === time);
+                if (!moment) moments.push((moment = { time, group: [] }));
+                const { group } = moment;
                 const others = [...group];
                 for (const note of sounding) {
                     const shared = others.findIndex(o => midiOf(o[0]) === midiOf(note));
@@ -125,11 +111,17 @@ export function addStrings(xml: string, instrument: Exclude<Instrument, 'piano'>
                     else others.splice(shared, 1)[0].push(note);
                 }
             }
-            const time = (key: string) => parseFloat(key) - (key.includes('before') ? 0.5 : 0);
-            groups.push(...[...byStart].sort(([a], [b]) => time(a) - time(b)).map(([, notes]) => notes));
+            groups.push(...moments.sort((a, b) => a.time - b.time).map(m => m.group));
         }
-        const free = groups.map(group => group.filter(notes => !notes.some(readPosition)));
-        const positions = findPositions(free.map(group => group.map(([note]) => midiOf(note)! + shift)), tuning);
+        // A position in the file counts only if it fits the note. The note may have been corrected, or the file has another tuning.
+        const soundOf = (note: Element) => Math.round(midiOf(note)!) + shift;
+        const isRight = (note: Element) => {
+            const position = readPosition(note);
+            return !!position && tuning[position.string - 1] + position.fret === soundOf(note);
+        };
+        const free = groups.map(group => group.filter(notes => !notes.every(isRight)));
+        for (const note of free.flat(2)) for (const el of [...all(note, 'string'), ...all(note, 'fret')]) el.remove();
+        const positions = findPositions(free.map(group => group.map(([note]) => soundOf(note))), tuning);
         for (const [g, group] of free.entries()) {
             for (const [i, notes] of group.entries()) for (const note of notes) if (positions[g][i]) writePosition(note, positions[g][i]!);
         }
@@ -154,22 +146,16 @@ function staffDetails(parent: Element, staff: number, tuning: number[]): Element
 }
 
 /** Sound and staves, which alphaTab does not take from the file the way we need them. */
-export function setInstrument(score: alphaTab.model.Score, instrument: Exclude<Instrument, 'piano'>, staves: PlaySettings['staves'] = 'both') {
+export function setInstrument(score: alphaTab.model.Score, instrument: Instrument, staves: PlaySettings['staves'] = 'both') {
+    const isStrings = hasStrings(instrument);
     for (const track of score.tracks) {
-        track.playbackInfo.program = instruments[instrument].program;
+        if (isStrings) track.playbackInfo.program = instruments[instrument].program;
         for (const staff of track.staves) {
-            // The number of lines was only a way to tell the number of strings.
-            staff.standardNotationLineCount = 5;
-            staff.showStandardNotation = staves !== 'tablature';
-            staff.showTablature = staves !== 'notes';
+            // For strings, the number of lines was only a way to tell the number of strings.
+            if (isStrings) staff.standardNotationLineCount = 5;
+            // alphaTab would invent a tablature for some other instruments.
+            staff.showStandardNotation = !isStrings || staves !== 'tablature';
+            staff.showTablature = isStrings && staves !== 'notes';
         }
-    }
-}
-
-/** For other instruments. Without this, alphaTab invents a tablature for some of them. */
-export function hideTablature(score: alphaTab.model.Score) {
-    for (const staff of score.tracks.flatMap(t => t.staves)) {
-        staff.showStandardNotation = true;
-        staff.showTablature = false;
     }
 }

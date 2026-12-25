@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
-import { colours } from './theme';
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { colours, quietStyle } from './theme';
 
 interface Props {
     label: string;
@@ -24,7 +25,21 @@ export function Chip({ label, role, isChosen = false, disabled, onPress }: Props
     );
 }
 
+/** A row of chips with a name above. */
+export function ChipField({ label, isChoice = false, children }: { label: string; isChoice?: boolean; children: ReactNode }) {
+    return (
+        <View style={styles.field}>
+            <Text style={quietStyle}>{label}</Text>
+            <View accessibilityRole={isChoice ? 'radiogroup' : undefined} style={styles.chips}>
+                {children}
+            </View>
+        </View>
+    );
+}
+
 const styles = StyleSheet.create({
+    field: { gap: 6 },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 21, borderWidth: 1, borderColor: colours.line, backgroundColor: '#fff' },
     start: { borderStyle: 'dashed', backgroundColor: 'transparent' },
     chosen: { borderColor: colours.accent, backgroundColor: colours.accent },

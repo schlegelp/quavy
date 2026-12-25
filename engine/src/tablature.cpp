@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "repair.h"
+
 namespace clefcatch {
 namespace {
 
@@ -46,15 +48,6 @@ bool isTablature(const Staff& staff, const Page& page) {
     return hasLine(staff, page.image, 0, -1) || hasLine(staff, page.image, staff.grid.front().y.size() - 1, 1) || (isUneven(staff) && !hasClef(staff, page.classes));
 }
 
-/** The upper staff of two that were taken for the two hands of a piano. */
-Staff upperOf(const Staff& grand) {
-    std::vector<StaffPoint> points;
-    for (const auto& p : grand.grid) points.emplace_back(p.x, std::vector<double>(p.y.begin(), p.y.begin() + 5));
-    Staff upper(std::move(points));
-    for (const auto& b : grand.barLines) upper.barLines.push_back(b);
-    return upper;
-}
-
 }  // namespace
 
 void removeTablature(Page& page) {
@@ -62,8 +55,10 @@ void removeTablature(Page& page) {
     for (const auto& system : page.systems)
         for (const auto& staff : system.staves) widest = std::max(widest, staff.maxX - staff.minX);
     for (auto& system : page.systems) {
+        // Two staves that were taken for the two hands of a piano.
         for (auto& staff : system.staves)
-            if (staff.grand) staff = upperOf(staff);
+            if (staff.grand)
+                if (const auto both = split(staff); !both.empty()) staff = *both.front();
         std::erase_if(system.staves, [&](const Staff& staff) {
             const bool isDiagram = staff.maxX - staff.minX < 0.4 * widest && !hasClef(staff, page.classes);
             return isDiagram || isTablature(staff, page);

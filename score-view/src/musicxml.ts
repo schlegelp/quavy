@@ -1,4 +1,5 @@
 /** Reading and writing MusicXML files. Used by the app, so no browser-only features here. */
+import type { StringInstrument } from './messages';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 /** Returns the MusicXML text of a .musicxml, .xml or compressed .mxl file. */
@@ -73,7 +74,7 @@ export function readHeader(xml: string): { title: string; composer: string } {
 }
 
 /** Guitar or ukulele, if the file says so. */
-export function readInstrument(xml: string): 'guitar' | 'ukulele' | undefined {
+export function readInstrument(xml: string): StringInstrument | undefined {
     const list = /<part-list[\s>][\s\S]*?<\/part-list>/.exec(xml)?.[0].replace(/<!--[\s\S]*?-->/g, '') ?? '';
     const names = [...list.matchAll(/<(?:part-name|instrument-name|instrument-sound)[^>]*>([^<]*)</g)].map(m => m[1]).join('\n');
     // Pieces for several instruments are shown and played as they are.

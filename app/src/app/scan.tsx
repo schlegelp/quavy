@@ -9,7 +9,7 @@ import { replaceInOrders } from '../collections';
 import { attempt, messageOf, tell } from '../dialogs';
 import type { Names } from '../heading';
 import { InstrumentField } from '../InstrumentField';
-import { addScan, allPieces, photosOf, type Piece, removePiece, usePiece } from '../library';
+import { addScan, lastInstrument, photosOf, removePiece, usePiece } from '../library';
 import { readWaiting } from '../reader';
 import { colours, inputStyle } from '../theme';
 
@@ -23,8 +23,7 @@ export default function Scan() {
     const insets = useSafeAreaInsets();
     const [photos, setPhotos] = useState<Photo[]>(() => (old ? photosOf(old) : []));
     const [title, setTitle] = useState(typed.title ?? '');
-    // Most people play the same instrument as last time.
-    const [instrument, setInstrument] = useState(() => (old ?? allPieces().filter(p => p.scan).reduce<Piece | undefined>((a, b) => (a && a.added > b.added ? a : b), undefined))?.instrument);
+    const [instrument, setInstrument] = useState(() => old?.instrument ?? lastInstrument());
     /** Checking photos takes a moment. Until all are there, reading would miss some. So does copying them into the library. */
     const [busy, setBusy] = useState<'adding' | 'saving' | null>(null);
     const isSaving = busy === 'saving';

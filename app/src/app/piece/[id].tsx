@@ -38,7 +38,7 @@ export default function Player() {
     }, [id, isFocused]);
 
     const onMessage = (message: FromView, reply: (message: ToView) => void) => {
-        if (message.type === 'ready') reply({ type: 'open', xml: xml!, settings: piece?.settings ?? defaultSettings, at: startAt.current, favourite: piece?.favourite, instrument: piece?.instrument });
+        if (message.type === 'ready') reply({ type: 'open', xml: xml!, settings: piece?.settings ?? defaultSettings, at: startAt.current, favourite: piece?.favourite, instrument: piece?.instrument ?? 'piano' });
         else if (message.type === 'settings') attempt('Could not save the settings', () => changePiece(id, { settings: message.settings }));
         else if (message.type === 'favourite') {
             const { favourite } = message;

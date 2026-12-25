@@ -4,8 +4,8 @@ import { pieceOf } from './piece';
 import type { Heard } from './follower';
 import { makeSettings, soundFont } from './alphatab';
 import { $, audioSession, send } from './page';
-import { defaultSettings, type Instrument, type PlaySettings } from './messages';
-import { addStrings, hideTablature, setInstrument } from './strings';
+import { defaultSettings, hasStrings, type Instrument, type PlaySettings, type ToView } from './messages';
+import { addStrings, setInstrument } from './strings';
 import { Timeline } from './timeline';
 import { unfold } from './unfold';
 
@@ -219,19 +219,18 @@ export function showFavourite(favourite: boolean) {
 }
 
 /** Shows a score, from the bar with the number "at" (counted from 0 as shown). */
-export function openScore(source: string, playSettings: PlaySettings, at = 0, favourite = false, instrument: Instrument = 'piano') {
+export function openScore({ xml: source, settings: playSettings, at = 0, favourite = false, instrument }: Extract<ToView, { type: 'open' }>) {
     showFavourite(favourite);
     try {
         stopFollowing();
         api.stop();
         const { xml, order } = unfold(source);
         state.order = order;
-        const prepared = instrument === 'piano' ? xml : addStrings(xml, instrument);
+        const prepared = hasStrings(instrument) ? addStrings(xml, instrument) : xml;
         const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(prepared), settings);
-        if (instrument === 'piano') hideTablature(score);
-        else setInstrument(score, instrument, playSettings.staves);
+        setInstrument(score, instrument, playSettings.staves);
         state.instrument = instrument;
-        stavesSelect.hidden = instrument === 'piano';
+        stavesSelect.hidden = !hasStrings(instrument);
         stavesSelect.value = playSettings.staves ?? 'both';
         const bar = score.masterBars[Math.min(1, score.masterBars.length - 1)];
         state.barTicks = bar.calculateDuration();
@@ -434,7 +433,7 @@ layoutSelect.addEventListener('change', () => {
     remember();
 });
 stavesSelect.addEventListener('change', () => {
-    if (!api.score || state.instrument === 'piano') return;
+    if (!api.score) return;
     state.settings.staves = stavesSelect.value as PlaySettings['staves'];
     setInstrument(api.score, state.instrument, state.settings.staves);
     redraw();

@@ -16,8 +16,7 @@ export interface Details {
     composer: string;
     /** Those of the two that the app chose for a scan. Reading the photos again may change them, but never what the user has typed. */
     automatic?: (keyof Names)[];
-    /** Piano if it is missing. Only guitar and ukulele make a difference for now. */
-    instrument?: Instrument;
+    instrument: Instrument;
     /** Names of the collections that this piece is in. */
     collections: string[];
     favourite?: boolean;
@@ -81,7 +80,7 @@ async function readPiece(id: string): Promise<Piece | null> {
         const data = await storage.read(`${folder(id)}/details.json`);
         // Before there were collections, pieces had tags.
         const { tags = [], ...details } = data ? JSON.parse(text(data)) : {};
-        if (typeof details.title === 'string') return { composer: '', collections: tags, added: '', ...details, id };
+        if (typeof details.title === 'string') return { composer: '', instrument: 'piano', collections: tags, added: '', ...details, id };
     } catch {
         // Fall through: the score itself still has the title and composer.
     }
@@ -97,7 +96,7 @@ async function readPiece(id: string): Promise<Piece | null> {
 
 function describe(xml: string, fallback: string) {
     const { title, composer } = readHeader(xml);
-    return { title: title || fallback, composer, instrument: readInstrument(xml) };
+    return { title: title || fallback, composer, instrument: readInstrument(xml) ?? ('piano' as const) };
 }
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -119,13 +118,13 @@ export function addPiece(data: Uint8Array, fileName: string, collections: string
 }
 
 /** Adds a piece that is still to be read from these photos, and keeps the photos with it. Title and composer are read too if they are missing. */
-export async function addScan(photos: Photo[], details: Partial<Names> & Pick<Details, 'collections' | 'favourite' | 'instrument'>): Promise<Piece> {
+export async function addScan(photos: Photo[], details: Partial<Names> & Pick<Details, 'collections' | 'favourite'> & { instrument?: Instrument }): Promise<Piece> {
     const id = newId();
     try {
         for (const [i, { uri }] of photos.entries()) await storage.copyIn(uri, photoPath(id, i + 1));
         const now = new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
         const automatic = (['title', 'composer'] as const).filter(name => details[name] === undefined);
-        const piece = create(id, { composer: '', ...details, title: details.title ?? `Scan of ${now}`, automatic, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
+        const piece = create(id, { composer: '', ...details, instrument: details.instrument ?? 'piano', title: details.title ?? `Scan of ${now}`, automatic, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
         storage.clearPicked();
         return piece;
     } catch (error) {
@@ -140,6 +139,13 @@ export function nameScan(id: string, names: Names) {
     const found = automatic.filter(name => names[name]);
     if (found.length) changePiece(id, { ...Object.fromEntries(found.map(name => [name, names[name]])), automatic });
 }
+
+/** Most people play the same instrument as last time. */
+export const lastInstrument = (): Instrument =>
+    allPieces()
+        .filter(p => p.scan)
+        .sort((a, b) => b.added.localeCompare(a.added))
+        .at(0)?.instrument ?? 'piano';
 
 /** Adds the score to a scanned piece, unless the user has deleted the piece meanwhile. */
 export function finishScan(id: string, { musicXml, ...result }: Reading) {

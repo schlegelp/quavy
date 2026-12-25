@@ -4,13 +4,13 @@ import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack, sharePiece } from '../../actions';
 import { Button } from '../../Button';
-import { Chip } from '../../Chip';
+import { Chip, ChipField } from '../../Chip';
 import { addCollection, useCollections } from '../../collections';
 import { ask, attempt, messageOf, tell } from '../../dialogs';
+import { InstrumentField } from '../../InstrumentField';
 import { changePiece, type Piece, removePiece, restoreOriginal, usePiece } from '../../library';
 import { NameDialog } from '../../NameDialog';
 import { readAgain, stopReading } from '../../reader';
-import { InstrumentField } from '../../InstrumentField';
 import { ReadingStatus } from '../../ReadingStatus';
 import { colours, inputStyle } from '../../theme';
 
@@ -81,18 +81,13 @@ function Form({ piece }: { piece: Piece }) {
             <Field label="Title" {...title.input} />
             <Field label="Composer" {...composer.input} />
             <InstrumentField value={instrument} onChange={setInstrument} />
-            <View style={styles.field}>
-                <Text style={styles.label}>Collections</Text>
-                <View style={styles.chips}>
-                    {known.map(({ name }) => {
-                        const isIn = collections.includes(name);
-                        return (
-                            <Chip key={name} role="checkbox" label={name} isChosen={isIn} onPress={() => setCollections(all => (isIn ? all.filter(n => n !== name) : [...all, name]))} />
-                        );
-                    })}
-                    <Chip role="button" label="+ New collection" onPress={() => setNaming(true)} />
-                </View>
-            </View>
+            <ChipField label="Collections">
+                {known.map(({ name }) => {
+                    const isIn = collections.includes(name);
+                    return <Chip key={name} role="checkbox" label={name} isChosen={isIn} onPress={() => setCollections(all => (isIn ? all.filter(n => n !== name) : [...all, name]))} />;
+                })}
+                <Chip role="button" label="+ New collection" onPress={() => setNaming(true)} />
+            </ChipField>
             <Button kind="main" label="Save" onPress={() => saveAnd(goBack)} />
             <View style={styles.gap} />
             {piece.unread?.problem && (
@@ -140,6 +135,5 @@ const styles = StyleSheet.create({
     form: { paddingTop: 16, gap: 14 },
     field: { gap: 6 },
     label: { fontSize: 14, color: colours.quiet },
-    gap: { height: 12 },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }
+    gap: { height: 12 }
 });

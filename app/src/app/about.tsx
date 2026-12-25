@@ -22,8 +22,7 @@ export default function About() {
                 </Text>
                 <View style={styles.links}>
                     <Link label="Source code" of="Clefcatch" onPress={() => open(SOURCE)} />
-                    {/* homr has the same licence. */}
-                    <Link label="Licence" of="Clefcatch" onPress={() => showLicence('homr')} />
+                    <Link label="Licence" of="Clefcatch" onPress={() => showLicence('Clefcatch')} />
                 </View>
             </View>
             <Text style={styles.text}>Clefcatch would not exist without the work of many others, who share it with everyone. Thank you!</Text>

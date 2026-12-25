@@ -17,6 +17,8 @@ interface Choice {
     positions: (Position | null)[];
     /** The lowest fret that is pressed, or null with only open strings. */
     hand: number | null;
+    /** The highest fret that is pressed, or 0. */
+    highest: number;
     cost: number;
 }
 
@@ -28,11 +30,12 @@ function choicesFor(notes: number[], tuning: number[]): Choice[] {
     const add = () => {
         const pressed = positions.flatMap(p => (p?.fret ? [p.fret] : []));
         const hand = pressed.length ? Math.min(...pressed) : null;
-        const stretch = pressed.length ? Math.max(...pressed) - hand! : 0;
+        const highest = Math.max(0, ...pressed);
+        const stretch = highest - (hand ?? 0);
         const missing = positions.filter(p => !p).length;
         // Low positions are easier to read and play. Beyond the reach of the hand it soon gets impossible.
         const cost = missing * 1000 + (hand ?? 0) * 0.6 + pressed.length * 0.3 + stretch * 0.5 + Math.max(0, stretch - REACH) * 20;
-        found.push({ positions: [...positions], hand, cost });
+        found.push({ positions: [...positions], hand, highest, cost });
     };
     const place = (i: number) => {
         if (i === notes.length) return add();
@@ -78,12 +81,10 @@ export function findPositions(groups: number[][], tuning: number[]): (Position |
         steps = choices.map(choice => {
             let best: Step = { ...choice, total: choice.cost, at: choice.hand ?? 1, before: null };
             for (const [i, before] of steps.entries()) {
-                const at = choice.hand ?? before.at;
-                // Within reach the hand stays where it is.
-                const highest = Math.max(0, ...choice.positions.map(p => p?.fret ?? 0));
-                const stays = choice.hand === null || (choice.hand >= before.at && highest <= before.at + REACH);
+                const stays = choice.hand === null || (choice.hand >= before.at && choice.highest <= before.at + REACH);
+                const at = stays ? before.at : choice.hand!;
                 const total = before.total + choice.cost + (stays ? 0 : 1 + Math.abs(at - before.at));
-                if (i === 0 || total < best.total) best = { ...choice, total, at: stays ? before.at : at, before };
+                if (i === 0 || total < best.total) best = { ...choice, total, at, before };
             }
             return best;
         });

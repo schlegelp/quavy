@@ -78,6 +78,12 @@ describe('preparing a score for strings', () => {
         expect(notes.map(n => [7 - n.string, n.fret])).toEqual([[6, 8], [5, 7], [4, 5], [3, 5]]);
         expect(notes.map(n => n.realValue)).toEqual([48, 52, 55, 60]);
     });
+    it('goes by the note when the position in the file does not fit', () => {
+        // String 1, fret 0 is an E, unless the note was corrected or the guitar is tuned in another way.
+        const { notes } = load(score(clef('G'), note('G', 5, tab(1, 0)) + note('E', 5, tab(1, 0)) + note('D', 3, tab(6, 0)) + note('C', 5)));
+        expect(notes.map(n => n.realValue)).toEqual([67, 64, 38, 60]);
+        expect([7 - notes[1].string, notes[1].fret]).toEqual([1, 0]);
+    });
     it('plays a note once that two voices share', () => {
         const melody = `<note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice></note>`;
         const { notes } = load(score(clef('G'), `${melody}<backup><duration>4</duration></backup>${melody.replaceAll('<voice>1', '<voice>2')}`));

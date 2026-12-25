@@ -67,7 +67,7 @@ describe('library', () => {
     });
     it('searches all words, ignoring accents and case', async () => {
         const { search } = library;
-        const piece = (id: string, title: string, collections: string[] = []) => ({ id, title, composer: 'Fauré', collections, added: '2026-01-01' });
+        const piece = (id: string, title: string, collections: string[] = []) => ({ id, title, composer: 'Fauré', instrument: 'piano' as const, collections, added: '2026-01-01' });
         const all = [piece('1', 'Pavane'), piece('2', 'Élégie', ['Cello'])];
         expect(search(all, '').map(p => p.id)).toEqual(['2', '1']);
         expect(search(all, 'elegie FAURE').map(p => p.id)).toEqual(['2']);
@@ -76,7 +76,7 @@ describe('library', () => {
     it('puts scans without a score and new pieces first, then goes from A to Z', async () => {
         const { inOrder, recentlyPlayed } = library;
         const now = new Date().toISOString();
-        const piece = (title: string, more: object) => ({ id: title, title, composer: '', collections: [], added: '2026-01-01', ...more });
+        const piece = (title: string, more: object) => ({ id: title, title, composer: '', instrument: 'piano' as const, collections: [], added: '2026-01-01', ...more });
         const all = [piece('No. 10', {}), piece('No. 9', { lastOpened: '2026-02-01' }), piece('Aria', { added: now, lastOpened: now }), piece('New', { added: now }), piece('Scan', { unread: { tries: 0 } })];
         expect(inOrder(all).map(p => p.title)).toEqual(['Scan', 'New', 'Aria', 'No. 9', 'No. 10']);
         expect(recentlyPlayed(all).map(p => p.title)).toEqual(['Aria', 'No. 9']);
