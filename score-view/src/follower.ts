@@ -3,10 +3,10 @@
  *
  * For every place in the piece and every likely tempo it keeps a probability
  * (a hidden Markov model). Each new bit of sound makes the places that would
- * sound like it more likely. So a wrong note does little harm, the player can
- * wait anywhere. The piece is expected in order: a wrong note, a stumble or a
- * noise in the room must not move the score. Only when another place has fitted
- * far better for some seconds does it go there.
+ * sound like it more likely. The player can wait anywhere, but the piece is
+ * expected in order: a wrong note, a stumble or a noise in the room must not
+ * move the score. Only when another place has fitted far better for some seconds
+ * does it go there.
  */
 
 import { addTo, BANDS, centred, compress, dot, Ear, type Moment, shapeOfNote } from './ear';
@@ -77,7 +77,9 @@ export const tuning = {
     good: 0.5
 };
 
-const CELL = 80;
+/** The length of one place, in ticks. */
+export const CELL = 80;
+export const cellAt = (tick: number, cells: number) => Math.max(0, Math.min(cells - 1, Math.round(tick / CELL)));
 /** Less likely places are left out, to save time. */
 const SMALL = 1e-15;
 const TEMPOS = Array.from({ length: 13 }, (_, i) => 0.36 * 1.16 ** i);
@@ -94,11 +96,11 @@ export class Follower {
     private novelty = 0;
     /** The frame in which something was first heard, or 0. */
     private begun = 0;
+    /** The certainty over the last seconds since then. */
+    private trust = 0;
     /** The last frame that was louder than the room, and the last with a clear new note. */
     private lastSound = 0;
     private lastNote = 0;
-    /** The certainty over the last seconds since then. */
-    private trust = 0;
     /** The cell where the player was expected to start. */
     private start = 0;
     /** The most likely place, in cells. It may lie between two of them. */
@@ -109,8 +111,6 @@ export class Follower {
     private doubt = 0;
     /** Where the marker is, in ticks. */
     private shown = 0;
-    /** Another place has just been found. */
-    private jumped = false;
 
     /** Moments at which notes start, as cells, and what they should sound like. */
     private readonly events: number[];
@@ -138,7 +138,7 @@ export class Follower {
     constructor(piece: Piece, rate: number) {
         this.ear = new Ear(rate);
         this.cells = Math.ceil(piece.end / CELL) + 1;
-        const cellOf = (tick: number) => this.cellOf(tick);
+        const cellOf = (tick: number) => cellAt(tick, this.cells);
         this.barCells = [...new Set(piece.bars.map(cellOf))];
         this.skipCells = piece.skips.map(s => ({ from: cellOf(s.from), to: cellOf(s.to) }));
         const { tempos } = piece;
@@ -178,7 +178,7 @@ export class Follower {
 
     /** Expect the player at this place, for example after a tap on the screen. */
     goTo(tick: number) {
-        this.start = this.place = this.cellOf(tick);
+        this.start = this.place = cellAt(tick, this.cells);
         this.shown = this.start * CELL;
         for (const row of this.rows) row.fill(0);
         // Just before the note, so that it still has to be heard.
@@ -186,10 +186,6 @@ export class Follower {
         this.rows[0][waiting] = 1;
         this.live = [waiting];
         this.limit = (this.events.find(cell => cell >= this.start) ?? Infinity) * CELL;
-    }
-
-    private cellOf(tick: number): number {
-        return Math.max(0, Math.min(this.cells - 1, Math.round(tick / CELL)));
     }
 
     /** Takes the next sound and gives the newest place, or null if there was too little sound for a new one. */
@@ -211,10 +207,10 @@ export class Follower {
             const struck = new Float32Array(BANDS);
             let isNew = false;
             while (sorted[from] && now - sorted[from].start > 8 * perSecond) from++;
-            for (let i = from; i < sorted.length && this.cellOf(sorted[i].start) <= cell; i++) {
+            for (let i = from; i < sorted.length && cellAt(sorted[i].start, this.cells) <= cell; i++) {
                 const { midi, start, end } = sorted[i];
                 const tone = tones.get(midi)!;
-                if (this.cellOf(start) === cell) {
+                if (cellAt(start, this.cells) === cell) {
                     addTo(struck, tone, 1);
                     isNew = true;
                 }
@@ -261,8 +257,7 @@ export class Follower {
         const count = this.events.length;
         this.move(clarity);
         const { poor, good } = tuning;
-        const fitting = Math.max(...this.expected[0].held.map(held => dot(shape, held)));
-        const trusted = Math.max(0, Math.min(1, (fitting - poor) / (good - poor)));
+        const trusted = Math.max(0, Math.min(1, (this.closest(shape, good) - poor) / (good - poor)));
         const weight = sound * loudness * (later + (1 - later) * this.novelty) * trusted;
         // Add up the places for each event, because all of them share the same fit.
         const freshPlaces = new Float64Array(count + 1);
@@ -334,6 +329,16 @@ export class Follower {
         return this.glide(heard.tick < this.limit ? heard : { ...heard, tick: this.limit, ticksPerSecond: 0 });
     }
 
+    /** How much a sound is like the most similar place of the piece. The search ends when that is "enough". */
+    private closest(shape: Float32Array, enough: number): number {
+        const { held } = this.expected[0];
+        // It is mostly found near the marker.
+        const here = this.eventAt[Math.round(this.place)];
+        let most = -Infinity;
+        for (let i = 0; i < held.length && most < enough; i++) most = Math.max(most, dot(shape, held[(here + i) % held.length]));
+        return most;
+    }
+
     /** Whether a new sound is like one of the notes around the marker, and not a noise in the room. */
     private isExpected(rise: Float32Array): boolean {
         const next = this.events.findIndex(cell => cell >= Math.round(this.place));
@@ -344,10 +349,7 @@ export class Follower {
     /** Lets the marker catch up instead of leaping, unless the player has gone to another place. */
     private glide(heard: Heard): Heard {
         const most = tuning.catchUp * this.speeds[this.speeds.length >> 1] * CELL;
-        const { shown } = this;
-        const isElsewhere = this.jumped;
-        this.jumped = false;
-        this.shown = isElsewhere ? heard.tick : Math.max(shown - most, Math.min(shown + most, heard.tick));
+        this.shown = Math.max(this.shown - most, Math.min(this.shown + most, heard.tick));
         return { ...heard, tick: this.shown };
     }
 
@@ -403,7 +405,7 @@ export class Follower {
                 }
             }
         }
-        // Most jumps go back a few bars, to try them again.
+        // Jumps go to one of the bars nearby, mostly back, to try it again.
         const here = this.barCells.findLastIndex(cell => cell <= this.place);
         const chance = (Math.max(0, clarity - 0.3) * near) / playing / 11;
         for (const cell of this.barCells.slice(Math.max(0, here - 8), here + 3)) {
@@ -425,22 +427,14 @@ export class Follower {
         for (let cell = 0; cell < cells; cell++) sum[cell + 1] += sum[cell];
         // The stretch of one quarter note with the highest probability.
         const reach = Math.min(cells, 960 / CELL);
-        const bestIn = (from: number, to: number) => {
-            let at = from;
-            let certainty = -1;
-            for (let cell = Math.max(0, from); cell <= Math.min(cells - reach, to); cell++) {
-                const p = sum[cell + reach] - sum[cell];
-                if (p > certainty) [at, certainty] = [cell, p];
-            }
-            return { at, certainty };
-        };
+        const bestIn = (from: number, to: number) => bestStretch(sum, reach, from, to);
         let found = bestIn(0, cells - reach);
         const near = bestIn(Math.round(this.place) - 2 * reach, Math.round(this.place) + reach);
         const elsewhere = Math.abs(found.at - near.at) > reach;
         this.doubt = elsewhere && found.certainty >= tuning.convince * near.certainty ? this.doubt + 1 : 0;
-        if (this.doubt * this.ear.frame >= tuning.patience) {
+        const isElsewhere = this.doubt * this.ear.frame >= tuning.patience;
+        if (isElsewhere) {
             this.doubt = 0;
-            this.jumped = true;
             // The limit was for the old place.
             this.limit = Infinity;
         } else if (elsewhere) {
@@ -459,7 +453,18 @@ export class Follower {
         }
         const scale = found.certainty || 1;
         this.place = place / scale;
+        if (isElsewhere) this.shown = this.place * CELL;
         return { tick: this.place * CELL, ticksPerSecond: ((speed / scale) * CELL) / this.ear.frame, certainty: found.certainty };
     }
 }
 
+/** The most likely stretch of this many cells that begins between two places. "sums" has the probability of all cells before each one. */
+export function bestStretch(sums: Float64Array, length: number, from: number, to: number) {
+    let at = Math.max(0, from);
+    let certainty = -1;
+    for (let c = at; c <= Math.min(sums.length - 1 - length, to); c++) {
+        const p = sums[c + length] - sums[c];
+        if (p > certainty) [at, certainty] = [c, p];
+    }
+    return { at, certainty };
+}

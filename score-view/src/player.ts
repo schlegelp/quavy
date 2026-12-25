@@ -7,7 +7,7 @@ import { pieceOf } from './piece';
 import type { Heard } from './follower';
 import { applyLook, makeSettings, setStartTempo, soundFont } from './alphatab';
 import { $, audioSession, send } from './page';
-import { type Arrangement, defaultSettings, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
+import { type Arrangement, defaultSettings, hasStrings, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { addStrings, setInstrument, setStringSound, setStrumming } from './strings';
 import { readStrumming, strumAgain } from './strum';
 import { Timeline } from './timeline';
@@ -50,8 +50,6 @@ const MARKER = 1 / 3;
 
 const state = {
     layout: 'ribbon' as 'ribbon' | 'lines',
-    instrument: 'piano' as Instrument,
-    look: 'light' as LookState['shown'],
     settings: structuredClone(defaultSettings) as PlaySettings,
     /** From the file or the printed page, or our own guess. In quarter notes per minute. */
     baseTempo: 120,
@@ -246,12 +244,11 @@ function showNumbers() {
 function showLook({ chosen, shown }: LookState) {
     applyLook(settings, shown);
     showLookChoice(chosen);
-    state.look = shown;
 }
 
 export function changeLook(look: LookState) {
     // "Auto" often means the same colours as before, and drawing takes a while.
-    const isSame = look.shown === state.look;
+    const isSame = look.shown === opened.score.look.shown;
     opened.score.look = look;
     if (opened.asked) opened.asked.look = look;
     showLook(look);
@@ -259,11 +256,12 @@ export function changeLook(look: LookState) {
 }
 
 export function showFavourite(favourite: boolean) {
+    opened.score.favourite = favourite;
     favouriteButton.ariaPressed = String(favourite);
 }
 
 /** The arrangements of the last piece, for comparing them back and forth. */
-let made = { xml: '', results: new Map<string, Arrangement>() };
+let made = { xml: '', strumming: '', results: new Map<string, Arrangement>() };
 
 /** What is on the screen, for showing it again after a change. "asked" is there only for a preview. */
 let opened: { score: Extract<ToView, { type: 'open' }>; asked: Extract<ToView, { type: 'arrange' }> | null };
@@ -274,8 +272,12 @@ export function openArrangement(message: Extract<ToView, { type: 'arrange' }>, t
     const { xml, mark, instrument, version, semitones, strumming, settings, playsRepeats, look } = message;
     let arrangement: Arrangement;
     try {
-        if (made.xml !== xml) made = { xml, results: new Map() };
-        const name = (key: number | null) => `${instrument} ${version} ${key} ${version === 'strum' ? JSON.stringify(strumming) : ''}`;
+        if (made.xml !== xml) made = { xml, strumming: '', results: new Map() };
+        const chosen = version === 'strum' && strumming ? JSON.stringify(strumming) : made.strumming;
+        // Every change of a chord makes another large file, so keep only the last one.
+        if (chosen !== made.strumming) for (const name of made.results.keys()) if (name.endsWith('changed')) made.results.delete(name);
+        made.strumming = chosen;
+        const name = (key: number | null) => `${instrument} ${version} ${key}${version === 'strum' && strumming ? ' changed' : ''}`;
         arrangement = made.results.get(name(semitones)) ?? arrange(xml, instrument, version, semitones, mark, strumming);
         // The easiest key is the same as that key when it is chosen by name.
         for (const key of [semitones, arrangement.semitones]) made.results.set(name(key), arrangement);
@@ -284,17 +286,19 @@ export function openArrangement(message: Extract<ToView, { type: 'arrange' }>, t
         return;
     }
     semitonesNow = arrangement.semitones;
-    show({ score: { type: 'open', xml: arrangement.xml, settings: { ...settings, tempo: settings.tempo ?? arrangement.tempo }, playsRepeats, instrument, look }, asked: message }, tick);
+    show({ score: { type: 'open', xml: arrangement.xml, settings: { ...settings, tempo: settings.tempo ?? arrangement.tempo }, playsRepeats, instrument, look }, asked: message }, tick === undefined ? undefined : { tick });
     send({ type: 'arranged', asked: { version, semitones }, ...arrangement });
 }
 
 /** Shows a score, from the bar with the number "at" (counted from 0 as shown). */
 export const openScore = (score: Extract<ToView, { type: 'open' }>) => show({ score, asked: null });
 
-/** With "tick", this is the same piece after a change of its chords, and the place stays. */
-function show(what: typeof opened, tick?: number) {
+/** The same piece again after a change, at a tick or from a bar of the file. */
+const showAgain = (changes: { xml?: string }, place: { tick: number } | { bar: number }) => show({ ...opened, score: { ...opened.score, ...changes } }, place);
+
+function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
     opened = what;
-    const { xml: source, mark, settings: playSettings, playsRepeats = true, at = 0, favourite = false, instrument, look } = what.score;
+    const { xml: source, mark, settings: playSettings, playsRepeats, at = 0, favourite = false, instrument, look } = what.score;
     showFavourite(favourite);
     showLook(look);
     try {
@@ -308,7 +312,6 @@ function show(what: typeof opened, tick?: number) {
         const prepared = hasStrings(instrument) ? addStrings(xml, instrument) : xml;
         const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(prepared), settings);
         setInstrument(score, instrument, playSettings.staves);
-        state.instrument = instrument;
         state.strumming = hasStrings(instrument) ? readStrumming(source) : null;
         if (state.strumming) setStrumming(score);
         // Strummed on steel, the chords stand out from the piano.
@@ -336,10 +339,13 @@ function show(what: typeof opened, tick?: number) {
         seek.max = String(state.bars.length - 1);
         showLayout(playSettings.layout);
         showOptions(false);
+        const tick = place && 'tick' in place ? place.tick : undefined;
         if (tick === undefined) openPanel(false);
         for (const key of toggleNames) toggles[key].checked = playSettings[key] ?? true;
         applyTempo();
-        const start = tick ?? state.bars[at]?.start ?? 0;
+        // If the bar is left out, as a first ending may be, go on after it.
+        const shown = place && 'bar' in place ? order.findIndex(bar => bar >= place.bar) : at;
+        const start = tick ?? state.bars[shown]?.start ?? 0;
         Object.assign(clock, { tick: start, shown: start, running: false });
         startAt = start;
         showPlace(barAt(start));
@@ -386,7 +392,7 @@ function changeStrumming(strumming: Strumming) {
         return;
     }
     const xml = strumAgain(score.xml, score.instrument as StringInstrument, strumming);
-    show({ asked, score: { ...score, xml, settings: state.settings, favourite: favouriteButton.ariaPressed === 'true' } }, clock.tick);
+    showAgain({ xml }, { tick: clock.tick });
     send({ type: 'changed', xml });
 }
 
@@ -486,11 +492,12 @@ function showStatus(text: string, unsure = false, seconds?: number) {
     if (seconds) statusTimer = window.setTimeout(() => showStatus(''), seconds * 1000);
 }
 
+const isMoving = () => !!state.stopListening || api.playerState === alphaTab.synth.PlayerState.Playing;
+
 /** The controls make room for the score while it moves. */
 function showMode() {
-    const isMoving = !!state.stopListening || api.playerState === alphaTab.synth.PlayerState.Playing;
-    document.body.classList.toggle('playing', isMoving);
-    if (!isMoving && isPanelOpen()) showChords();
+    document.body.classList.toggle('playing', isMoving());
+    if (!isMoving() && isPanelOpen()) showChords();
 }
 
 function applyTempo() {
@@ -500,12 +507,15 @@ function applyTempo() {
 function showPlace(bar: number) {
     seek.value = String(bar);
     seek.style.setProperty('--share', `${(100 * bar) / Math.max(1, state.bars.length - 1)}%`);
-    const number = state.numbers[state.order[bar]];
+    const number = numberOf(bar);
     const time = timeOf(bar);
     const again = time > 1 ? `${time}${{ 2: 'nd', 3: 'rd' }[time] ?? 'th'} time` : '';
     $('place').replaceChildren(`${number || '–'} / ${Math.max(...state.numbers)}`, ...(again ? [Object.assign(document.createElement('small'), { textContent: again })] : []));
     seek.setAttribute('aria-valuetext', `${number ? `Bar ${number}` : 'Upbeat'}${again && `, ${again}`}`);
 }
+
+/** The printed number of a bar. */
+const numberOf = (bar: number) => state.numbers[state.order[bar]];
 
 /** How many times a bar has been played by then, with this one. */
 const timeOf = (bar: number) => state.order.slice(0, bar + 1).filter(b => b === state.order[bar]).length;
@@ -523,14 +533,19 @@ function nextLoopStep() {
     else setLoop(null);
 }
 
+/** What the player repeats, or null as long as the loop has no end. */
+function loopRange() {
+    const { loop, bars } = state;
+    return loop && loop.to !== null ? { startTick: bars[loop.from].start, endTick: bars[loop.to].end } : null;
+}
+
 function setLoop(loop: typeof state.loop) {
     state.loop = loop;
-    const complete = loop && loop.to !== null;
-    api.playbackRange = complete ? { startTick: state.bars[loop.from].start, endTick: state.bars[loop.to!].end } : null;
-    api.isLooping = !!complete;
-    if (complete) api.tickPosition = state.bars[loop.from].start;
-    const numberOf = (bar: number) => state.numbers[state.order[bar]];
-    loopButton.querySelector('span')!.textContent = !loop ? 'Loop' : complete ? `Bars ${numberOf(loop.from)}–${numberOf(loop.to!)} ✕` : `From ${numberOf(loop.from)} to…`;
+    const range = loopRange();
+    api.playbackRange = range;
+    api.isLooping = !!range;
+    if (range) api.tickPosition = range.startTick;
+    loopButton.querySelector('span')!.textContent = !loop ? 'Loop' : range ? `Bars ${numberOf(loop.from)}–${numberOf(loop.to!)} ✕` : `From ${numberOf(loop.from)} to…`;
     loopButton.classList.toggle('on', !!loop);
 }
 
@@ -547,7 +562,8 @@ api.midiLoaded.on(() => {
     const start = startAt;
     startAt = 0;
     // The player forgets it when it loads the notes again. This goes to the start of the loop.
-    if (state.loop && state.loop.to !== null) api.playbackRange = { startTick: state.bars[state.loop.from].start, endTick: state.bars[state.loop.to].end };
+    const range = loopRange();
+    if (range) api.playbackRange = range;
     if (start) api.tickPosition = start;
 });
 api.playerPositionChanged.on(e => {
@@ -567,8 +583,7 @@ api.playerStateChanged.on(e => {
 });
 
 stage.addEventListener('click', event => {
-    const isMoving = !!state.stopListening || api.playerState === alphaTab.synth.PlayerState.Playing;
-    const tick = state.strumming && !isMoving ? tappedBeat(event) : null;
+    const tick = state.strumming && !isMoving() ? tappedBeat(event) : null;
     if (tick === null) playPause();
     else openChords(tick);
 });
@@ -621,18 +636,13 @@ const showLayout = makeChoice<PlaySettings['layout']>('layout', layout => {
 const showStaves = makeChoice<NonNullable<PlaySettings['staves']>>('staves', staves => {
     if (!api.score) return;
     state.settings.staves = staves;
-    setInstrument(api.score, state.instrument, staves);
+    setInstrument(api.score, opened.score.instrument, staves);
     redraw();
     remember();
 });
 const showRepeats = makeChoice<'play' | 'skip'>('repeats', choice => {
-    const repeats = choice === 'play';
-    const { score } = opened;
-    const here = state.order[barAt(clock.tick)] ?? 0;
-    // A first ending is left out, so go on after it.
-    const at = unfold(score.xml, score.mark, repeats).order.findIndex(bar => bar >= here);
-    state.settings.repeats = repeats;
-    show({ ...opened, score: { ...score, at: Math.max(0, at), settings: state.settings, favourite: favouriteButton.ariaPressed === 'true' } });
+    state.settings.repeats = choice === 'play';
+    showAgain({}, { bar: state.order[barAt(clock.tick)] ?? 0 });
     showOptions(true);
     remember();
 });

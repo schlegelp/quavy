@@ -64,6 +64,16 @@ export function stateAtStart(measure: Element): State {
     return stateAfter(new Map(), holder);
 }
 
+/** What is in force at the start of each bar. */
+export function statesIn(measures: Element[]): State[] {
+    let state: State = new Map();
+    return measures.map(measure => {
+        const now = new Map([...state, ...stateAtStart(measure)]);
+        state = stateAfter(state, measure);
+        return now;
+    });
+}
+
 /** Writes a clef, key or time signature at the start of a bar, unless it is already in force there. */
 export function writeSign(measure: Element, sign: Element, before: State | null) {
     const name = sign.tagName;
@@ -131,6 +141,14 @@ export const semitonesIn = (transpose: Element) => (Number(textOf(transpose, 'ch
 
 export type Clef = 'treble' | 'bass' | 'other';
 export const clefs = { treble: ['G', '2'], bass: ['F', '4'] } as const;
+
+/** With "octaves" at -1, it has a small 8 below, which tells that the notes sound an octave lower than on a piano. */
+export function trebleClef(parent: Element, octaves = 0): Element {
+    const clef = make(parent, 'clef');
+    clef.append(make(clef, 'sign', 'G'), make(clef, 'line', '2'));
+    if (octaves) clef.append(make(clef, 'clef-octave-change', String(octaves)));
+    return clef;
+}
 
 export const clefStaff = (clef: Element) => Number(clef.getAttribute('number')) || 1;
 

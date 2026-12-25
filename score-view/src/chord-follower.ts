@@ -7,8 +7,8 @@
  * strums on the beats and between them, at a steady tempo. As in follower.ts,
  * it keeps a probability for every place and tempo (a hidden Markov model).
  */
-import { BANDS, centred, dot, Ear, LOWEST, type Moment } from './ear';
-import type { Heard, Piece } from './follower';
+import { centred, dot, Ear, LOWEST, type Moment } from './ear';
+import { bestStretch, CELL, cellAt, type Heard, type Piece } from './follower';
 
 /** Tuned on recordings; see the "Following" part of the plan. */
 export const strumTuning = {
@@ -56,7 +56,6 @@ export const strumTuning = {
     alone: 9
 };
 
-const CELL = 80;
 const BEAT = 960 / CELL;
 /** Less likely places are left out, to save time. */
 const SMALL = 1e-14;
@@ -101,12 +100,12 @@ export class ChordFollower {
         this.cells = Math.ceil(piece.end / CELL) + 1;
         const ticksPerSecond = (piece.tempos[0].tempo / 60) * 960;
         this.speeds = TEMPOS.map(t => t * (ticksPerSecond / CELL) * this.ear.frame);
-        const [one, two = one] = piece.bars.slice(1).map(b => this.cellOf(b));
+        const [one, two = one] = piece.bars.slice(1).map(b => cellAt(b, this.cells));
         this.bar = two > one ? two - one : 4 * BEAT;
 
         const strums = new Map<number, Set<number>>();
         for (const { start, midi } of piece.notes) {
-            const cell = this.cellOf(start);
+            const cell = cellAt(start, this.cells);
             strums.set(cell, (strums.get(cell) ?? new Set()).add(midi % 12));
         }
         const order = [...strums].sort((a, b) => a[0] - b[0]);
@@ -140,7 +139,7 @@ export class ChordFollower {
 
     /** Expect the player at this place. An upbeat without chords is left out. */
     goTo(tick: number) {
-        this.start = Math.max(this.first, this.cellOf(tick));
+        this.start = Math.max(this.first, cellAt(tick, this.cells));
         this.shown = this.start * CELL;
         this.hasBegun = false;
         this.lastStrum = 0;
@@ -149,10 +148,6 @@ export class ChordFollower {
 
     push(samples: Float32Array): Heard | null {
         return this.ear.push(samples, moment => this.step(moment));
-    }
-
-    private cellOf(tick: number): number {
-        return Math.max(0, Math.min(this.cells - 1, Math.round(tick / CELL)));
     }
 
     private begin() {
@@ -180,7 +175,7 @@ export class ChordFollower {
 
         const mix = new Float32Array(12);
         // Four octaves. What is above them are mostly overtones.
-        for (let b = 0; b < Math.min(48, BANDS); b++) mix[(LOWEST + b) % 12] += now[b] * (b < 24 ? 1 : high);
+        for (let b = 0; b < 48; b++) mix[(LOWEST + b) % 12] += now[b] * (b < 24 ? 1 : high);
         this.mix = this.mix ? this.mix.map((v, i) => v * blur + mix[i] * (1 - blur)) : mix;
         const sound = centred(this.mix);
         const loudness = Math.min(1, moment.loudest / this.ear.peak / 0.1);
@@ -198,13 +193,16 @@ export class ChordFollower {
 
         this.move(clarity, isOverdue);
         const standing = isOverdue ? 1 : Math.exp(-beat * clarity * usual);
+        // The same for all tempos.
+        const onGrid = new Float64Array(this.cells);
+        for (let c = this.from; c <= this.to; c++) onGrid[c] = Math.exp(beat * clarity * (this.grid[c] - usual));
         let total = 0;
         for (const [r, row] of this.rows.entries()) {
             for (let c = this.from; c <= this.to; c++) {
                 if (row[c] < SMALL) row[c] = 0;
                 else {
-                    const { [c]: index } = this.chordAt;
-                    row[c] *= (index < 0 ? 1 : fits[index]) * (r === STILL ? standing : Math.exp(beat * clarity * (this.grid[c] - usual)));
+                    const index = this.chordAt[c];
+                    row[c] *= (index < 0 ? 1 : fits[index]) * (r === STILL ? standing : onGrid[c]);
                     total += row[c];
                 }
             }
@@ -278,15 +276,7 @@ export class ChordFollower {
         const { convince, patience, catchUp } = strumTuning;
         const { cells, rows, speeds } = this;
         const { frame } = this.ear;
-        const bestIn = (from: number, to: number) => {
-            let at = Math.max(0, from);
-            let certainty = -1;
-            for (let c = at; c <= Math.min(cells - BEAT, to); c++) {
-                const p = sums[c + BEAT] - sums[c];
-                if (p > certainty) [at, certainty] = [c, p];
-            }
-            return { at, certainty };
-        };
+        const bestIn = (from: number, to: number) => bestStretch(sums, BEAT, from, to);
         const here = Math.round(this.shown / CELL);
         const anywhere = bestIn(0, cells);
         let found = bestIn(here - 2 * BEAT, here + 4 * BEAT);

@@ -1,6 +1,6 @@
 /** The buttons with which the user changes the chords and the strumming of a piece. */
 import { QUARTER } from './bar';
-import { beatOf, chordAt, chordName, kinds, notesOf } from './chords';
+import { beatOf, chordAt, chordName, isInKey, kinds, notesOf } from './chords';
 import type { Chord, Kind, Strumming } from './messages';
 import { $, send } from './page';
 import { changeChord, patternName, patterns, strokesOf } from './strum';
@@ -16,7 +16,7 @@ export interface Place {
     fifths: number;
 }
 
-export interface Host {
+interface Host {
     /** Shows and keeps the piece with these chords. */
     change(strumming: Strumming): void;
     /** Goes to another beat of the bar, in the units of QUARTER. */
@@ -36,8 +36,7 @@ const chordIn = (at: number) => chordAt(strumming.chords, place.bar, at + beatOf
 
 /** With the third and fifth from the key, or major if the root is not in it. */
 function triadOn(root: number, fifths: number): Chord {
-    const isInKey = (n: number) => (((n * 7 - fifths + 1) % 12) + 24) % 12 < 7;
-    const kind = (['major', 'minor', 'diminished'] as const).find(kind => notesOf({ root, kind }).every(isInKey));
+    const kind = (['major', 'minor', 'diminished'] as const).find(kind => notesOf({ root, kind }).every(n => isInKey(n, fifths)));
     return { root, kind: kind ?? 'major' };
 }
 

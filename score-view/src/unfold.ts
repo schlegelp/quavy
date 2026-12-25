@@ -161,7 +161,7 @@ function removeRepeatSigns(measure: Element) {
     }
 }
 
-export interface Unfolded {
+interface Unfolded {
     xml: string;
     /** For every bar shown, the bar of the original score (counted from 0). */
     order: number[];

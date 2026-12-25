@@ -1,11 +1,11 @@
 /** Writes chords to strum on guitar or ukulele: how to hold them, when to strum, and the part in the file. */
-import { barLength, beamAgain, closestLength, type Event, insert, isRest, midiOfLine, put, QUARTER, readBar, setLength, setPitch, silence, writeBar } from './bar';
-import { beatOf, chordAt, kinds, spell, tidy } from './chords';
-import { type Chord, type Kind, type Pattern, type Placed, type StringInstrument, STRUMMING, type Strumming } from './messages';
+import { barLength, beamAgain, closestLength, type Event, insert, isRest, midiOfLine, put, QUARTER, readBar, setLength, setPitch, silence, steps, unitsOf, writeBar } from './bar';
+import { beatOf, chordAt, kinds, moveChord, printedChords, spell, tidy } from './chords';
+import { type Chord, type Kind, OLD_STRUMMING, type Pattern, type Placed, type StringInstrument, STRUMMING, type Strumming } from './messages';
 import { isStrummed, parseScore, strummingField, writeScore } from './score';
-import { beamBeatIn, fifthsIn, readTime, type State, stateAfter, stateAtStart } from './signs';
-import { instruments, setProgram } from './strings';
-import { all, child, children, make, textOf } from './xml';
+import { beamBeatIn, fifthsIn, readTime, type State, statesIn, trebleClef } from './signs';
+import { instruments, partEntry, setProgram } from './strings';
+import { all, child, children, make } from './xml';
 
 // ------------------------------------------------------- Holding a chord
 
@@ -69,7 +69,7 @@ export function effortOf(chords: Placed[], instrument: StringInstrument, semiton
         // Close enough, whatever the time signature.
         const bars = next.bar - bar + (next.at - at) / (4 * QUARTER);
         if (!chord) continue;
-        sum += bars * shapeFor({ ...chord, root: (chord.root + semitones + 12) % 12 }, instrument).effort;
+        sum += bars * shapeFor(moveChord(chord, semitones)!, instrument).effort;
         length += bars;
     }
     return length ? sum / length : 0;
@@ -157,7 +157,7 @@ function harmonyFor(parent: Element, chord: Chord, { frets, barre }: Shape, fift
     harmony.setAttribute('print-frame', 'yes');
     const { step, alter } = spell(chord.root, fifths);
     const root = make(harmony, 'root');
-    root.append(make(root, 'root-step', 'CDEFGAB'[step]));
+    root.append(make(root, 'root-step', steps[step]));
     if (alter) root.append(make(root, 'root-alter', String(alter)));
     const kind = make(harmony, 'kind', chord.kind);
     kind.setAttribute('text', kinds[chord.kind].sign);
@@ -209,8 +209,7 @@ function strumBar(measure: Element, melody: Element, bar: number, chords: Placed
             // Some lengths need two notes with a tie.
             for (let start = at * GRID; start < end; ) {
                 const kind = closestLength(end - start);
-                const event: Event = { start, length: 0, notes: [make(measure, 'note')], isGrace: false };
-                setLength(event, kind);
+                const event: Event = { start, length: unitsOf(kind), notes: [], isGrace: false };
                 // Less than any note is only the end of a badly read bar.
                 const isLast = end - start - event.length < QUARTER / 16;
                 const tie = { back: start > at * GRID, on: !isLast };
@@ -244,30 +243,22 @@ export function addStrumming(doc: Document, instrument: StringInstrument, { patt
     writeField(score, pattern);
 
     const entry = child(list, 'score-part')!;
-    const name = instrument === 'guitar' ? 'Guitar' : 'Ukulele';
     for (const el of [child(entry, 'part-name'), ...all(entry, 'instrument-name')]) if (el) el.textContent = 'Melody';
     setProgram(entry, 0);
-    const own = make(list, 'score-part');
     const part = make(score, 'part');
-    for (const el of [own, part]) el.setAttribute('id', 'strum');
-    const sound = make(own, 'score-instrument');
-    sound.setAttribute('id', 'strum-I1');
-    sound.append(make(sound, 'instrument-name', name));
-    own.append(make(own, 'part-name', name), sound);
-    setProgram(own, instruments[instrument].program);
-    list.insertBefore(own, entry);
+    part.setAttribute('id', 'strum');
+    list.insertBefore(partEntry(list, 'strum', instrument), entry);
 
     const inOrder = tidy(chords);
-    let state: State = new Map();
-    for (const [i, measure] of children(melody, 'measure').entries()) {
-        const now = new Map([...state, ...stateAtStart(measure)]);
-        state = stateAfter(state, measure);
+    const measures = children(melody, 'measure');
+    const states = statesIn(measures);
+    for (const [i, measure] of measures.entries()) {
         const copy = make(part, 'measure');
         for (const { name, value } of [...measure.attributes]) copy.setAttribute(name, value);
-        strumBar(copy, measure, i, inOrder, pattern, instrument, now);
+        strumBar(copy, measure, i, inOrder, pattern, instrument, states[i]);
         for (const el of [...children(measure, 'attributes')].reverse()) {
             const attributes = el.cloneNode(true) as Element;
-            if (i === 0) for (const clef of children(attributes, 'clef')) clef.replaceChildren(make(clef, 'sign', 'G'), make(clef, 'line', '2'), ...(instrument === 'guitar' ? [make(clef, 'clef-octave-change', '-1')] : []));
+            if (i === 0) for (const clef of children(attributes, 'clef')) clef.replaceChildren(...trebleClef(clef, instruments[instrument].octaves).children);
             copy.prepend(attributes);
         }
         for (const barline of children(measure, 'barline')) {
@@ -282,21 +273,15 @@ export function addStrumming(doc: Document, instrument: StringInstrument, { patt
 
 /** Reads back what addStrumming() has written. Null for other files. */
 export function readStrumming(source: string): Strumming | null {
+    // Most files have none, and reading a long one takes a while.
+    if (![STRUMMING, OLD_STRUMMING].some(name => source.includes(name))) return null;
     const { doc, bars } = parseScore(source);
     if (!isStrummed(doc.documentElement)) return null;
     const pattern = strummingField(doc.documentElement)!.textContent?.trim();
-    const chords: Placed[] = [];
+    const chords = printedChords([bars[0]]);
+    // Names are written again in each bar. Where there is a rest, there is no chord.
     for (const [bar, measure] of bars[0].entries()) {
-        const { voices, extras } = readBar(measure);
-        // Names are written again in each bar. Where there is a rest, there is no chord.
-        for (const { start, notes } of voices.flatMap(v => v.events)) if (notes.length && notes.every(isRest)) chords.push({ bar, at: start, chord: null });
-        for (const { at, node } of extras) {
-            const harmony = node as Element;
-            if (harmony.tagName !== 'harmony') continue;
-            const root = child(harmony, 'root')!;
-            const pitch = midiOfLine('CDEFGAB'.indexOf(textOf(root, 'root-step'))) + (Number(textOf(root, 'root-alter')) || 0);
-            chords.push({ bar, at, chord: { root: (pitch + 12) % 12, kind: textOf(harmony, 'kind') as Kind } });
-        }
+        for (const { start, notes } of readBar(measure).voices.flatMap(v => v.events)) if (notes.length && notes.every(isRest)) chords.push({ bar, at: start, chord: null });
     }
     return { pattern: patterns.find(p => p === pattern) ?? 'folk', chords: tidy(chords) };
 }
@@ -304,7 +289,7 @@ export function readStrumming(source: string): Strumming | null {
 /** Puts another chord in one place, up to the next change or the end of the bar. Without "chord", the one before goes on. */
 export function changeChord(chords: Placed[], bar: number, at: number, length: number, chord?: Chord | null): Placed[] {
     const others = chords.filter(p => p.bar !== bar || p.at < at || p.at >= at + length);
-    const before = chordAt(chords.filter(p => p.bar < bar || (p.bar === bar && p.at < at)), bar, at);
+    const before = chordAt(chords, bar, at - 1);
     // The next bars stay as they are.
     return tidy([...others.filter(p => p.bar !== bar + 1 || p.at), { bar, at, chord: chord === undefined ? before : chord }, { bar: bar + 1, at: 0, chord: chordAt(chords, bar + 1, 0) }]);
 }

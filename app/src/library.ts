@@ -101,10 +101,26 @@ async function readPiece(id: string): Promise<Piece | null> {
     }
 }
 
-/** Takes in a piece whose folder has just been put into the library. */
-export async function addFolder(id: string): Promise<void> {
-    const piece = await readPiece(id);
-    if (piece) pieces.set([...allPieces().filter(p => p.id !== id), piece]);
+/** Moves folders of pieces from elsewhere into the library. "found" has their details by their ids, or null to make new ones from the score. Returns how many could be read. */
+export async function addFolders(from: string, found: Map<string, Details | null>): Promise<number> {
+    const moved: string[] = [];
+    const added: Piece[] = [];
+    try {
+        for (const [id, details] of found) {
+            const file = `${from}/${id}/details.json`;
+            if (details) storage.write(file, JSON.stringify(details, null, 2));
+            else storage.removeFile(file);
+            // Left over from a piece that could not be read.
+            storage.removeFolder(folder(id));
+            storage.moveFolder(`${from}/${id}`, folder(id));
+            moved.push(id);
+        }
+    } finally {
+        // Also those that came before an error. All at once, because the lists on the screen are sorted again each time.
+        added.push(...(await Promise.all(moved.map(readPiece))).filter(p => p !== null));
+        pieces.set([...allPieces().filter(p => !moved.includes(p.id)), ...added]);
+    }
+    return added.length;
 }
 
 function describe(xml: string, fallback: string) {

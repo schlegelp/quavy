@@ -64,7 +64,7 @@ export class Ear {
         this.frame = this.hop / this.rate;
         this.filter = lowPass(this.shrink);
         this.tail = new Float32Array(this.filter.length - 1);
-        this.makeBands(this.rate);
+        this.makeBands();
     }
 
     /** Takes the next sound, calls "step" for each new moment and gives its last result, or null if there was none. */
@@ -132,8 +132,8 @@ export class Ear {
     }
 
     /** One band per semitone, wide enough for the resolution of the spectrum. */
-    private makeBands(rate: number) {
-        const width = rate / SIZE;
+    private makeBands() {
+        const width = this.rate / SIZE;
         for (let b = 0; b < BANDS; b++) {
             const centre = frequency(LOWEST + b);
             const reach = Math.max(centre * 0.0595, 1.5 * width);

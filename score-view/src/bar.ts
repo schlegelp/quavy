@@ -236,6 +236,8 @@ export function closestLength(duration: number): Length {
     return { kind: '64th', dots: 0, isTriplet: false };
 }
 
+export const unitsOf = ({ kind, dots }: Length) => Math.round(plain(kind, dots));
+
 export function readLength(event: Event): Length {
     const note = event.notes[0];
     // A rest for a whole bar is often written as a whole rest, also in 3/4.

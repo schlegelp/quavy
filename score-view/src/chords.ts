@@ -1,8 +1,8 @@
 /** Works out which chords go with a piece, from the names printed in it or from its notes. */
-import { barLength, type Event, isRest, midiOf, QUARTER, readBar, steps } from './bar';
+import { barLength, type Event, isRest, midiOf, midiOfLine, QUARTER, readBar, steps } from './bar';
 import type { Chord, Kind, Placed } from './messages';
 import { mayBeShort } from './score';
-import { barLengthIn, fifthsIn, readTime, type State, stateAfter, stateAtStart } from './signs';
+import { barLengthIn, fifthsIn, readTime, stateAtStart, statesIn } from './signs';
 import { child, textOf } from './xml';
 
 /** The sign is what musicians write after the root. "notes" counts semitones from the root. */
@@ -20,6 +20,9 @@ const isSame = (a: Chord | null, b: Chord | null) => a?.root === b?.root && a?.k
 export const notesOf = ({ root, kind }: Chord) => kinds[kind].notes.map(n => (root + n) % 12);
 const inOctave = (n: number) => ((n % 12) + 12) % 12;
 export const moveChord = (chord: Chord | null, semitones: number): Chord | null => chord && { ...chord, root: inOctave(chord.root + semitones) };
+
+/** The seven notes of a key are seven fifths in a row, from the one below its first step. */
+export const isInKey = (note: number, fifths: number) => inOctave(note * 7 - fifths + 1) < 7;
 
 /** The name of a note, counted from C, that fits the key best. */
 export function spell(pitch: number, fifths: number): { step: number; alter: number } {
@@ -69,7 +72,7 @@ function closestKind(name: string): Kind | null {
     return 'major';
 }
 
-function printedChords(parts: Element[][]): Placed[] {
+export function printedChords(parts: Element[][]): Placed[] {
     const found: Placed[] = [];
     for (const measures of parts) {
         for (const [bar, measure] of measures.entries()) {
@@ -80,7 +83,7 @@ function printedChords(parts: Element[][]): Placed[] {
                 const kind = closestKind(textOf(harmony, 'kind'));
                 const step = root ? steps.indexOf(textOf(root, 'root-step')) : -1;
                 if (kind && step < 0) continue;
-                const pitch = [0, 2, 4, 5, 7, 9, 11][step] + (Number(root && textOf(root, 'root-alter')) || 0);
+                const pitch = midiOfLine(step) + (Number(root && textOf(root, 'root-alter')) || 0);
                 found.push({ bar, at: Math.max(0, at + (Number(textOf(harmony, 'offset')) || 0)), chord: kind && { root: inOctave(pitch), kind } });
             }
         }
@@ -115,12 +118,10 @@ function fit({ weights, bass, fifths }: Beat, chord: Chord): number {
     const notes = notesOf(chord);
     const inside = notes.reduce((a, n) => a + weights[n], 0) / sum;
     const heard = notes.filter(n => weights[n] > 0.1 * sum).length / notes.length;
-    // The seven notes of a key are seven fifths in a row, from the one below its first step.
-    const isInKey = notes.every(n => ((((n * 7) % 12) - fifths + 1 + 24) % 12) < 7);
     const lowest = bass === chord.root ? 0.35 : bass !== null && notes.includes(bass) ? 0.05 : -0.2;
     // A single short note says little.
     const certainty = sum / (sum + 0.6);
-    return certainty * (2 * inside - 1 + 0.4 * heard + lowest + (isInKey ? 0.15 : 0) - RARE[chord.kind]);
+    return certainty * (2 * inside - 1 + 0.4 * heard + lowest + (notes.every(n => isInKey(n, fifths)) ? 0.15 : 0) - RARE[chord.kind]);
 }
 
 /** Two beats in 6/8, four in 4/4 and in 2/2. */
@@ -129,10 +130,7 @@ export const beatOf = ({ beats, beatType }: { beats: number; beatType: number })
 
 function findChords(parts: Element[][]): Placed[] {
     const beats: Beat[] = [];
-    let state: State = new Map();
-    for (const [bar, first] of parts[0].entries()) {
-        const now = new Map([...state, ...stateAtStart(first)]);
-        state = stateAfter(state, first);
+    for (const [bar, now] of statesIn(parts[0]).entries()) {
         const time = readTime(now);
         const size = beatOf(time);
         const full = (time.beats * QUARTER * 4) / time.beatType;

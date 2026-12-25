@@ -88,7 +88,7 @@ describe('adding a copy of a library', () => {
         const strange = copy.checkDetails({ title: 'T', composer: 5, instrument: 'drum', collections: 'x', added: 'never', scan: { photos: 1e9 }, settings: { tempo: 1e9, zoom: 'big', layout: 'odd' }, id: 'other', evil: true });
         expect(strange).toMatchObject({ title: 'T', composer: '', instrument: 'piano', collections: [] });
         expect(strange!.settings).toEqual({ ...defaultSettings });
-        expect(strange).not.toHaveProperty('scan');
+        expect(strange!.scan).toBeUndefined();
         expect(strange).not.toHaveProperty('evil');
         expect(copy.checkDetails({ composer: 'x' })).toBeNull();
         expect(copy.checkDetails(null)).toBeNull();

@@ -5,6 +5,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -24,12 +25,12 @@ internal object LibraryCopy {
   fun write(root: File, to: OutputStream) {
     val files = root.walk().filter { it.isFile && known.matches(it.relativeTo(root).path) }.toList()
     ZipOutputStream(to.buffered()).use { zip ->
-      // Photos and scores are compressed already.
-      zip.setLevel(1)
       zip.putNextEntry(ZipEntry(MARK))
       zip.write(JSONObject().put("version", 1).put("files", files.size).toString().toByteArray())
       zip.closeEntry()
       for (file in files) {
+        // Photos and scores are compressed already.
+        zip.setLevel(if (file.extension == "jpg" || file.extension == "mxl") Deflater.NO_COMPRESSION else Deflater.DEFAULT_COMPRESSION)
         zip.putNextEntry(ZipEntry(file.relativeTo(root).path))
         file.inputStream().use { it.copyTo(zip) }
         zip.closeEntry()

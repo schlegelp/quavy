@@ -8,6 +8,7 @@ import { hasStrings, type Instrument, type PlaySettings, type StringInstrument, 
 import { all, child, children, make, textOf } from './xml';
 
 interface Properties {
+    name: string;
     /** The open strings as MIDI numbers, starting with string 1. */
     tuning: number[];
     /** Octaves between the notes as they are usually printed and as they sound. */
@@ -17,9 +18,9 @@ interface Properties {
 }
 
 export const instruments: Record<StringInstrument, Properties> = {
-    guitar: { tuning: [64, 59, 55, 50, 45, 40], octaves: -1, program: 24 },
+    guitar: { name: 'Guitar', tuning: [64, 59, 55, 50, 45, 40], octaves: -1, program: 24 },
     // The fourth string is higher than the third. There is no ukulele among the usual sounds.
-    ukulele: { tuning: [69, 64, 60, 67], octaves: 0, program: 24 }
+    ukulele: { name: 'Ukulele', tuning: [69, 64, 60, 67], octaves: 0, program: 24 }
 };
 
 const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -140,6 +141,18 @@ export function setProgram(part: Element, program: number) {
     }
     remove(midi, 'midi-program');
     midi.append(make(midi, 'midi-program', String(program + 1)));
+}
+
+/** The entry of a part for one of these instruments, for the list at the top of the file. */
+export function partEntry(list: Element, id: string, instrument: StringInstrument): Element {
+    const { name, program } = instruments[instrument];
+    const entry = make(list, 'score-part');
+    entry.setAttribute('id', id);
+    const sound = make(entry, 'score-instrument');
+    sound.append(make(sound, 'instrument-name', name));
+    entry.append(make(entry, 'part-name', name), sound);
+    setProgram(entry, program);
+    return entry;
 }
 
 /**
@@ -307,13 +320,12 @@ function staffDetails(parent: Element, staff: number, tuning: number[]): Element
     return details;
 }
 
-/** Sound and staves, which alphaTab does not take from the file the way we need them. */
+/** The staves, which alphaTab does not take from the file the way we need them. */
 export function setInstrument(score: alphaTab.model.Score, instrument: Instrument, staves: PlaySettings['staves'] = 'both') {
     const isStrings = hasStrings(instrument);
     // Rests would run through the numbers of other voices. See also the player's settings.
     score.stylesheet.tabConfig.rests = { isVisible: false };
     for (const track of score.tracks) {
-        if (isStrings) track.playbackInfo.program = instruments[instrument].program;
         for (const staff of track.staves) {
             const hasTablature = isStrings && !staff.isPercussion;
             // For strings, the number of lines was only a way to tell the number of strings.

@@ -8,37 +8,33 @@ import { chordsOf, moveChord } from './chords';
 import { findPositions, handFor, LAST_FRET, type Times } from './fingering';
 import type { Arrangement, Key, StringInstrument, Strumming, Version } from './messages';
 import { parseScore, writeScore } from './score';
-import { beamBeatIn, fifthsIn, readTime, semitonesIn, type State, stateAfter, stateAtStart, writeSign } from './signs';
-import { instruments, setProgram } from './strings';
+import { beamBeatIn, fifthsIn, readTime, semitonesIn, type State, statesIn, trebleClef, writeSign } from './signs';
+import { instruments, partEntry } from './strings';
 import { addStrumming, effortOf } from './strum';
 import { suggestTempo } from './tempo';
 import { all, child, children, make, textOf } from './xml';
 
 /** What the music is arranged for. */
 interface Target {
-    name: string;
     tuning: number[];
-    program: number;
     lowest: number;
     highest: number;
     /** With as many open strings as possible: the numbers of flats (below zero) and sharps from which to which a key is easy. */
     easyKeys: Record<'major' | 'minor', [number, number]>;
-    /** A small 8 below the clef tells that the notes sound an octave lower than on a piano. */
-    hasLowClef: boolean;
     /** Results of handFor(), by the notes. */
     hands: Map<string, number | null>;
 }
 
-function target(instrument: StringInstrument, frets: number, rest: Pick<Target, 'name' | 'easyKeys' | 'hasLowClef'>): Target {
-    const { tuning, program } = instruments[instrument];
-    return { ...rest, tuning, program, lowest: Math.min(...tuning), highest: Math.max(...tuning) + frets, hands: new Map() };
+function target(instrument: StringInstrument, frets: number, easyKeys: Target['easyKeys']): Target {
+    const { tuning } = instruments[instrument];
+    return { easyKeys, tuning, lowest: Math.min(...tuning), highest: Math.max(...tuning) + frets, hands: new Map() };
 }
 
 const targets: Record<StringInstrument, Target> = {
     // C, G, D, A and E major; D, A and E minor.
-    guitar: target('guitar', LAST_FRET, { name: 'Guitar', easyKeys: { major: [0, 4], minor: [-1, 1] }, hasLowClef: true }),
+    guitar: target('guitar', LAST_FRET, { major: [0, 4], minor: [-1, 1] }),
     // F, C, G, D and A major; G, D, A and E minor. Small ones have only 12 frets.
-    ukulele: target('ukulele', 12, { name: 'Ukulele', easyKeys: { major: [-1, 3], minor: [-2, 1] }, hasLowClef: false })
+    ukulele: target('ukulele', 12, { major: [-1, 3], minor: [-2, 1] })
 };
 
 // ----------------------------------------------------------- Taking apart
@@ -545,27 +541,7 @@ function signsFromOthers(own: Extra[], others: Element[]): Extra[] {
     return result;
 }
 
-function describePart(doc: Document, part: Element, { name, program }: Target) {
-    const [list] = all(doc.documentElement, 'part-list');
-    if (!list) return;
-    const entry = make(list, 'score-part');
-    entry.setAttribute('id', part.getAttribute('id') ?? 'P1');
-    const instrument = make(entry, 'score-instrument');
-    instrument.append(make(instrument, 'instrument-name', name));
-    entry.append(make(entry, 'part-name', name), instrument);
-    setProgram(entry, program);
-    list.replaceChildren(entry);
-}
-
-/** The notes are in the file as they sound. */
-function clefFor(parent: Element, { hasLowClef }: Pick<Target, 'hasLowClef'>): Element {
-    const clef = make(parent, 'clef');
-    clef.append(make(clef, 'sign', 'G'), make(clef, 'line', '2'));
-    if (hasLowClef) clef.append(make(clef, 'clef-octave-change', '-1'));
-    return clef;
-}
-
-/** "semitones" is null for the key that suits the instrument best. The two versions can lie in different octaves. "mark" is the speed mark printed on the page, for scans. "strumming" has what the user has chosen for chords to strum, in the original key. */
+/** "semitones" is null for the key that suits the instrument best. The versions can lie in different octaves. "mark" is the speed mark printed on the page, for scans. "strumming" has what the user has chosen for chords to strum, in the original key. */
 export function arrange(source: string, instrument: StringInstrument, version: Version, semitones: number | null, mark = '', strumming?: Strumming): Arrangement {
     const target = targets[instrument];
     const score = parseScore(source);
@@ -581,11 +557,8 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     for (const measures of parts) soundAsWritten(measures);
     // Before the notes change.
     const strummed = version === 'strum' && (strumming ?? { pattern: 'folk', chords: chordsOf(parts) });
-    let state: State = new Map();
-    const bars = parts[0].map((first, i) => {
-        const now = new Map([...state, ...stateAtStart(first)]);
-        state = stateAfter(state, first);
-        const bar = takeApart(parts.map(measures => measures[i]), staves, now);
+    const bars = statesIn(parts[0]).map((state, i) => {
+        const bar = takeApart(parts.map(measures => measures[i]), staves, state);
         if (version === 'simple') simplify(bar);
         return bar;
     });
@@ -628,11 +601,13 @@ export function arrange(source: string, instrument: StringInstrument, version: V
         // The names of the chords go to the strummed part.
         if (strummed) remove(measure, 'harmony');
     }
-    writeSign(parts[0][0], clefFor(part, strummed ? { hasLowClef: false } : target), null);
+    // The notes are in the file as they sound.
+    writeSign(parts[0][0], trebleClef(part, strummed ? 0 : instruments[instrument].octaves), null);
     if (mark) parts[0][0].prepend(wordsFor(part, mark));
     for (const other of score.parts) if (other !== part) other.remove();
     part.replaceChildren(...parts[0]);
-    describePart(score.doc, part, target);
+    const [list] = all(score.doc.documentElement, 'part-list');
+    list?.replaceChildren(partEntry(list, part.getAttribute('id') ?? 'P1', instrument));
     if (strummed) addStrumming(score.doc, instrument, { ...strummed, chords: strummed.chords.map(p => ({ ...p, chord: moveChord(p.chord, chosenKey.semitones) })) });
     return { xml: writeScore(score.doc), keys, semitones: chosenKey.semitones, tempo, ...(strumming && strummed && { strumming }) };
 }
