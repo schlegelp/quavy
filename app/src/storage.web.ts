@@ -5,6 +5,7 @@ export const storage = {
     folders: (path: string) => [
         ...new Set([...files.keys()].filter(f => f.startsWith(`${path}/`)).map(f => f.slice(path.length + 1).split('/')[0]))
     ],
+    uri: (path: string): string => path,
     read: async (path: string) => files.get(path) ?? null,
     // Only for photos, and scanning needs the engine, which browsers don't have.
     readBase64: async (_path: string): Promise<string | null> => null,

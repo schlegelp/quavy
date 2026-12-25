@@ -1,35 +1,24 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useKeepAwake } from 'expo-keep-awake';
-import { router, Stack } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { engine, type Photo } from '../../modules/clefcatch-engine';
 import { Button } from '../Button';
 import { messageOf, tell } from '../dialogs';
-import { addScan } from '../library';
+import { addScan, photosOf, removePiece, usePiece } from '../library';
+import { readWaiting } from '../reader';
 import { colours, inputStyle } from '../theme';
 
+/** With the id of a piece that could not be read, its photos can be changed and read again. */
 export default function Scan() {
+    const { id } = useLocalSearchParams<{ id?: string }>();
+    const old = usePiece(id ?? '');
     const insets = useSafeAreaInsets();
-    const [photos, setPhotos] = useState<Photo[]>([]);
-    const [title, setTitle] = useState('');
-    /** From 0 to 1 while reading, otherwise null. */
-    const [progress, setProgress] = useState<number | null>(null);
-    const isReading = progress !== null;
-    /** Checking a photo takes a moment. Until all are there, reading would miss some. */
+    const [photos, setPhotos] = useState<Photo[]>(() => (old?.scan ? photosOf(old.id, old.scan) : []));
+    const [title, setTitle] = useState(old?.title ?? '');
+    /** Copying and checking photos takes a moment. Until all are there, reading would miss some. */
     const [isAdding, setAdding] = useState(false);
-
-    useEffect(() => {
-        const events = engine?.addListener('progress', ({ share }) => setProgress(share));
-        return () => events?.remove();
-    }, []);
-    useEffect(() => {
-        if (!isReading) return;
-        // Going back would lose the result, so ignore the back button for now.
-        const back = BackHandler.addEventListener('hardwareBackPress', () => true);
-        return () => back.remove();
-    }, [isReading]);
 
     const add = async (from: 'camera' | 'photos') => {
         try {
@@ -65,35 +54,23 @@ export default function Scan() {
     };
 
     const read = async () => {
-        setProgress(0);
+        setAdding(true);
         try {
-            const { musicXml, ...scan } = await engine!.read(photos);
-            const name = title.trim() || `Scan of ${new Date().toLocaleDateString()}`;
-            const piece = await addScan(musicXml, name, photos.map(p => p.uri), { photos: photos.length, turns: photos.map(p => p.turns), ...scan });
-            router.replace({ pathname: '/piece/[id]', params: { id: piece.id } });
+            await addScan(photos, { title: title.trim() || `Scan of ${new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`, composer: old?.composer ?? '', tags: old?.tags ?? [] });
+            if (old) removePiece(old.id);
         } catch (error) {
-            setProgress(null);
-            await tell('Could not read the music', messageOf(error));
+            setAdding(false);
+            await tell('Could not keep the photos', messageOf(error));
+            return;
         }
+        router.dismissTo('/');
+        // This goes on after the screen is closed.
+        readWaiting().catch(error => tell('Could not read the music', messageOf(error)));
     };
 
     const sides = { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: 24 + insets.bottom };
-    if (progress !== null) {
-        return (
-            <View style={[styles.reading, sides]}>
-                <Stack.Screen options={{ headerBackVisible: false, gestureEnabled: false }} />
-                <StayAwake />
-                <Text style={styles.title}>Reading the music…</Text>
-                <View style={styles.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}>
-                    <View style={[styles.bar, { width: `${progress * 100}%` }]} />
-                </View>
-                <Text style={styles.hint}>This can take a minute or more per page. Please keep the app open.</Text>
-            </View>
-        );
-    }
     return (
         <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.form, sides]}>
-            <Stack.Screen options={{ headerBackVisible: true, gestureEnabled: true }} />
             <Text style={styles.hint}>
                 {photos.length
                     ? 'Turn photos that are not upright. All pages together become one piece, in this order.'
@@ -131,11 +108,6 @@ export default function Scan() {
     );
 }
 
-function StayAwake() {
-    useKeepAwake();
-    return null;
-}
-
 interface PageProps {
     number: number;
     photo: Photo;
@@ -164,7 +136,6 @@ function Page({ number, photo, onTurn, onRemove }: PageProps) {
 const styles = StyleSheet.create({
     form: { paddingTop: 16, gap: 14 },
     hint: { fontSize: 15, lineHeight: 22, color: colours.quiet },
-    title: { fontSize: 20, fontWeight: '600', color: colours.text },
     pages: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
     page: { width: 156, borderRadius: 10, borderWidth: 1, borderColor: colours.line, backgroundColor: '#fff', overflow: 'hidden' },
     frame: { height: 200, alignItems: 'center', justifyContent: 'center', backgroundColor: colours.panel },
@@ -172,8 +143,5 @@ const styles = StyleSheet.create({
     photo: { width: 154, height: 154 },
     actions: { flexDirection: 'row' },
     action: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
-    actionText: { fontSize: 15, color: colours.accent },
-    reading: { flex: 1, justifyContent: 'center', gap: 20 },
-    track: { height: 8, borderRadius: 4, backgroundColor: colours.line, overflow: 'hidden' },
-    bar: { height: 8, backgroundColor: colours.accent }
+    actionText: { fontSize: 15, color: colours.accent }
 });

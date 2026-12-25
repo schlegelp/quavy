@@ -47,6 +47,8 @@ class EngineModule : Module() {
   /** Reading needs a lot of memory, so never do it twice at the same time. */
   private val reading = Mutex()
 
+  @Volatile private var isStopped = false
+
   override fun definition() = ModuleDefinition {
     Name("ClefcatchEngine")
     Events("progress")
@@ -62,16 +64,23 @@ class EngineModule : Module() {
     AsyncFunction("read") Coroutine { photos: List<Photo> ->
       withContext(Dispatchers.Default) {
         reading.withLock {
+          isStopped = false
           val start = System.nanoTime()
           val score = Native.read(
             models().path,
             photos.map { pathOf(it.uri) }.toTypedArray(),
             photos.map { it.turns }.toIntArray()
-          ) { share -> sendEvent("progress", mapOf("share" to share)) }
+          ) { share ->
+            // The engine passes this on, and gives up.
+            if (isStopped) throw CodedException("Reading was stopped.")
+            sendEvent("progress", mapOf("share" to share))
+          }
           mapOf("musicXml" to score, "seconds" to (System.nanoTime() - start) / 1e9, "peakMemoryMb" to peakMemoryMb())
         }
       }
     }
+
+    Function("stop") { isStopped = true }
   }
 
   private fun pathOf(uri: String) = Uri.parse(uri).path ?: uri

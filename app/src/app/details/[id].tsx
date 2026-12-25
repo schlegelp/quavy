@@ -6,6 +6,8 @@ import { goBack, sharePiece } from '../../actions';
 import { Button } from '../../Button';
 import { ask, messageOf, tell } from '../../dialogs';
 import { changePiece, type Piece, removePiece, restoreOriginal, usePiece } from '../../library';
+import { readAgain, stopReading } from '../../reader';
+import { ReadingStatus } from '../../ReadingStatus';
 import { colours, inputStyle } from '../../theme';
 
 export default function DetailsScreen() {
@@ -20,14 +22,12 @@ function Form({ piece }: { piece: Piece }) {
     const [composer, setComposer] = useState(piece.composer);
     const [tags, setTags] = useState(piece.tags.join(', '));
 
-    const save = () => {
+    const save = () =>
         changePiece(piece.id, {
             title: title.trim() || piece.title,
             composer: composer.trim(),
             tags: [...new Set(tags.split(',').map(tag => tag.trim().replace(/^#/, '')).filter(Boolean))]
         });
-        goBack();
-    };
     const restore = async () => {
         if (!(await ask('Undo all corrections?', 'The score goes back to how it was first read or imported.', 'Undo all', true))) return;
         try {
@@ -39,6 +39,7 @@ function Form({ piece }: { piece: Piece }) {
     const remove = async () => {
         if (await ask('Delete this piece?', `“${piece.title}” will be removed from this phone.`, 'Delete', true)) {
             removePiece(piece.id);
+            stopReading(piece.id);
             goBack();
         }
     };
@@ -52,16 +53,30 @@ function Form({ piece }: { piece: Piece }) {
                 { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: 24 + insets.bottom }
             ]}
         >
+            {piece.unread && (
+                <View style={styles.field}>
+                    <ReadingStatus piece={piece} />
+                    <Text style={styles.label}>
+                        {piece.unread.problem ?? 'This takes about half a minute per page. You can fill in the details or play something else meanwhile. Please keep the app open.'}
+                    </Text>
+                </View>
+            )}
             <Field label="Title" value={title} onChange={setTitle} />
             <Field label="Composer" value={composer} onChange={setComposer} />
             <Field label="Tags, separated by commas" value={tags} onChange={setTags} />
-            <Button kind="main" label="Save" onPress={save} />
+            <Button kind="main" label="Save" onPress={() => { save(); goBack(); }} />
             <View style={styles.gap} />
-            <Button label="Correct the notes" onPress={() => router.push({ pathname: '/correct/[id]', params: { id: piece.id } })} />
+            {piece.unread?.problem && (
+                <>
+                    <Button label="Check the photos" onPress={() => { save(); router.push({ pathname: '/scan', params: { id: piece.id } }); }} />
+                    <Button label="Try again" onPress={() => readAgain(piece.id).catch(error => tell('Could not read the music', messageOf(error)))} />
+                </>
+            )}
+            {!piece.unread && <Button label="Correct the notes" onPress={() => router.push({ pathname: '/correct/[id]', params: { id: piece.id } })} />}
             {piece.corrected && <Button label="Undo all corrections" onPress={() => void restore()} />}
-            <Button label="Share as MusicXML" onPress={() => void sharePiece(piece)} />
+            {!piece.unread && <Button label="Share as MusicXML" onPress={() => void sharePiece(piece)} />}
             <Button kind="danger" label="Delete" onPress={() => void remove()} />
-            {piece.scan && (
+            {piece.scan?.seconds !== undefined && (
                 <Text style={styles.label}>
                     Read from {piece.scan.photos} {piece.scan.photos === 1 ? 'photo' : 'photos'} in {Math.round(piece.scan.seconds)} seconds, using up
                     to {piece.scan.peakMemoryMb} MB of memory.

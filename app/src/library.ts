@@ -6,6 +6,7 @@
 import type { PlaySettings } from '@clefcatch/score-view/messages';
 import { readHeader, readMusicXml, writeMxl } from '@clefcatch/score-view/musicxml';
 import { useSyncExternalStore } from 'react';
+import type { Photo } from '../modules/clefcatch-engine';
 import { storage } from './storage';
 
 export interface Details {
@@ -18,10 +19,18 @@ export interface Details {
     /** For pieces read from photos. */
     scan?: {
         photos: number;
-        seconds: number;
-        peakMemoryMb: number;
+        /** Missing until the music has been read. */
+        seconds?: number;
+        peakMemoryMb?: number;
         /** Quarter turns that make each photo upright. Missing in scans from before corrections were possible. */
         turns?: number[];
+    };
+    /** Only while the music has not been read from the photos yet. There is no score then. */
+    unread?: {
+        /** How often reading was started. */
+        tries: number;
+        /** Why it failed. Without a problem, the piece is waiting or being read. */
+        problem?: string;
     };
     /** True once the user has corrected the score. The first version is then kept next to it. */
     corrected?: boolean;
@@ -53,7 +62,7 @@ export function usePieces(): Piece[] | null {
 
 export const usePiece = (id: string) => usePieces()?.find(p => p.id === id);
 
-export const hasPieces = () => !!pieces?.length;
+export const allPieces = (): readonly Piece[] => pieces ?? [];
 
 const folder = (id: string) => `library/${id}`;
 const text = (data: Uint8Array) => new TextDecoder().decode(data);
@@ -96,9 +105,8 @@ function describe(xml: string, fallback: string) {
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-function create(id: string, xml: string, details: Omit<Details, 'added'>): Piece {
+function create(id: string, details: Omit<Details, 'added'>): Piece {
     const piece: Piece = { id, ...details, added: new Date().toISOString() };
-    storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
     save(piece);
     set([...(pieces ?? []), piece]);
     return piece;
@@ -108,19 +116,29 @@ function create(id: string, xml: string, details: Omit<Details, 'added'>): Piece
 export function addPiece(data: Uint8Array, fileName: string, tags: string[] = []): Piece {
     const xml = readMusicXml(data);
     const name = fileName.replace(/\.(mxl|musicxml|xml)$/i, '').replace(/_+/g, ' ').trim();
-    return create(newId(), xml, { ...describe(xml, name || 'Untitled'), tags });
+    const id = newId();
+    storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
+    return create(id, { ...describe(xml, name || 'Untitled'), tags });
 }
 
-/** Adds a piece that was read from photos, and keeps the photos with it. */
-export async function addScan(xml: string, title: string, photos: string[], scan: Details['scan']): Promise<Piece> {
+/** Adds a piece that is still to be read from these photos, and keeps the photos with it. */
+export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 'composer' | 'tags'>): Promise<Piece> {
     const id = newId();
     try {
-        for (const [i, uri] of photos.entries()) await storage.copyIn(uri, `${folder(id)}/photo-${i + 1}.jpg`);
-        return create(id, xml, { title, composer: '', tags: [], scan });
+        for (const [i, { uri }] of photos.entries()) await storage.copyIn(uri, photoPath(id, i + 1));
+        return create(id, { ...details, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
     } catch (error) {
         storage.removeFolder(folder(id));
         throw error;
     }
+}
+
+/** Adds the score to a scanned piece, unless the user has deleted the piece meanwhile. */
+export function finishScan(id: string, xml: string, result: { seconds: number; peakMemoryMb: number }) {
+    const piece = pieces?.find(p => p.id === id);
+    if (!piece?.scan) return;
+    storage.write(`${folder(id)}/score.mxl`, writeMxl(xml));
+    changePiece(id, { scan: { ...piece.scan, ...result }, unread: undefined });
 }
 
 export function changePiece(id: string, changes: Partial<Details>) {
@@ -178,9 +196,14 @@ export const restoreOriginal = (id: string) =>
         changePiece(id, { corrected: false });
     });
 
+const photoPath = (id: string, page: number) => `${folder(id)}/photo-${page}.jpg`;
+
+export const photosOf = (id: string, scan: NonNullable<Details['scan']>): Photo[] =>
+    Array.from({ length: scan.photos }, (_, i) => ({ uri: storage.uri(photoPath(id, i + 1)), turns: scan.turns?.[i] ?? 0 }));
+
 /** A photo of a scanned piece as a data URL, counted from 1. Null if it is missing. */
 export async function readPhoto(id: string, page: number): Promise<string | null> {
-    const data = await storage.readBase64(`${folder(id)}/photo-${page}.jpg`);
+    const data = await storage.readBase64(photoPath(id, page));
     // Photos keep whatever format the phone made. The view finds out by itself.
     return data && `data:image/jpeg;base64,${data}`;
 }

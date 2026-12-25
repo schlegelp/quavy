@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { importFiles } from '../actions';
+import { ADD_BUTTON_SPACE, AddMenu } from '../AddMenu';
 import { Button } from '../Button';
 import { messageOf, tell } from '../dialogs';
 import { addExamples } from '../examples';
-import { search, usePieces } from '../library';
+import { type Piece, search, usePieces } from '../library';
+import { ReadingStatus } from '../ReadingStatus';
 import { colours, inputStyle } from '../theme';
 import { engine } from '../../modules/clefcatch-engine';
 
@@ -18,6 +20,7 @@ export default function Library() {
     const pieces = usePieces();
     const [query, setQuery] = useState('');
     const insets = useSafeAreaInsets();
+    const list = useRef<FlatList<Piece>>(null);
     const sides = { paddingLeft: insets.left, paddingRight: insets.right };
 
     if (!pieces) return null;
@@ -36,6 +39,12 @@ export default function Library() {
         );
     }
     const found = search(pieces, query);
+    const scan = () => {
+        // The new piece comes first in the list, and should be in view afterwards.
+        setQuery('');
+        list.current?.scrollToOffset({ offset: 0, animated: false });
+        router.push('/scan');
+    };
     return (
         <View style={[styles.screen, sides]}>
             <TextInput
@@ -48,6 +57,8 @@ export default function Library() {
                 clearButtonMode="while-editing"
             />
             <FlatList
+                ref={list}
+                contentContainerStyle={{ paddingBottom: ADD_BUTTON_SPACE + insets.bottom }}
                 data={found}
                 keyExtractor={piece => piece.id}
                 keyboardShouldPersistTaps="handled"
@@ -57,7 +68,7 @@ export default function Library() {
                         <Pressable
                             accessibilityRole="button"
                             style={({ pressed }) => [styles.piece, pressed && styles.pressed]}
-                            onPress={() => router.push({ pathname: '/piece/[id]', params: { id: item.id } })}
+                            onPress={() => router.push({ pathname: item.unread ? '/details/[id]' : '/piece/[id]', params: { id: item.id } })}
                         >
                             <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
                             {!!(item.composer || item.tags.length) && (
@@ -65,6 +76,7 @@ export default function Library() {
                                     {[item.composer, ...item.tags.map(tag => `#${tag}`)].filter(Boolean).join('  ')}
                                 </Text>
                             )}
+                            <ReadingStatus piece={item} />
                         </Pressable>
                         <Pressable
                             accessibilityRole="button"
@@ -77,10 +89,7 @@ export default function Library() {
                     </View>
                 )}
             />
-            <View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
-                {canScan && <Button kind="main" label="Scan" onPress={() => router.push('/scan')} />}
-                <Button kind={canScan ? 'plain' : 'main'} label="Import" onPress={startImport} />
-            </View>
+            <AddMenu choices={[...(canScan ? [{ label: 'Scan sheet music', onPress: scan }] : []), { label: 'Import a file', onPress: startImport }]} />
         </View>
     );
 }
@@ -97,6 +106,5 @@ const styles = StyleSheet.create({
     quiet: { fontSize: 14, color: colours.quiet },
     hint: { fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center', maxWidth: 420 },
     none: { alignSelf: 'center', padding: 24 },
-    dots: { fontSize: 22, color: colours.quiet },
-    footer: { gap: 10, paddingHorizontal: 12, paddingTop: 12, borderTopWidth: 1, borderColor: colours.line, backgroundColor: colours.panel }
+    dots: { fontSize: 22, color: colours.quiet }
 });

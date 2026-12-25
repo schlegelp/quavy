@@ -1,20 +1,33 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect } from 'react';
 import { messageOf, tell } from '../dialogs';
 import { addExamplesOnce } from '../examples';
 import { loadLibrary } from '../library';
+import { readWaiting, useReading } from '../reader';
 import { colours } from '../theme';
 
+/** The phone would stop reading when it goes to sleep. */
+function StayAwake() {
+    useKeepAwake();
+    return null;
+}
+
 export default function Layout() {
+    const isReading = useReading() !== null;
     useEffect(() => {
         loadLibrary()
             .then(addExamplesOnce)
-            .catch(error => tell('Could not read the library', messageOf(error)));
+            .catch(error => tell('Could not read the library', messageOf(error)))
+            // Scans that were not finished when the app was closed.
+            .then(readWaiting)
+            .catch(error => tell('Could not read the music', messageOf(error)));
     }, []);
     return (
         <>
             <StatusBar style="dark" />
+            {isReading && <StayAwake />}
             <Stack
                 screenOptions={{
                     headerStyle: { backgroundColor: colours.panel },

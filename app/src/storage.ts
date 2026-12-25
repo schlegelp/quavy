@@ -10,6 +10,8 @@ export const storage = {
         const folder = new Directory(Paths.document, path);
         return folder.exists ? folder.list().flatMap(entry => (entry instanceof Directory ? [entry.name] : [])) : [];
     },
+    /** The address of a file, for the engine and for showing pictures. */
+    uri: (path: string): string => at(path).uri,
     /** Returns null when there is no such file. */
     async read(path: string): Promise<Uint8Array | null> {
         const file = at(path);

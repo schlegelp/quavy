@@ -19,6 +19,8 @@ declare class EngineModule extends NativeModule<{ progress(event: { share: numbe
     isSideways(uri: string): Promise<boolean>;
     /** Reads the pages of one piece. */
     read(photos: Photo[]): Promise<Reading>;
+    /** Ends the reading within a few seconds. Its promise then fails. */
+    stop(): void;
 }
 
 /** Null where the engine is not built in: in Expo Go, in a browser, and for now on iPhones. */
