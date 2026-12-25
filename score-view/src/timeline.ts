@@ -79,4 +79,15 @@ export class Timeline {
         }
         return sum / (steps + 1);
     }
+
+    /** The other way round: the time at which smoothX() gives this position. */
+    tickAt(x: number, reach: number): number {
+        let [low, high] = [0, this.endTick];
+        for (let i = 0; i < 24; i++) {
+            const middle = (low + high) / 2;
+            if (this.smoothX(middle, reach) < x) low = middle;
+            else high = middle;
+        }
+        return high;
+    }
 }

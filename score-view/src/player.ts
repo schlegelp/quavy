@@ -2,7 +2,8 @@ import * as alphaTab from '@coderline/alphatab';
 import { arrange } from './arrange';
 import { fromTicks, isPanelOpen, openPanel, type Place, showChordPanel, toTicks } from './chord-panel';
 import { moveChord } from './chords';
-import { listen } from './listener';
+import { createDrag, type Track } from './drag';
+import { type Listener, listen } from './listener';
 import { pieceOf } from './piece';
 import type { Heard } from './follower';
 import { applyLook, makeSettings, setStartTempo, soundFont } from './alphatab';
@@ -70,8 +71,12 @@ const state = {
     numbers: [] as number[],
     /** For pieces with chords to strum. */
     strumming: null as Strumming | null,
-    /** Stops listening, while the score follows the player's own playing. */
-    stopListening: null as (() => void) | null
+    /** While the score follows the player's own playing. */
+    listener: null as Listener | null,
+    /** While the user moves the score. "goesOn" if it was playing before, and "top" is the line at the top of the screen, which can be between two. */
+    moved: null as { goesOn: boolean; top: number | null } | null,
+    /** The line that is at the top of the screen, in lines layout. All others are placed by it. */
+    firstLine: 0
 };
 
 const settings = makeSettings();
@@ -87,7 +92,7 @@ settings.notation.rhythmMode = alphaTab.TabRhythmMode.Hidden;
 const clock = { tick: 0, at: 0, perMs: 0, running: false, shown: 0 };
 
 function currentTick(now: number): number {
-    const following = !!state.stopListening;
+    const following = !!state.listener;
     // While following, results come about 30 times per second. Without them, wait.
     const since = following ? Math.min(300, now - clock.at) : now - clock.at;
     const target = clock.running ? clock.tick + since * clock.perMs : clock.tick;
@@ -128,6 +133,7 @@ function readTiles() {
 
 function drawFrame(now: number) {
     requestAnimationFrame(drawFrame);
+    drag.step(now - lastFrame);
     const timeline = state.timeline;
     if (timeline) {
         const tick = currentTick(now);
@@ -156,17 +162,26 @@ function drawRibbon(timeline: Timeline, tick: number) {
     }
 }
 
-function drawLines(timeline: Timeline, tick: number) {
-    const position = timeline.at(tick);
+/** How many lines there is room for, and the height for each. */
+function slotsNow() {
     // The buttons for chords are high, so that there is room for only one line.
     const slots = isPanelOpen() && !document.body.classList.contains('playing') ? 1 : state.slots;
-    const slot = slots === 1 ? stage.clientHeight - controls.offsetHeight : stage.clientHeight / slots;
-    // Each line keeps its place until it has been played, then the next unseen
-    // line replaces it. Nothing moves while you read it.
-    const topOf = (line: number) => (line % slots) * slot + Math.max(0, (slot - timeline.lines[line].height) / 2);
+    return { slots, slot: slots === 1 ? stage.clientHeight - controls.offsetHeight : stage.clientHeight / slots };
+}
+
+/** Each line keeps its place until it has been played, then the next unseen line replaces it. Nothing moves while you read it. */
+const slotOf = (line: number, slots: number) => (((line - state.firstLine) % slots) + slots) % slots;
+
+function drawLines(timeline: Timeline, tick: number) {
+    const position = timeline.at(tick);
+    const { slots, slot } = slotsNow();
+    // Under a finger they are simply below each other.
+    const top = state.moved?.top ?? null;
+    const topOf = (line: number) => (top === null ? slotOf(line, slots) : line - top) * slot + Math.max(0, (slot - timeline.lines[line].height) / 2);
+    const from = top === null ? position.line : top - 1;
     scoreEl.style.transform = '';
     for (const tile of tiles) {
-        const visible = tile.line >= position.line && tile.line < position.line + slots;
+        const visible = tile.line >= 0 && (top === null ? tile.line >= from : tile.line > from) && tile.line < (top ?? from) + slots;
         setStyle(tile.el, 'display', visible ? '' : 'none');
         if (!visible) continue;
         // Use a transform: alphaTab owns "top", and we read it again after redraws.
@@ -203,6 +218,7 @@ function applyDisplaySettings() {
 
 function redraw() {
     if (!api.score) return;
+    drag.finish();
     state.fit = 1;
     state.timeline = null;
     applyDisplaySettings();
@@ -225,6 +241,7 @@ function afterRender() {
         api.render();
         return;
     }
+    state.firstLine = 0;
     state.slots = Math.max(2, Math.min(4, Math.floor(stage.clientHeight / tallest)));
     state.timeline = timeline;
     readTiles();
@@ -298,6 +315,7 @@ export const openScore = (score: Extract<ToView, { type: 'open' }>) => show({ sc
 const showAgain = (changes: { xml?: string }, place: { tick: number } | { bar: number }) => show({ ...opened, score: { ...opened.score, ...changes } }, place);
 
 function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
+    drag.finish();
     opened = what;
     const { mark, settings: playSettings, playsRepeats, at = 0, favourite = false, instrument, look } = what.score;
     showFavourite(favourite);
@@ -374,7 +392,14 @@ function placeOf(tick: number): Place {
     return { bar: state.order[shown], at: fromTicks(Math.max(0, tick + 10 - start)), length: fromTicks(end - start), time: { beats, beatType }, fifths };
 }
 
+/** The player would stand still behind the end of a loop. */
+function leaveLoop(tick: number) {
+    const range = loopRange();
+    if (range && tick >= range.endTick) setLoop(null);
+}
+
 function goTo(tick: number) {
+    leaveLoop(tick);
     Object.assign(clock, { tick, shown: tick, running: false });
     if (startAt !== null) startAt = tick;
     if (api.isReadyForPlayback) api.tickPosition = tick;
@@ -435,7 +460,7 @@ function applySound() {
 }
 
 function playPause() {
-    if (state.stopListening) return stopFollowing();
+    if (state.listener) return stopFollowing();
     if (!api.isReadyForPlayback || !state.timeline) return;
     if (clock.tick >= state.timeline.endTick - 1) api.tickPosition = 0;
     applySound();
@@ -448,15 +473,18 @@ function playPause() {
 const DELAY = 0.15;
 
 function follow() {
-    if (!api.score || !state.timeline || state.stopListening) return;
+    if (!api.score || !state.timeline || state.listener) return;
     api.pause();
     const start = state.bars[barAt(clock.tick)].start;
     Object.assign(clock, { tick: start, running: false });
+    // Where the player was expected last.
+    let from = start;
     let begun = false;
     const onHeard = ({ tick, ticksPerSecond, certainty }: Heard) => {
+        if (state.moved) return;
         Object.assign(clock, { tick: tick + ticksPerSecond * DELAY, at: performance.now(), perMs: ticksPerSecond / 1000, running: true });
         // Chords may begin only after an upbeat, where the marker waits.
-        begun ||= ticksPerSecond > 0 && tick > start + 60;
+        begun ||= ticksPerSecond > 0 && tick > from + 60;
         showStatus(begun ? 'Listening' : state.strumming ? 'Start strumming, best without singing' : 'Listening: start playing', certainty < 0.3);
     };
     const onEnd = (error?: unknown) => {
@@ -468,15 +496,23 @@ function follow() {
             6
         );
     };
-    state.stopListening = listen(pieceOf(api.score, state.order, tempo(), !!state.strumming), start, onHeard, onEnd);
+    const listener = listen(pieceOf(api.score, state.order, tempo(), !!state.strumming), start, onHeard, onEnd);
+    state.listener = {
+        ...listener,
+        goTo(tick) {
+            from = tick;
+            begun = false;
+            listener.goTo(tick);
+        }
+    };
     showStatus('Starting the microphone', true);
     showMode();
 }
 
 function stopFollowing() {
-    if (!state.stopListening) return;
-    state.stopListening();
-    state.stopListening = null;
+    if (!state.listener) return;
+    state.listener.stop();
+    state.listener = null;
     showStatus('');
     showMode();
     // The next start, in either way, goes on from here, or from the top after the end.
@@ -495,7 +531,7 @@ function showStatus(text: string, unsure = false, seconds?: number) {
     if (seconds) statusTimer = window.setTimeout(() => showStatus(''), seconds * 1000);
 }
 
-const isMoving = () => !!state.stopListening || api.playerState === alphaTab.synth.PlayerState.Playing;
+const isMoving = () => !!state.listener || !!state.moved?.goesOn || api.playerState === alphaTab.synth.PlayerState.Playing;
 
 /** The controls make room for the score while it moves. */
 function showMode() {
@@ -552,6 +588,85 @@ function setLoop(loop: typeof state.loop) {
     loopButton.classList.toggle('on', !!loop);
 }
 
+// ------------------------------------------------------- Moving by finger
+
+/** What the finger moves: the ribbon to the side, or the lines up and down. */
+function beginMove(): Track | null {
+    const { timeline, listener, bars } = state;
+    if (!timeline?.points.length) return null;
+    const isPlaying = !listener && api.playerState === alphaTab.synth.PlayerState.Playing;
+    const start = clock.shown;
+    const moved = { goesOn: isPlaying, top: null as number | null };
+    state.moved = moved;
+    if (isPlaying) api.pause();
+    const show = (tick: number) => {
+        Object.assign(clock, { tick, shown: tick, running: false });
+        showPlace(barAt(tick));
+    };
+    show(start);
+    /** People begin at the start of a bar when they play themselves. */
+    const good = listener ? bars.map(b => b.start) : timeline.points.map(p => p.tick);
+    const nearest = (tick: number) => good.reduce((a, b) => (Math.abs(b - tick) < Math.abs(a - tick) ? b : a));
+    const rest = (tick: number) => {
+        state.moved = null;
+        if (listener) {
+            show(tick);
+            listener.goTo(tick);
+        } else goTo(tick);
+        if (isPlaying) api.play();
+    };
+    if (state.layout === 'ribbon') {
+        const reach = state.barTicks / 2;
+        const xOf = (tick: number) => timeline.smoothX(tick, reach);
+        const tickOf = (x: number) => timeline.tickAt(x, reach);
+        return {
+            from: xOf(start),
+            least: xOf(0),
+            most: xOf(good.at(-1)!),
+            restAt: x => xOf(nearest(tickOf(x))),
+            onMove: x => show(tickOf(x)),
+            onRest: x => rest(nearest(tickOf(x)))
+        };
+    }
+    const { slots, slot } = slotsNow();
+    const { line } = timeline.at(start);
+    const from = line - slotOf(line, slots);
+    const isBack = (y: number) => Math.abs(y / slot - from) < 0.5;
+    const lineOf = (y: number) => Math.max(0, Math.min(timeline.lines.length - 1, Math.round(y / slot)));
+    /** The line at the top is the one to go on from. Its first beat, or the same place as before. */
+    const tickOf = (y: number) => {
+        const top = lineOf(y);
+        return isBack(y) || top === line ? start : (timeline.points.find(p => p.line === top)?.tick ?? start);
+    };
+    return {
+        from: from * slot,
+        least: Math.min(0, from) * slot,
+        most: Math.max(from, timeline.lines.length - 1) * slot,
+        restAt: y => (isBack(y) ? from : lineOf(y)) * slot,
+        onMove(y) {
+            moved.top = y / slot;
+            show(tickOf(y));
+        },
+        onRest(y) {
+            if (!isBack(y)) state.firstLine = lineOf(y);
+            const tick = tickOf(y);
+            rest(listener ? bars[barAt(tick)].start : tick);
+        }
+    };
+}
+
+const drag = createDrag(() => (state.layout === 'ribbon' ? 'x' : 'y'), beginMove);
+const fingerOf = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY, at: e.timeStamp });
+stage.addEventListener('pointerdown', e => {
+    if (e.isPrimary && !e.button) drag.down(fingerOf(e));
+});
+stage.addEventListener('pointermove', e => {
+    if (e.isPrimary && drag.move(fingerOf(e)) && !stage.hasPointerCapture(e.pointerId)) stage.setPointerCapture(e.pointerId);
+});
+for (const type of ['pointerup', 'pointercancel'] as const) stage.addEventListener(type, e => e.isPrimary && drag.up(e.timeStamp));
+// Any button counts from where the score comes to rest.
+document.addEventListener('pointerdown', e => !stage.contains(e.target as Node) && drag.finish(), true);
+
 api = new alphaTab.AlphaTabApi(scoreEl, settings);
 api.postRenderFinished.on(afterRender);
 api.error.on(error => {
@@ -571,7 +686,7 @@ api.midiLoaded.on(() => {
 });
 api.playerPositionChanged.on(e => {
     // Stopping the old score is reported late, when the new one already has its place.
-    if (state.stopListening || startAt !== null) return;
+    if (state.listener || state.moved || startAt !== null) return;
     clock.tick = e.currentTick;
     clock.at = performance.now();
     clock.perMs = (e.modifiedTempo * 960) / 60000;
@@ -582,10 +697,11 @@ api.playerPositionChanged.on(e => {
 });
 api.playerStateChanged.on(e => {
     showMode();
-    if (e.state !== alphaTab.synth.PlayerState.Playing && !state.stopListening) clock.running = false;
+    if (e.state !== alphaTab.synth.PlayerState.Playing && !state.listener) clock.running = false;
 });
 
 stage.addEventListener('click', event => {
+    if (!drag.isTap()) return;
     const tick = state.strumming && !isMoving() ? tappedBeat(event) : null;
     if (tick === null) playPause();
     else openChords(tick);
@@ -597,11 +713,14 @@ playButton.addEventListener('click', playPause);
 followButton.addEventListener('click', follow);
 // Never listen while something else is on the screen.
 document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stopFollowing();
+    if (!document.hidden) return;
+    drag.finish();
+    stopFollowing();
 });
 $('restart').addEventListener('click', () => {
     api.stop();
     if (startAt !== null) startAt = 0;
+    state.firstLine = 0;
     Object.assign(clock, { tick: 0, running: false });
 });
 
@@ -679,7 +798,10 @@ seek.addEventListener('input', () => {
     if (!state.bars[index]) return;
     showPlace(index);
     if (isPanelOpen()) goTo(state.bars[index].start);
-    else api.tickPosition = state.bars[index].start;
+    else {
+        leaveLoop(state.bars[index].start);
+        api.tickPosition = state.bars[index].start;
+    }
 });
 
 // Phone browsers change the height a little as their own bars come and go, so

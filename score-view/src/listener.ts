@@ -1,5 +1,5 @@
 /** Connects the microphone to the follower. The sound is neither stored nor sent anywhere. */
-import type { ToWorker } from './follow-worker';
+import type { FromWorker, ToWorker } from './follow-worker';
 import type { Heard, Piece } from './follower';
 import { $, audioSession, scriptUrl } from './page';
 
@@ -24,13 +24,21 @@ const collector = `registerProcessor('collector', class extends AudioWorkletProc
     }
 });`;
 
+export interface Listener {
+    stop(): void;
+    /** Expects the player at another place from now on. */
+    goTo(tick: number): void;
+}
+
 /**
- * Starts listening and returns at once with a function that stops it, even
- * while the phone still asks for permission. "onEnd" is called when listening
+ * Starts listening and returns at once, even while the phone still asks for
+ * permission. "onEnd" is called when listening
  * could not start (with the error) or was interrupted.
  */
-export function listen(piece: Piece, at: number, onHeard: (heard: Heard) => void, onEnd: (error?: unknown) => void): () => void {
+export function listen(piece: Piece, at: number, onHeard: (heard: Heard) => void, onEnd: (error?: unknown) => void): Listener {
     let stopped = false;
+    /** How many new places the follower has not heard of yet. */
+    let moving = 0;
     const end = (error?: unknown) => {
         if (!stopped) onEnd(error);
     };
@@ -58,7 +66,10 @@ export function listen(piece: Piece, at: number, onHeard: (heard: Heard) => void
         const code = scriptUrl($('follower').textContent!);
         worker = new Worker(code);
         URL.revokeObjectURL(code);
-        worker.onmessage = (event: MessageEvent<Heard>) => onHeard(event.data);
+        worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+            if (data === 'moved') moving--;
+            else if (!moving) onHeard(data);
+        };
         worker.onerror = end;
         const { port1, port2 } = new MessageChannel();
         worker.postMessage({ piece, rate: context.sampleRate, at, sound: port1 } satisfies ToWorker, [port1]);
@@ -74,9 +85,17 @@ export function listen(piece: Piece, at: number, onHeard: (heard: Heard) => void
     // iPhones need to know that the page now also records.
     if (audioSession) audioSession.type = 'play-and-record';
     start().catch(end);
-    return () => {
-        stopped = true;
-        release();
-        if (audioSession) audioSession.type = 'playback';
+    return {
+        stop() {
+            stopped = true;
+            release();
+            if (audioSession) audioSession.type = 'playback';
+        },
+        goTo(tick) {
+            at = tick;
+            if (!worker) return;
+            moving++;
+            worker.postMessage({ at } satisfies ToWorker);
+        }
     };
 }

@@ -16,7 +16,7 @@ Quavy is an open-source app for Android and iOS. You photograph your sheet music
 | Recognition on the phone, offline | Cloud recognition |
 | Check and correct the result | Full notation editor |
 | Library with search, favourites, collections and setlists | Sync between devices |
-| Scrolling at a set tempo, with optional sound, or following a piano, guitar or ukulele by microphone | Following other instruments |
+| Scrolling at a set tempo, with optional sound, or following a piano, guitar or ukulele by microphone; dragging the score to another place | Following other instruments |
 | Sharing files through the phone's share menu | Accounts, groups, public library |
 
 The app needs no account and no server.
