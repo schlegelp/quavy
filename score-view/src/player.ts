@@ -178,6 +178,9 @@ function drawLines(timeline: Timeline, tick: number) {
     // Under a finger they are simply below each other.
     const top = state.moved?.top ?? null;
     const topOf = (line: number) => (top === null ? slotOf(line, slots) : line - top) * slot + Math.max(0, (slot - timeline.lines[line].height) / 2);
+    const bottom = topOf(position.line) + timeline.lines[position.line].height;
+    const isCovered = bottom > stage.clientHeight - controls.offsetHeight && !document.body.classList.contains('playing');
+    if (top === null && isCovered) state.firstLine = position.line;
     const from = top === null ? position.line : top - 1;
     scoreEl.style.transform = '';
     for (const tile of tiles) {
