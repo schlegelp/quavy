@@ -57,7 +57,7 @@ function Form({ piece }: { piece: Piece }) {
     const correct = async () => {
         try {
             // The next change of a chord writes all strums again, so corrections there would be lost.
-            if (hasStrumming(await readScore(piece.id))) await tell('This piece has chords to strum', 'To change them, open the piece and tap “Chords”.');
+            if (hasStrumming(await readScore(piece.id))) await tell('This piece has chords to strum', `To change them, ${hasStrings(piece.instrument) ? '' : 'choose guitar or ukulele here, then '}open the piece and tap “Chords”.`);
             else router.push({ pathname: '/correct/[id]', params: { id: piece.id } });
         } catch (error) {
             await tell('Could not open the score', messageOf(error));

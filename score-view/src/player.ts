@@ -8,6 +8,7 @@ import type { Heard } from './follower';
 import { applyLook, makeSettings, setStartTempo, soundFont } from './alphatab';
 import { $, audioSession, send } from './page';
 import { type Arrangement, defaultSettings, hasStrings, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
+import { hasStrumming } from './musicxml';
 import { addStrings, setInstrument, setStringSound, setStrumming } from './strings';
 import { openStrummed, strumAgain } from './strum';
 import { Timeline } from './timeline';
@@ -107,8 +108,8 @@ function currentTick(now: number): number {
 
 let lastFrame = 0;
 let api: alphaTab.AlphaTabApi;
-/** Where to begin once the player has loaded the score. */
-let startAt = 0;
+/** Where to begin once the player has loaded the notes, or null if it has. */
+let startAt: number | null = null;
 /** The drawn pieces of the score, with their place in the full drawing. */
 let tiles: { el: HTMLElement; x: number; y: number; w: number; h: number; line: number }[] = [];
 
@@ -325,7 +326,8 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         $('change-chords').hidden = !state.strumming;
         // The preview has more room for it, and the user does not know it yet.
         $('change-chords').querySelector('span')!.textContent = what.asked ? 'Change chords and strumming' : 'Chords';
-        $('correct').hidden = !!state.strumming;
+        // Also when it is shown for piano, because the next change of a chord would write all strums again.
+        $('correct').hidden = hasStrumming(what.score.xml);
         $('staves-option').hidden = !hasStrings(instrument) || !!state.strumming;
         showStaves(playSettings.staves ?? 'both');
         const bar = score.masterBars[Math.min(1, score.masterBars.length - 1)];
@@ -374,7 +376,7 @@ function placeOf(tick: number): Place {
 
 function goTo(tick: number) {
     Object.assign(clock, { tick, shown: tick, running: false });
-    if (startAt) startAt = tick;
+    if (startAt !== null) startAt = tick;
     if (api.isReadyForPlayback) api.tickPosition = tick;
     showPlace(barAt(tick));
     if (isPanelOpen()) showChords();
@@ -561,7 +563,7 @@ api.playerReady.on(() => {
 });
 api.midiLoaded.on(() => {
     const start = startAt;
-    startAt = 0;
+    startAt = null;
     // The player forgets it when it loads the notes again. This goes to the start of the loop.
     const range = loopRange();
     if (range) api.playbackRange = range;
@@ -569,7 +571,7 @@ api.midiLoaded.on(() => {
 });
 api.playerPositionChanged.on(e => {
     // Stopping the old score is reported late, when the new one already has its place.
-    if (state.stopListening || startAt) return;
+    if (state.stopListening || startAt !== null) return;
     clock.tick = e.currentTick;
     clock.at = performance.now();
     clock.perMs = (e.modifiedTempo * 960) / 60000;
@@ -599,6 +601,7 @@ document.addEventListener('visibilitychange', () => {
 });
 $('restart').addEventListener('click', () => {
     api.stop();
+    if (startAt !== null) startAt = 0;
     Object.assign(clock, { tick: 0, running: false });
 });
 

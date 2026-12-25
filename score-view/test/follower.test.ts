@@ -28,6 +28,8 @@ interface Played {
     loud?: number;
     /** Released after a quarter of a second. */
     short?: boolean;
+    /** The string is not stopped, and sounds for some seconds. */
+    rings?: boolean;
 }
 
 /** Plays the notes from one moment on, each at its place in time. */
@@ -51,13 +53,13 @@ function soundOf(played: Played[], seconds: number, bumps: number[] = []): Float
             sound[Math.round(at * RATE) + i] += 0.05 * (seed / 2147483647 - 0.5) * Math.exp((-20 * i) / RATE);
         }
     }
-    for (const { midi, at, loud = 1, short } of played) {
+    for (const { midi, at, loud = 1, short, rings } of played) {
         const first = Math.round(at * RATE);
-        for (let i = 0; i < RATE && first + i < sound.length; i++) {
+        for (let i = 0; i < (rings ? 4 : 1) * RATE && first + i < sound.length; i++) {
             const t = i / RATE;
             let wave = 0;
             for (let h = 1; h <= 6; h++) wave += Math.sin(2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) * h * t) / h;
-            sound[first + i] += 0.05 * loud * wave * Math.exp(-3 * t - (short ? Math.max(0, t - 0.25) * 40 : 0)) * Math.min(1, t * 200);
+            sound[first + i] += 0.05 * loud * wave * Math.exp((rings ? -0.8 : -3) * t - (short ? Math.max(0, t - 0.25) * 40 : 0)) * Math.min(1, t * 200);
         }
     }
     return sound;
@@ -172,10 +174,24 @@ describe('following chords', () => {
         const { chords, beats } = music.strummed!;
         const quiet = { ...music, strummed: { chords: chords.map(c => (c.from >= 2 * 3840 && c.from < 5 * 3840 ? { ...c, notes: null } : c)), beats } };
         const played = [...at(strums([0, 2, 4, 6], 0, 2), 1, 100), ...at(strums([0, 2, 4, 6], 5), 13, 100, 5 * 3840)];
-        const [within, ...after] = follow(played, [8, 14.5, 18], 0, [], quiet);
+        const [within, soon, after] = follow(played, [8, 14.5, 18], 0, [], quiet);
         // Nothing can be heard there, so this is only roughly right.
         expect(Math.abs(within - 11.7)).toBeLessThan(2);
-        near(after, [22.5, 28.3]);
+        // At first, any beat of the new bar sounds the same.
+        expect(Math.abs(soon - 22.5)).toBeLessThan(1);
+        near([after], [28.3]);
+    });
+    it('goes on through a silence while the strings still ring', () => {
+        const { chords, beats } = music.strummed!;
+        const quiet = { ...music, strummed: { chords: chords.map(c => (c.from >= 3 * 3840 && c.from < 5 * 3840 ? { ...c, notes: null } : c)), beats } };
+        const played = [...at(strums([0, 2, 3, 5, 6, 7], 0, 3), 1, 100), ...at(strums([0, 2, 3, 5, 6, 7], 5), 13, 100, 5 * 3840)].map(n => ({ ...n, rings: true }));
+        near(follow(played, [14.5, 18], 0, [], quiet), [22.5, 28.3]);
+    });
+    it('does not stop after a silence when there is one strum in each bar', () => {
+        const { chords, beats } = music.strummed!;
+        const quiet = { ...music, strummed: { chords: chords.map(c => (c.from === 3 * 3840 ? { ...c, notes: null } : c)), beats } };
+        const played = [...at(strums([0], 0, 3), 1, 110), ...at(strums([0], 4), 1 + 16 * 60 / 110, 110, 4 * 3840)];
+        for (const [i, place] of follow(played, [10.6, 11.4, 12.2], 0, [], quiet).entries()) expect(Math.abs(place - [17.6, 19.1, 20.5][i])).toBeLessThan(1);
     });
     it('keeps to the beats after an upbeat of an eighth note', () => {
         const by = 480;

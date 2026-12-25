@@ -75,6 +75,10 @@ export class ChordFollower {
     private readonly pace: Float64Array;
     /** For each cell, its chord as an index into "shapes", or -1 where nothing is strummed. */
     private readonly chordAt: Int32Array;
+    /** The chord whose strings may still ring where nothing is strummed. */
+    private readonly ringing: Int32Array;
+    /** 1 for each cell in or shortly before a silence of the piece. There, a pause cannot be told apart, so the marker goes on. */
+    private readonly isQuiet: Uint8Array;
     /** How strong each of the twelve notes should be. */
     private readonly shapes: Float32Array[];
     /** For each cell, how much a strum is expected. */
@@ -127,6 +131,10 @@ export class ChordFollower {
             if (notes && index < 0) index = different.push(notes) - 1;
             this.chordAt.fill(index, cellAt(from, this.cells));
         }
+        this.ringing = this.chordAt.slice();
+        for (let c = 1; c < this.cells; c++) if (this.ringing[c] < 0) this.ringing[c] = this.ringing[c - 1];
+        // The marker can be late when a silence begins, because the strings still ring.
+        this.isQuiet = Uint8Array.from(this.chordAt, (_, c) => Number(this.chordAt.subarray(c, c + 2 * BEAT).some(index => index < 0)));
         this.first = Math.max(0, this.chordAt.findIndex(index => index >= 0));
         const { fifth, third, onBeat, onEighth, onSixteenth } = strumTuning;
         this.shapes = different.map(notes => {
@@ -215,15 +223,19 @@ export class ChordFollower {
         this.move(clarity, isOverdue);
         const standing = isOverdue ? 1 : Math.exp(-beat * clarity * usual);
         // The same for all tempos.
+        const fit = new Float64Array(this.cells);
         const onGrid = new Float64Array(this.cells);
-        for (let c = this.from; c <= this.to; c++) onGrid[c] = Math.exp(beat * clarity * (this.grid[c] - usual));
+        for (let c = this.from; c <= this.to; c++) {
+            const still = fits[this.ringing[c]] ?? 1;
+            fit[c] = this.chordAt[c] < 0 ? Math.max(1, still) : still;
+            onGrid[c] = Math.exp(beat * clarity * (this.grid[c] - usual));
+        }
         let total = 0;
         for (const [r, row] of this.rows.entries()) {
             for (let c = this.from; c <= this.to; c++) {
                 if (row[c] < SMALL) row[c] = 0;
                 else {
-                    const index = this.chordAt[c];
-                    row[c] *= (index < 0 ? 1 : fits[index]) * (r === STILL ? standing : onGrid[c]);
+                    row[c] *= fit[c] * (r === STILL ? standing : onGrid[c]);
                     total += row[c];
                 }
             }
@@ -243,18 +255,23 @@ export class ChordFollower {
         return BEAT / (this.speeds[USUAL] * this.pace[Math.round(this.shown / CELL)]);
     }
 
+    /** Whether nothing had to be strummed since the last strum. The marker can be a little late, so a short time does not count. */
+    private isAfterSilence(): boolean {
+        return this.lastSilence > this.lastStrum + this.inBeat();
+    }
+
     /** Returns whether the next strum should have come long ago, so that this must be a pause. */
     private countStrums(isStrum: boolean): boolean {
         const { overdue, atLeast, atFirst } = strumTuning;
         const { frames, frame } = this.ear;
         if (isStrum && (frames - this.lastStrum) * frame > 0.11) {
-            if (this.lastStrum > this.lastSilence) this.gaps.push(frames - this.lastStrum);
+            if (this.lastStrum && !this.isAfterSilence()) this.gaps.push(frames - this.lastStrum);
             if (this.gaps.length > 6) this.gaps.shift();
             this.lastStrum = frames;
         }
         const inBeat = this.inBeat();
         // After a silence, the first strum should come at once.
-        if (this.lastSilence > this.lastStrum) return frames - this.lastSilence > atLeast * inBeat;
+        if (this.isAfterSilence()) return frames - this.lastSilence > atLeast * inBeat;
         // The longest one may have been a pause itself.
         const longest = [...this.gaps].sort((a, b) => b - a)[1];
         return frames - this.lastStrum > Math.max(atLeast * inBeat, this.gaps.length < 3 ? atFirst * inBeat : overdue * longest);
@@ -263,7 +280,7 @@ export class ChordFollower {
     /** Moves every possibility on by one moment. */
     private move(clarity: number, isOverdue: boolean) {
         const { change, stop, halt, resume, slip, skip } = strumTuning;
-        const { rows, spare, speeds, pace, chordAt, cells } = this;
+        const { rows, spare, speeds, pace, isQuiet, cells } = this;
         for (const row of spare) row.fill(0);
         const slips = clarity > 0.3 ? [this.beat, -this.beat, this.bar, -this.bar] : [];
         for (const r of speeds.keys()) {
@@ -273,8 +290,7 @@ export class ChordFollower {
                 if (p === 0) continue;
                 const speed = speeds[r] * pace[c];
                 const whole = Math.floor(speed);
-                // In a silence that belongs to the piece, a pause cannot be told apart. So go on.
-                const pause = chordAt[c] < 0 ? 0 : isOverdue ? halt : stop;
+                const pause = isQuiet[c] ? 0 : isOverdue ? halt : stop;
                 spare[STILL][c] += p * pause;
                 for (let i = 0; i < 2; i++) {
                     const next = Math.min(cells - 1, c + whole + i);
@@ -287,10 +303,11 @@ export class ChordFollower {
             }
         }
         // After a pause, people go on at about the same tempo.
-        const goes = isOverdue ? 0 : resume * clarity;
+        const usually = isOverdue ? 0 : resume * clarity;
         for (let c = this.from; c <= this.to; c++) {
             const p = rows[STILL][c];
             if (p === 0) continue;
+            const goes = isQuiet[c] ? resume : usually;
             spare[STILL][c] += p * (1 - goes);
             for (let d = -3; d <= 3; d++) spare[Math.max(0, Math.min(STILL - 1, this.tempo + d))][c] += (p * goes) / 7;
         }

@@ -402,7 +402,7 @@ For test images that we may keep in the repository, [scan-bench](https://github.
 
 **Guitar and ukulele, picked notes.** The same method works, tested with recorded guitar notes and on 30 real recordings of melodies ([GuitarSet](https://zenodo.org/records/3371780)): within one quarter note for 98 to 99% of the time.
 
-**Chords to strum** have a follower of their own ([chord-follower.ts](score-view/src/chord-follower.ts)). Hardly anyone strums exactly the pattern shown, and many sing along. So it compares the mix of all notes, whatever their octave, with the chord of each place, and expects strums on a steady beat. When the next strum is long overdue, it waits. It starts only on a sound like the first chord, or after several strums.
+**Chords to strum** have a follower of their own ([chord-follower.ts](score-view/src/chord-follower.ts)). Hardly anyone strums exactly the pattern shown, and many sing along. So it compares the mix of all notes, whatever their octave, with the chord of each place, and expects strums on a steady beat. When the next strum is long overdue, it waits. It starts only on a sound like the first chord, or after several strums. Where the piece itself has bars without a chord, it goes on at the same tempo and waits for the next strum after them.
 
 | Within one quarter note, on songs and a guitarist not used for tuning | First method | Now |
 |---|---|---|

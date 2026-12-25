@@ -3,7 +3,7 @@ import { arrange } from '../src/arrange';
 import { barLength, isRest, midiOf, QUARTER, readBar } from '../src/bar';
 import { chordAt, chordName, kinds, notesOf } from '../src/chords';
 import type { Kind, Placed, StringInstrument } from '../src/messages';
-import { readInstrument } from '../src/musicxml';
+import { hasStrumming, readInstrument } from '../src/musicxml';
 import { parseScore } from '../src/score';
 import { instruments } from '../src/strings';
 import { changeChord, openStrummed, patterns, readStrumming, shapeFor, strokesOf, strumAgain } from '../src/strum';
@@ -122,6 +122,15 @@ describe('chords to strum', () => {
         expect(parseScore(again).parts).toHaveLength(2);
         expect(again.match(/miscellaneous-field /g)).toHaveLength(1);
         expect(strumAgain(again, 'guitar', strumming)).toBe(again);
+    });
+    it('strums a whole bar in which only the left hand plays', () => {
+        const { xml } = strum(piano([C, bar(rest(2), note('G2 B2 D3', 8, 2), 2), C]));
+        expect(parseScore(xml).bars.map(measures => measures.map(m => barLength(readBar(m)) / QUARTER))).toEqual([[4, 4, 4], [4, 4, 4]]);
+    });
+    it('is no longer a piece to strum after it is arranged in another way', () => {
+        const { xml } = strum(piano([C, G]));
+        expect(hasStrumming(xml)).toBe(true);
+        expect(hasStrumming(arrange(xml, 'guitar', 'simple', 0).xml)).toBe(false);
     });
     it('writes the chords again when the piece is now for another instrument', () => {
         const { xml } = strum(piano([C, G]));

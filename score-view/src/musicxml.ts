@@ -74,8 +74,10 @@ export function readHeader(xml: string): { title: string; composer: string } {
 }
 
 /** Whether a piece has chords to strum, next to the melody. */
-export const hasStrumming = (xml: string) =>
-    new RegExp(`<miscellaneous-field[^>]*name\\s*=\\s*["'](?:${STRUMMING}|${OLD_STRUMMING})["']`).test(xml.slice(0, xml.search(/<measure[\s>]/) >>> 0));
+export function hasStrumming(xml: string): boolean {
+    const head = xml.slice(0, xml.search(/<measure[\s>]/) >>> 0);
+    return head.match(/<score-part[\s>]/g)?.length === 2 && new RegExp(`<miscellaneous-field[^>]*name\\s*=\\s*["'](?:${STRUMMING}|${OLD_STRUMMING})["']`).test(head);
+}
 
 /** Guitar or ukulele, if the file says so. */
 export function readInstrument(xml: string): StringInstrument | undefined {

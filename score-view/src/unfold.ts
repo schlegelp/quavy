@@ -92,6 +92,8 @@ export function playingOrder(bars: BarInfo[], withRepeats = true): number[] {
     /** Its repeat sign can also tell that there is a later ending, which is then only not marked as one. */
     const isLastEnding = (index: number) => {
         const after = afterEnding(index);
+        // After a jump, this is how the piece ends.
+        if (jumped && bars.slice(index, after).some(b => b.fine || b.toCoda)) return true;
         return !anotherEndingFollows(index) && !(after < bars.length && bars[after - 1].backward > Math.max(...bars[index].passes!));
     };
     // The limit only guards against broken files that would loop forever.

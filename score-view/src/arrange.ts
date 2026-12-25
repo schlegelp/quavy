@@ -594,7 +594,7 @@ export function arrange(source: string, instrument: StringInstrument, version: V
         }
         const shown = voices.filter(v => v.events.some(e => sounding(e).length));
         if (shown.length) hideRests(shown, bar.length, measure);
-        else shown.push(readBar(measure).voices.find(v => v.events.every(e => e.notes.every(isRest))) ?? { name: '1', events: silence(0, bar.length, measure) });
+        else shown.push(readBar(measure).voices.find(v => v.events.every(e => e.notes.every(isRest)) && barLength({ voices: [v], extras: [] }) >= bar.length) ?? { name: '1', events: silence(0, bar.length, measure) });
         for (const note of shown.flatMap(v => v.events).flatMap(e => e.notes)) remove(note, 'staff');
         writeBar(measure, { voices: shown, extras });
         cleanSigns(measure, bar.fifths, chosenKey.semitones);

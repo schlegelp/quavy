@@ -58,8 +58,10 @@ declare class EngineModule extends NativeModule<{
     takeReceived(): Promise<ReceivedFile[]>;
     /** Opens Android's share menu for a file, given by its "content" address. */
     share(contentUri: string, mimeType: string): void;
-    /** Asks the user for a place and saves the whole library there as one file. False if the user has changed their mind. */
-    saveLibrary(name: string): Promise<boolean>;
+    /** Asks the user where to put a new zip file. Null if the user has changed their mind. The answer may never come if another app is opened meanwhile. */
+    askWhereToSave(name: string): Promise<string | null>;
+    /** Saves the whole library there as one file. */
+    saveLibrary(uri: string): Promise<void>;
     /** Unpacks such a file into a folder next to the library. Fails if it is anything else, or not complete. */
     unpackLibrary(uri: string, folder: string): Promise<void>;
     /** Light or dark signs for Android's own buttons at the bottom edge. */

@@ -22,7 +22,6 @@ import expo.modules.kotlin.records.Record
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -44,7 +43,7 @@ internal object Native {
   external fun read(models: String, paths: Array<String>, turns: IntArray, strings: Boolean, listener: ReadingListener): String
 }
 
-private const val SAVE_LIBRARY = 7401
+private const val ASK_WHERE = 7401
 
 class Photo : Record {
   @Field val uri: String = ""
@@ -62,8 +61,8 @@ class EngineModule : Module() {
 
   @Volatile private var isStopped = false
 
-  /** Waits for the place that the user chooses for a copy of the library. */
-  private var saving: Promise? = null
+  /** Waits for the place that the user chooses for a new file. */
+  private var asking: Promise? = null
 
   override fun definition() = ModuleDefinition {
     Name("QuavyEngine")
@@ -77,20 +76,21 @@ class EngineModule : Module() {
       withContext(Dispatchers.IO) { ReceivedFiles.takeAll(context.contentResolver) }
     }
 
-    // Asks where to put the file. Answers false if the user has changed their mind.
-    AsyncFunction("saveLibrary") { name: String, promise: Promise ->
-      saving?.resolve(false)
-      saving = promise
+    AsyncFunction("askWhereToSave") { name: String, promise: Promise ->
+      asking?.resolve(null)
+      asking = promise
       val ask = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE, name)
-      appContext.throwingActivity.startActivityForResult(ask, SAVE_LIBRARY)
+      appContext.throwingActivity.startActivityForResult(ask, ASK_WHERE)
     }
 
     OnActivityResult { _, result ->
-      if (result.requestCode != SAVE_LIBRARY) return@OnActivityResult
-      val promise = saving ?: return@OnActivityResult
-      saving = null
-      val uri = result.data?.data
-      if (uri == null) promise.resolve(false) else appContext.backgroundCoroutineScope.launch(Dispatchers.IO) { saveLibrary(uri, promise) }
+      if (result.requestCode != ASK_WHERE) return@OnActivityResult
+      asking?.resolve(result.data?.data?.toString())
+      asking = null
+    }
+
+    AsyncFunction("saveLibrary") Coroutine { uri: String ->
+      withContext(Dispatchers.IO) { saveLibrary(Uri.parse(uri)) }
     }
 
     AsyncFunction("unpackLibrary") Coroutine { uri: String, folder: String ->
@@ -154,16 +154,15 @@ class EngineModule : Module() {
     Function("endWork") { ReadingService.stop() }
   }
 
-  private fun saveLibrary(uri: Uri, promise: Promise) {
+  private fun saveLibrary(uri: Uri) {
     val resolver = context.contentResolver
     try {
       val file = resolver.openOutputStream(uri, "wt") ?: throw IOException("The file cannot be written.")
       file.use { LibraryCopy.write(context.filesDir, it) }
-      promise.resolve(true)
     } catch (error: Exception) {
       // Half a copy would only look like a safe one.
       runCatching { DocumentsContract.deleteDocument(resolver, uri) }
-      promise.reject(CodedException("The copy could not be saved. ${error.message.orEmpty()}"))
+      throw CodedException("The copy could not be saved. ${error.message.orEmpty()}")
     }
   }
 

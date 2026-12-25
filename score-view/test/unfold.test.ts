@@ -60,6 +60,8 @@ describe('the shortest way through', () => {
     it('plays each section once', () => expect(shortest('', back, forward, back)).toEqual([[1, 2, 3, 4], true]));
     it('takes the last ending', () => expect(shortest('', start('1') + stop('1'), start('2') + stop('2', false), '')).toEqual([[1, 3, 4], true]));
     it('leaves out the first ending when the second one is not marked', () => expect(shortest('', start('1') + stop('1'), '', '')).toEqual([[1, 3, 4], true]));
+    it('still ends at a Fine in the first ending', () =>
+        expect(order('', start('1') + '<sound fine="yes"/>' + stop('1'), '', '<sound dacapo="yes"/>')).toEqual([1, 2, 1, 3, 4, 1, 2]));
     it('takes the last of several endings', () => expect(shortest('', start('1, 2'), stop('1, 2'), start('3') + stop('3', false))).toEqual([[1, 4], true]));
     it('still goes back to where the piece ends', () => {
         expect(shortest('', back, '<sound fine="yes"/>', '<sound dacapo="yes"/>')).toEqual([[1, 2, 3, 4, 1, 2, 3], true]);

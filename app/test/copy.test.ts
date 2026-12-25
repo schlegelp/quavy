@@ -91,6 +91,15 @@ describe('adding a copy of a library', () => {
         expect(collections.piecesIn('Lessons').map(p => p.title)).toEqual(['Aria', 'Bell', 'Zoo']);
         expect(collections.piecesIn('Empty').map(p => p.title)).toEqual(['Zoo', 'Bell']);
     });
+    it('takes the order at a second try, when some pieces came with the first', async () => {
+        const details = { title: 'Zoo', composer: '', instrument: 'piano', collections: ['Concert'], added: '2026-01-02T03:04:05.000Z' };
+        for (const [id, title] of [['z1', 'Zoo'], ['b1', 'Bell']]) incoming(id, { ...details, title }, title);
+        await library.addFolders('incoming/library', new Map([['z1', copy.checkDetails(details)]]));
+        incoming('z1', details, 'Zoo');
+        storage.write('incoming/collections.json', JSON.stringify([{ name: 'Concert', order: ['z1', 'b1'] }]));
+        expect(await copy.addIncoming()).toEqual({ added: 1, known: 1 });
+        expect(collections.piecesIn('Concert').map(p => p.title)).toEqual(['Zoo', 'Bell']);
+    });
     it('leaves no empty collection of examples behind', async () => {
         library.addScore({ title: 'Minuet', composer: '', instrument: 'piano', mxl: writeMxl(xml('Minuet')) }, ['Examples']);
         collections.listAll();

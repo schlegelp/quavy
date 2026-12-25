@@ -22,6 +22,16 @@ const task = createStore<Task | null>(null);
 /** What is being done now. It goes on when the user leaves the screen. */
 export const useCopying = task.use;
 
+/** Asks for a file. Nothing is locked meanwhile, because Android may never answer if another app comes in between. */
+async function choose<T>(ask: () => Promise<T>): Promise<T | null> {
+    try {
+        return await ask();
+    } catch (error) {
+        await tell('Could not choose a file', messageOf(error));
+        return null;
+    }
+}
+
 /** Only one at a time, because they use the same files. */
 async function alone(name: Task, problem: string, action: () => Promise<void>): Promise<void> {
     if (task.get()) return;
@@ -35,22 +45,24 @@ async function alone(name: Task, problem: string, action: () => Promise<void>): 
     }
 }
 
-export const saveLibrary = () =>
-    alone('save', 'Could not save the copy', async () => {
-        const name = `Quavy library ${new Date().toISOString().slice(0, 10)}.zip`;
-        if (await engine!.saveLibrary(name)) await tell('Copy saved', 'It has all your pieces with their photos, collections and settings.');
+export async function saveLibrary(): Promise<void> {
+    const place = await choose(() => engine!.askWhereToSave(`Quavy library ${new Date().toISOString().slice(0, 10)}.zip`));
+    if (place) await alone('save', 'Could not save the copy', async () => {
+        await engine!.saveLibrary(place);
+        await tell('Copy saved', 'It has all your pieces with their photos, collections and settings.');
     });
+}
 
 /** Lets the user choose a copy and adds what is not in the library yet. */
-export const addFromCopy = () =>
-    alone('add', 'Could not add the pieces', async () => {
-        const picked = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: false });
-        if (picked.canceled) return;
-        await engine!.unpackLibrary(picked.assets[0].uri, INCOMING);
+export async function addFromCopy(): Promise<void> {
+    const file = await choose(async () => (await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: false })).assets?.[0].uri);
+    if (file) await alone('add', 'Could not add the pieces', async () => {
+        await engine!.unpackLibrary(file, INCOMING);
         const { added, known } = await addIncoming();
         const pieces = (n: number) => `${n} ${n === 1 ? 'piece' : 'pieces'}`;
         await tell('Pieces added', `${pieces(added)} added.${known ? ` ${pieces(known)} ${known === 1 ? 'was' : 'were'} in your library already and stayed as ${known === 1 ? 'it was' : 'they were'}.` : ''}`);
     });
+}
 
 const readJson = async (path: string): Promise<any> => {
     try {
@@ -74,7 +86,7 @@ export async function addIncoming(): Promise<{ added: number; known: number }> {
         // The examples come with every new app. Those of the copy take their place, and those that were deleted there stay away.
         const hadExamples = storage.readTextNow(`${INCOMING}/examples-added`) !== null;
         const examples = hadExamples ? allPieces().filter(p => isUntouchedExample(p) && !found.has(p.id) && (names.includes(nameOf(p)) || !p.lastOpened)) : [];
-        const own = new Set(allPieces().filter(p => !examples.includes(p)).flatMap(p => p.collections));
+        const own = new Set(allPieces().filter(p => !examples.includes(p) && !found.has(p.id)).flatMap(p => p.collections));
         const fresh = new Map([...found].filter(([id]) => !findPiece(id)));
         known = found.size - fresh.size;
         added = await addFolders(from, fresh);
