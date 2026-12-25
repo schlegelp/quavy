@@ -1,8 +1,8 @@
 /** Prepares a score for guitar or ukulele: its octave, its strings and its tablature. */
 import * as alphaTab from '@coderline/alphatab';
-import { isRest, midiOf, readBar, remove, staffOf, writeBar } from './bar';
+import { barLength, isRest, midiOf, readBar, remove, staffOf, writeBar } from './bar';
 import { clefStaff, semitonesIn } from './signs';
-import { findPositions, LAST_FRET, type Position } from './fingering';
+import { findPositions, LAST_FRET, type Position, type Times } from './fingering';
 import { hasStrings, type Instrument, type PlaySettings, type StringInstrument } from './messages';
 import { all, child, children, make, textOf } from './xml';
 
@@ -145,8 +145,8 @@ export function setProgram(part: Element, program: number) {
  * A position for each group of notes that begin together. Each note is a list,
  * because voices can share it. Those in "fixed" stay as they are.
  */
-function positionsFor(groups: Element[][][], sounds: number[][], tuning: number[], fixed: (Position | undefined)[][]): (Position | null)[][] {
-    const positions = findPositions(sounds, tuning, fixed);
+function positionsFor(groups: Element[][][], sounds: number[][], tuning: number[], fixed: (Position | undefined)[][], times: Times[]): (Position | null)[][] {
+    const positions = findPositions(sounds, tuning, fixed, times);
     const chains = tiedNotes(groups, sounds);
     if (!chains.length) return positions;
     const taken = groups.map(() => new Set<number>());
@@ -166,7 +166,7 @@ function positionsFor(groups: Element[][][], sounds: number[][], tuning: number[
             fixed[at][note] = position;
         }
     }
-    const result = findPositions(sounds, tuning, fixed);
+    const result = findPositions(sounds, tuning, fixed, times);
     for (const chain of chains) for (const [g, i] of chain) result[g][i] = fixed[chain[0][0]][chain[0][1]] ?? null;
     return result;
 }
@@ -236,11 +236,16 @@ export function addStrings(xml: string, instrument: StringInstrument): string {
 
         // Notes that begin together need different strings, whatever voice they are in.
         const groups: Element[][][] = [];
+        const times: Times[] = [];
+        let barStart = 0;
         for (const measure of measures) {
             const moments: { time: number; group: Element[][] }[] = [];
-            for (const { start, isGrace, notes } of readBar(measure).voices.flatMap(v => v.events)) {
+            const ends = new Map<Element, number>();
+            const bar = readBar(measure);
+            for (const { start, length, isGrace, notes } of bar.voices.flatMap(v => v.events)) {
                 const sounding = notes.filter(n => !isRest(n));
                 if (!sounding.length) continue;
+                for (const note of sounding) ends.set(note, barStart + start + length);
                 const time = isGrace ? start - 0.5 : start;
                 let moment = isGrace ? undefined : moments.find(m => m.time === time);
                 if (!moment) moments.push((moment = { time, group: [] }));
@@ -252,7 +257,11 @@ export function addStrings(xml: string, instrument: StringInstrument): string {
                     else others.splice(shared, 1)[0].push(note);
                 }
             }
-            groups.push(...moments.sort((a, b) => a.time - b.time).map(m => m.group));
+            for (const { time, group } of moments.sort((a, b) => a.time - b.time)) {
+                groups.push(group);
+                times.push({ start: barStart + time, ends: group.map(shared => Math.max(...shared.map(n => ends.get(n)!))) });
+            }
+            barStart += barLength(bar);
         }
         // A position in the file counts only if it fits the note. The note may have been corrected, or the file has another tuning.
         const soundOf = (note: Element) => Math.round(midiOf(note)!) + shift;
@@ -270,7 +279,7 @@ export function addStrings(xml: string, instrument: StringInstrument): string {
             });
         });
         const sounds = groups.map(group => group.map(([note]) => soundOf(note)));
-        const positions = positionsFor(groups, sounds, tuning, fixed);
+        const positions = positionsFor(groups, sounds, tuning, fixed, times);
         for (const [g, group] of groups.entries()) {
             for (const [i, notes] of group.entries()) for (const note of notes) setPosition(note, positions[g][i]);
         }

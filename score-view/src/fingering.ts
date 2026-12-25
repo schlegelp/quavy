@@ -6,9 +6,17 @@ export interface Position {
     fret: number;
 }
 
+/** When the notes of a group begin and end, in any unit. */
+export interface Times {
+    start: number;
+    ends: number[];
+}
+
 /** The fingers reach this many frets without moving the hand. */
 const REACH = 3;
 export const LAST_FRET = 19;
+/** Ending a long note too early is as bad as moving the hand by this many frets. In tests, more made hardly any difference. */
+const CUT = 5;
 /** Enough to find a good way through. More only costs time. */
 const MOST_CHOICES = 24;
 
@@ -103,15 +111,25 @@ export function handFor(notes: number[], tuning: number[]): number | null {
  * Takes the notes that begin together, one group after the other, as MIDI
  * numbers. "tuning" has the open strings, starting with string 1. Looks for the
  * way through the whole piece with the easiest positions and the fewest moves.
- * Notes with a position in "fixed" keep it.
+ * Notes with a position in "fixed" keep it. With "times", long notes are left to
+ * sound where possible, while others are played.
  */
-export function findPositions(groups: number[][], tuning: number[], fixed: (Position | undefined)[][] = []): (Position | null)[][] {
+export function findPositions(groups: number[][], tuning: number[], fixed: (Position | undefined)[][] = [], times?: Times[]): (Position | null)[][] {
     interface Step extends Choice {
         total: number;
         /** Where the hand is, also while only open strings are played. */
         at: number;
         before: Step | null;
+        /** What is still sounding from here on. */
+        ringing: (Position & { end: number })[];
     }
+    /** Of the long notes, those that can go on while others are played. */
+    const stillRinging = <T extends Position>(choice: Choice, ringing: T[]): T[] =>
+        ringing.filter(({ string, fret }) => {
+            const again = choice.positions.find(p => p?.string === string);
+            if (again) return again.fret === fret;
+            return !fret || choice.hand === null || Math.max(fret, choice.highest) - Math.min(fret, choice.hand) <= REACH;
+        });
     // Many groups are the same, such as repeated chords.
     const known = new Map<string, Choice[]>();
     let steps: Step[] = [];
@@ -119,14 +137,20 @@ export function findPositions(groups: number[][], tuning: number[], fixed: (Posi
         const key = JSON.stringify([group, fixed[g]]);
         const choices = known.get(key) ?? choicesFor(group, tuning, fixed[g]);
         known.set(key, choices);
+        const time = times?.[g];
+        if (time) for (const step of steps) step.ringing = step.ringing.filter(r => r.end > time.start);
         steps = choices.map(choice => {
-            let best: Step = { ...choice, total: choice.cost, at: choice.hand ?? 1, before: null };
+            let best: Step = { ...choice, total: choice.cost, at: choice.hand ?? 1, before: null, ringing: [] };
             for (const [i, before] of steps.entries()) {
                 const stays = choice.hand === null || (choice.hand >= before.at && choice.highest <= before.at + REACH);
                 const at = stays ? before.at : choice.hand!;
-                const total = before.total + choice.cost + (stays ? 0 : 1 + Math.abs(at - before.at));
-                if (i === 0 || total < best.total) best = { ...choice, total, at, before };
+                const ringing = stillRinging(choice, before.ringing);
+                const total = before.total + choice.cost + (stays ? 0 : 1 + Math.abs(at - before.at)) + CUT * (before.ringing.length - ringing.length);
+                if (i === 0 || total < best.total) best = { ...choice, total, at, before, ringing };
             }
+            if (!time) return best;
+            const begin = choice.positions.flatMap((p, i) => (p ? [{ ...p, end: time.ends[i] }] : []));
+            best.ringing = [...begin, ...best.ringing.filter(r => !begin.some(b => b.string === r.string))];
             return best;
         });
     }

@@ -98,6 +98,26 @@ describe('arranging for guitar', () => {
         expect(voices.flat()).toHaveLength(8);
         expect(length).toBe(8);
     });
+    it('keeps beams in 6/8 when notes are left out', () => {
+        // The third note is far above the melody and has to go.
+        const low = ['C3', 'G3', 'E6', 'C3', 'E3', 'G3'].map(n => play(n, 1, 2)).join('');
+        const source = piano([play('E4', 4, 1) + play('E4', 2, 1) + '<backup><duration>6</duration></backup>' + low]).replace('<beats>4</beats><beat-type>4</beat-type>', '<beats>6</beats><beat-type>8</beat-type>');
+        const { measure } = read(arrange(source, 'full', null).xml);
+        const lower = readBar(measure).voices[1].events.filter(e => e.notes.length);
+        expect(lower.map(e => textOf(e.notes[0], 'beam'))).toEqual(['begin', 'end', 'begin', 'continue', 'end']);
+    });
+    it('moves the key and the notes of instruments that sound lower than written', () => {
+        // For clarinet in B flat: written in D, it sounds in C.
+        const source = piano([bar(play('D5', 8, 1), play('A3', 8, 2))], 2, 'major').replace('</clef></attributes>', '</clef><transpose><chromatic>-2</chromatic></transpose></attributes>');
+        const { xml, keys } = arrange(source, 'full', null);
+        expect(keys[0].name).toBe('C major');
+        expect(read(xml).voices.flat().map(e => Number(e.split(':')[1]) % 12)).toEqual([0, 7]);
+        expect(xml).not.toContain('<alter>');
+    });
+    it('copes with a left hand that has only grace notes', () => {
+        const grace = '<note><grace/><pitch><step>C</step><octave>3</octave></pitch><voice>2</voice><type>eighth</type><staff>2</staff></note>';
+        expect(read(arrange(piano([bar(melody, grace)]), 'simple', null).xml).length).toBe(8);
+    });
     it('shows the speed mark of a scan', () => {
         expect(arrange(piano([bar(melody, broken)]), 'simple', null, 'Andante').xml).toContain('<words>Andante</words>');
     });

@@ -24,6 +24,12 @@ describe('finding strings and frets', () => {
         const frets = high.map(p => Number(p.split('/')[1]));
         expect(Math.max(...frets) - Math.min(...frets)).toBeLessThanOrEqual(5);
     });
+    it('lets a long note sound while others are played', () => {
+        // A low G, a B flat and a D. If the G goes on, the B flat needs another string.
+        const at = (end: number) => findPositions([[43], [46], [50]], guitar, [], [{ start: 0, ends: [end] }, { start: 1, ends: [2] }, { start: 2, ends: [3] }]).map(([p]) => `${p!.string}/${p!.fret}`);
+        expect(at(1)).toEqual(['6/3', '6/6', '4/0']);
+        expect(at(3)).toEqual(['6/3', '5/1', '4/0']);
+    });
     it('never uses a string twice, and leaves out what cannot be played', () => {
         expect(played([[36]])).toEqual(['-']);
         expect(played([[40, 41]])).toEqual([expect.stringContaining('-')]);
