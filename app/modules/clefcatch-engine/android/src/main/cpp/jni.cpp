@@ -44,6 +44,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEn
                                                                            jobject listener) {
     return guarded(env, [&]() -> jstring {
         const jmethodID report = env->GetMethodID(env->GetObjectClass(listener), "onProgress", "(D)V");
+        const jmethodID reportHeading = env->GetMethodID(env->GetObjectClass(listener), "onHeading", "(Ljava/lang/String;)V");
         const auto progress = [&](double share) {
             env->CallVoidMethod(listener, report, share);
             if (env->ExceptionCheck()) throw std::runtime_error("Stopped.");
@@ -63,6 +64,18 @@ extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEn
             if (turn) cv::rotate(photo, photo, turn == 1 ? cv::ROTATE_90_CLOCKWISE : turn == 2 ? cv::ROTATE_180 : cv::ROTATE_90_COUNTERCLOCKWISE);
             photo = clefcatch::removeFaintMarks(photo);
             pages.push_back(engine.findStaves(std::move(photo)));
+            if (i == 0) {
+                std::string heading;
+                try {
+                    heading = clefcatch::toJson(engine.readHeading(pages[0]));
+                } catch (const std::exception&) {
+                    // The music can be read without it.
+                }
+                if (!heading.empty()) {
+                    env->CallVoidMethod(listener, reportHeading, env->NewStringUTF(heading.c_str()));
+                    if (env->ExceptionCheck()) throw std::runtime_error("Stopped.");
+                }
+            }
             progress(finding * (i + 1) / count);
         }
         const std::string score = engine.read(pages, [&](double share) { progress(finding + (1 - finding) * share); });

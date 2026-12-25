@@ -58,6 +58,30 @@ struct Page {
     std::vector<System> systems;
 };
 
+/** A line of text. Positions count in distances between two staff lines, from the left end of the top line of the first staff. */
+struct TextLine {
+    /** In UTF-8. */
+    std::string text;
+    /** How sure the model is, from 0 to 1. */
+    double confidence = 0;
+    double left = 0, right = 0;
+    /** How far the middle of the text is above the staff. */
+    double above = 0;
+    double height = 0;
+    /** Positive if the line falls towards the right. */
+    double slope = 0;
+};
+
+/** The text above the first staff, such as title and composer. */
+struct Heading {
+    /** Length of the staff. */
+    double width = 0;
+    std::vector<TextLine> lines;
+};
+
+/** For the app, which chooses the title and the composer. Contains only ASCII characters. */
+std::string toJson(const Heading& heading);
+
 /**
  * Evens out the lighting and turns faint marks white. This removes print that
  * shows through from the back of the page, which can look like extra staves.
@@ -84,6 +108,9 @@ public:
      * the photo with std::move to free its memory before the models need theirs.
      */
     Page findStaves(cv::Mat photo);
+
+    /** Reads the text above the first staff. */
+    Heading readHeading(const Page& page);
 
     /** The staves with the note-reading model's symbols, one per line. For finding mistakes. */
     struct Trace {

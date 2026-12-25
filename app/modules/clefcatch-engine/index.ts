@@ -13,7 +13,11 @@ export interface Reading {
     peakMemoryMb: number;
 }
 
-declare class EngineModule extends NativeModule<{ progress(event: { share: number }): void }> {
+declare class EngineModule extends NativeModule<{
+    progress(event: { share: number }): void;
+    /** Comes early in a reading: the text above the first staff, as the JSON of a Heading (see src/heading.ts). */
+    heading(event: { json: string }): void;
+}> {
     /** Converts photos in other formats, such as HEIC. Returns the address of the new file, or the same one if nothing had to be done. */
     asJpeg(uri: string): Promise<string>;
     isSideways(uri: string): Promise<boolean>;

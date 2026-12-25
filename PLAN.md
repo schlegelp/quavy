@@ -141,7 +141,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 - **Removing show-through** is now part of the engine. With it, 173 of the 175 bars in our ten photos have the same notes as with the Python script. The other two were already misread or uncertain before.
 - **Speed and memory:** about 6 seconds and 0.7 GB for a dense page on an M3 Max, using the processor only. Phones will be slower. Memory was 1.4 GB at first and may still be too high for older phones.
 - **Privacy:** the ready-made ONNX Runtime reports usage to Microsoft by default. We use version 1.28.0, the last one without this code. It rounds slightly differently from the version homr uses, which changed a few uncertain symbols on 2 of 33 test images.
-- **Not included:** reading titles (homr needs two more models for that).
+- **Titles** are read in a different way than in homr, see milestone 3.
 
 ### Milestone 3: status on 24 December 2026
 
@@ -156,6 +156,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 | Finding the page edges, flattening the whole page, blur and light warnings | Not yet |
 | Cropping away the table around a page | Not active in the app. The engine finds the paper by its colour, but show-through is removed first, which turns the photo grey. All test results so far are without cropping. Doing it first may help and needs a test |
 | Reading in the background | Built. The piece is in the library at once, and its title, composer and collections can be edited while it is read. Several scans wait in line. Reading goes on when the user leaves the app or the screen turns off, with a notification that shows the progress. If Android ends the app anyway, reading starts again next time |
+| Reading the title and composer | Built. Only fills in what the user has left empty. Not for pieces that were scanned before, and only for Latin script |
 | PDF import | Not yet |
 | iPhone | Not yet |
 
@@ -167,6 +168,17 @@ On a real Pixel, two pages took 56 seconds and 518 MB of memory, so about half a
 - The three failures: a short closing section printed next to another line of music, a cello staff above the piano, and a page photographed at an angle.
 - In 412 of 434 bars the note lengths add up. Half of the 22 flagged bars were read correctly: beams there cross between the hands.
 - Wrong pitches were not counted.
+
+**Titles and composers** were tested on 57 pages. The rules that pick them were adjusted to these pages, so new pages will do a little worse. "Right" means every letter:
+
+| Pages | Title | Composer |
+|---|---|---|
+| Our photos, 16 first pages | 16 right | 12 of 14 right, 2 with one wrong or missing letter; 2 pages don't name one |
+| Our photos, 14 later pages | all left empty, as they should be | all left empty |
+| 16 modern pages from Mutopia | 15 right, 1 without its "º" | 16 right |
+| 11 pages printed around 1870 | 7 right, 2 with a wrong letter, 2 empty | 8 right, 2 with wrong letters, 1 empty |
+
+Titles printed along a curve are the main gap. Lyrics and chord symbols could use the same two models.
 
 ### Milestone 4: status on 24 December 2026
 
@@ -244,7 +256,7 @@ In rough order of priority:
    Improvements go back to homr where possible, so that we don't maintain a separate version of its models.
 2. **F-Droid.** See below.
 3. **More instruments:** single-staff instruments first, then ensembles with a choice of which parts to show. Transposing instruments such as clarinet need separate handling of written and sounding pitch.
-4. **Lyrics and chord symbols.** These need text recognition, plus matching each word or chord to its note.
+4. **Lyrics and chord symbols.** The engine can read text now. What is missing is matching each word or chord to its note.
 5. **Following other instruments** by microphone. The first version is for piano.
 
 ### What F-Droid would take

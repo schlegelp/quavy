@@ -20,14 +20,18 @@ export default function DetailsScreen() {
 
 function Form({ piece }: { piece: Piece }) {
     const insets = useSafeAreaInsets();
-    const [title, setTitle] = useState(piece.title);
-    const [composer, setComposer] = useState(piece.composer);
+    const title = useField(piece.title);
+    const composer = useField(piece.composer);
     const [collections, setCollections] = useState(piece.collections);
     const [isNaming, setNaming] = useState(false);
     const known = useCollections();
 
     const saveAnd = (next: () => void) => {
-        const details = { title: title.trim() || piece.title, composer: composer.trim(), collections };
+        const details = {
+            ...(title.typed?.trim() && { title: title.typed.trim(), untitled: undefined }),
+            ...(composer.typed !== null && { composer: composer.typed.trim() }),
+            collections
+        };
         if (attempt('Could not save the details', () => changePiece(piece.id, details))) next();
     };
     const create = (wanted: string) => {
@@ -66,12 +70,12 @@ function Form({ piece }: { piece: Piece }) {
                 <View style={styles.field}>
                     <ReadingStatus piece={piece} />
                     <Text style={styles.label}>
-                        {piece.unread.problem ?? 'This takes about half a minute per page. Meanwhile you can fill in the details, play something else or leave the app.'}
+                        {piece.unread.problem ?? 'This takes about half a minute per page. The title and composer are filled in if they are on the page. Meanwhile you can change the details, play something else or leave the app.'}
                     </Text>
                 </View>
             )}
-            <Field label="Title" value={title} onChange={setTitle} />
-            <Field label="Composer" value={composer} onChange={setComposer} />
+            <Field label="Title" {...title.input} />
+            <Field label="Composer" {...composer.input} />
             <View style={styles.field}>
                 <Text style={styles.label}>Collections</Text>
                 <View style={styles.chips}>
@@ -117,11 +121,22 @@ function Form({ piece }: { piece: Piece }) {
     );
 }
 
-function Field({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
+/** Reading a scan can fill in a field while the form is open, but not once the user is in it or has typed something. */
+function useField(saved: string) {
+    const [typed, setTyped] = useState<string | null>(null);
+    const [held, setHeld] = useState<string | null>(null);
+    return {
+        /** Null if the user has not changed it. */
+        typed,
+        input: { value: typed ?? held ?? saved, onChangeText: setTyped, onFocus: () => setHeld(saved), onBlur: () => setHeld(null) }
+    };
+}
+
+function Field({ label, ...input }: { label: string } & ReturnType<typeof useField>['input']) {
     return (
         <View style={styles.field}>
             <Text style={styles.label}>{label}</Text>
-            <TextInput accessibilityLabel={label} style={inputStyle} value={value} onChangeText={onChange} />
+            <TextInput accessibilityLabel={label} style={inputStyle} {...input} />
         </View>
     );
 }

@@ -2,7 +2,8 @@
 import { useSyncExternalStore } from 'react';
 import { engine } from '../modules/clefcatch-engine';
 import { messageOf, tell } from './dialogs';
-import { allPieces, changePiece, changeUntilClosed, finishScan, photosOf, type Piece } from './library';
+import { type Heading, namesIn } from './heading';
+import { allPieces, changePiece, changeUntilClosed, finishScan, nameScan, photosOf, type Piece } from './library';
 
 /** The piece being read now, and how much of it is done, from 0 to 1. */
 let current: { id: string; share: number } | null = null;
@@ -26,6 +27,14 @@ export function useShareRead(id: string): number | null {
 
 engine?.addListener('progress', ({ share }) => {
     if (current) show({ ...current, share });
+});
+
+engine?.addListener('heading', ({ json }) => {
+    try {
+        if (current) nameScan(current.id, namesIn(JSON.parse(json) as Heading));
+    } catch {
+        // The names are only a help. Reading goes on without them, and reports a full phone itself.
+    }
 });
 
 /** If the app is closed or crashes during reading, it starts again next time, but not for ever. */

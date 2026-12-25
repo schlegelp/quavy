@@ -1,0 +1,161 @@
+// Follows RapidOCR (https://github.com/RapidAI/RapidOCR, Apache-2.0), which runs
+// the PP-OCR models. Two steps are left out: enlarging small pictures, because
+// the text above music is large enough, and checking for upside-down text.
+#include "text.h"
+
+#include <algorithm>
+#include <cmath>
+#include <opencv2/geometry.hpp>
+#include <opencv2/imgproc.hpp>
+#include <stdexcept>
+
+namespace clefcatch {
+namespace {
+
+using Corners = std::array<cv::Point2f, 4>;
+
+/** Three equal colour channels with values from -1 to 1. */
+std::vector<float> toInput(const cv::Mat& image) {
+    std::vector<float> channel;
+    channel.reserve(image.total() * 3);
+    for (int y = 0; y < image.rows; y++)
+        for (int x = 0; x < image.cols; x++) channel.push_back(static_cast<float>(image.at<uchar>(y, x)) / 127.5f - 1);
+    const size_t size = channel.size();
+    channel.resize(size * 3);
+    for (size_t c = 1; c < 3; c++) std::copy_n(channel.begin(), size, channel.begin() + static_cast<std::ptrdiff_t>(c * size));
+    return channel;
+}
+
+/** Clockwise from the top left. */
+Corners cornersOf(const cv::RotatedRect& box) {
+    Corners p;
+    box.points(p.data());
+    std::stable_sort(p.begin(), p.end(), [](const auto& a, const auto& b) { return a.x < b.x; });
+    if (p[0].y > p[1].y) std::swap(p[0], p[1]);
+    if (p[2].y > p[3].y) std::swap(p[2], p[3]);
+    return {p[0], p[2], p[3], p[1]};
+}
+
+/** The average of the values inside a shape. */
+double meanInside(const cv::Mat& values, const Corners& corners) {
+    const cv::Rect box = cv::boundingRect(std::vector<cv::Point2f>(corners.begin(), corners.end())) & cv::Rect(0, 0, values.cols, values.rows);
+    if (box.empty()) return 0;
+    std::vector<cv::Point> shape;
+    for (const auto& p : corners) shape.emplace_back(static_cast<int>(p.x) - box.x, static_cast<int>(p.y) - box.y);
+    cv::Mat inside(box.size(), CV_8U, cv::Scalar(0));
+    cv::fillPoly(inside, std::vector<std::vector<cv::Point>>{shape}, cv::Scalar(1));
+    return cv::mean(values(box), inside)[0];
+}
+
+/** The model marks the core of each line of text. The boxes are grown to hold all of it. */
+std::vector<Corners> findLines(Model& finder, const cv::Mat& image) {
+    constexpr float minMark = 0.3f;
+    constexpr double minMean = 0.5, growth = 1.6;
+    constexpr int step = 32;  // The model needs multiples of this.
+    const cv::Size size(std::max(1, cvRound(image.cols / static_cast<double>(step))) * step, std::max(1, cvRound(image.rows / static_cast<double>(step))) * step);
+    cv::Mat scaled;
+    cv::resize(image, scaled, size);
+    auto pixels = toInput(scaled);
+    std::vector<Ort::Value> values;
+    values.push_back(Model::tensor(pixels, {1, 3, size.height, size.width}));
+    auto output = finder.run({"x"}, values, {"fetch_name_0"});
+    const cv::Mat marks(size, CV_32F, output[0].GetTensorMutableData<float>());
+
+    cv::Mat marked = marks > minMark;
+    cv::dilate(marked, marked, cv::Mat::ones(2, 2, CV_8U));
+    std::vector<std::vector<cv::Point>> contours;
+    cv::findContours(marked, contours, cv::RETR_LIST, cv::CHAIN_APPROX_SIMPLE);
+    std::vector<Corners> lines;
+    for (const auto& contour : contours) {
+        cv::RotatedRect box = cv::minAreaRect(contour);
+        const float width = box.size.width, height = box.size.height;
+        if (std::min(width, height) < 3 || meanInside(marks, cornersOf(box)) < minMean) continue;
+        const float more = static_cast<float>(width * height * growth / (width + height));  // half of it on each side
+        box.size += cv::Size2f(more, more);
+        Corners corners = cornersOf(box);
+        for (auto& p : corners) {
+            p.x = std::clamp(p.x * static_cast<float>(image.cols) / static_cast<float>(size.width), 0.f, static_cast<float>(image.cols - 1));
+            p.y = std::clamp(p.y * static_cast<float>(image.rows) / static_cast<float>(size.height), 0.f, static_cast<float>(image.rows - 1));
+        }
+        lines.push_back(corners);
+    }
+    std::sort(lines.begin(), lines.end(), [](const Corners& a, const Corners& b) { return std::pair(a[0].y, a[0].x) < std::pair(b[0].y, b[0].x); });
+    return lines;
+}
+
+/** Cuts out a tilted line and turns it level. Empty if the text runs up or down. */
+cv::Mat cutOut(const cv::Mat& image, const Corners& c) {
+    const int width = static_cast<int>(std::max(cv::norm(c[0] - c[1]), cv::norm(c[2] - c[3])));
+    const int height = static_cast<int>(std::max(cv::norm(c[0] - c[3]), cv::norm(c[1] - c[2])));
+    if (width <= 3 || height <= 3 || height >= 1.5 * width) return {};
+    const auto w = static_cast<float>(width), h = static_cast<float>(height);
+    const Corners level{cv::Point2f(0, 0), cv::Point2f(w, 0), cv::Point2f(w, h), cv::Point2f(0, h)};
+    cv::Mat result;
+    cv::warpPerspective(image, result, cv::getPerspectiveTransform(c.data(), level.data()), {width, height}, cv::INTER_CUBIC, cv::BORDER_REPLICATE);
+    return result;
+}
+
+/** What each output of the reading model stands for. The first one means "nothing here". */
+std::vector<std::string> alphabetOf(Model& reader) {
+    std::vector<std::string> alphabet{""};
+    const std::string all = reader.note("character");
+    for (size_t start = 0; start < all.size();) {
+        const size_t end = std::min(all.find('\n', start), all.size());
+        alphabet.push_back(all.substr(start, end - start));
+        start = end + 1;
+    }
+    alphabet.emplace_back(" ");
+    return alphabet;
+}
+
+FoundText readLine(Model& reader, const std::vector<std::string>& alphabet, const cv::Mat& line) {
+    constexpr int height = 48, minWidth = 320;
+    const int width = static_cast<int>(std::ceil(height * static_cast<double>(line.cols) / line.rows));
+    cv::Mat scaled;
+    cv::resize(line, scaled, {width, height});
+    // Short lines are filled up with grey, which is 0 for the model.
+    const int full = std::max(width, minWidth);
+    std::vector<float> pixels(static_cast<size_t>(3 * height * full), 0.f);
+    const auto input = toInput(scaled);
+    for (int row = 0; row < 3 * height; row++) std::copy_n(input.begin() + row * width, width, pixels.begin() + row * full);
+    std::vector<Ort::Value> values;
+    values.push_back(Model::tensor(pixels, {1, 3, height, full}));
+    const auto output = reader.run({"x"}, values, {"fetch_name_0"});
+    const auto shape = output[0].GetTensorTypeAndShapeInfo().GetShape();
+    const auto classes = static_cast<size_t>(shape[2]);
+    if (classes != alphabet.size()) throw std::runtime_error("The text model does not fit its alphabet.");
+
+    // The model gives one character for each narrow strip. A wide letter fills several.
+    FoundText result;
+    double sum = 0;
+    size_t last = 0, count = 0;
+    const auto* chances = output[0].GetTensorData<float>();
+    for (int64_t strip = 0; strip < shape[1]; strip++, chances += classes) {
+        const auto best = static_cast<size_t>(std::max_element(chances, chances + classes) - chances);
+        if (best != 0 && best != last) {
+            result.text += alphabet[best];
+            sum += chances[best];
+            count++;
+        }
+        last = best;
+    }
+    result.confidence = count ? sum / static_cast<double>(count) : 0;
+    return result;
+}
+
+}  // namespace
+
+std::vector<FoundText> readText(Model& finder, Model& reader, const cv::Mat& image) {
+    const auto alphabet = alphabetOf(reader);
+    std::vector<FoundText> result;
+    for (const auto& corners : findLines(finder, image)) {
+        const cv::Mat line = cutOut(image, corners);
+        if (line.empty()) continue;
+        FoundText found = readLine(reader, alphabet, line);
+        found.corners = corners;
+        if (found.confidence >= 0.5 && found.text.find_first_not_of(' ') != std::string::npos) result.push_back(std::move(found));
+    }
+    return result;
+}
+
+}  // namespace clefcatch

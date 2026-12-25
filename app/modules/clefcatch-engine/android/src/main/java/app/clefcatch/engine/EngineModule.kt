@@ -20,8 +20,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal fun interface ProgressListener {
+internal interface ReadingListener {
   fun onProgress(share: Double)
+
+  /** The text above the first staff, as JSON. */
+  fun onHeading(json: String)
 }
 
 internal object Native {
@@ -31,7 +34,7 @@ internal object Native {
 
   /** "shrink" is 1, 2, 4 or 8, to open large photos at a part of their size. */
   external fun isSideways(path: String, shrink: Int): Boolean
-  external fun read(models: String, paths: Array<String>, turns: IntArray, listener: ProgressListener): String
+  external fun read(models: String, paths: Array<String>, turns: IntArray, listener: ReadingListener): String
 }
 
 class Photo : Record {
@@ -52,7 +55,7 @@ class EngineModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("ClefcatchEngine")
-    Events("progress")
+    Events("progress", "heading")
 
     AsyncFunction("asJpeg") Coroutine { uri: String ->
       withContext(Dispatchers.IO) { asJpeg(uri) }
@@ -71,13 +74,18 @@ class EngineModule : Module() {
           val score = Native.read(
             models().path,
             photos.map { pathOf(it.uri) }.toTypedArray(),
-            photos.map { it.turns }.toIntArray()
-          ) { share ->
-            // The engine passes this on, and gives up.
-            if (isStopped) throw CodedException("Reading was stopped.")
-            ReadingService.show(title, share)
-            sendEvent("progress", mapOf("share" to share))
-          }
+            photos.map { it.turns }.toIntArray(),
+            object : ReadingListener {
+              override fun onProgress(share: Double) {
+                // The engine passes this on, and gives up.
+                if (isStopped) throw CodedException("Reading was stopped.")
+                ReadingService.show(title, share)
+                sendEvent("progress", mapOf("share" to share))
+              }
+
+              override fun onHeading(json: String) = sendEvent("heading", mapOf("json" to json))
+            }
+          )
           mapOf("musicXml" to score, "seconds" to (System.nanoTime() - start) / 1e9, "peakMemoryMb" to peakMemoryMb())
         }
       }

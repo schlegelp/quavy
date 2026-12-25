@@ -32,7 +32,7 @@ NODE_ENV=production ./gradlew :app:assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-The first build also compiles OpenCV, which takes several minutes. The app is about 200 MB, mostly models, and runs on phones with a 64-bit ARM processor. It is signed with a test key, which is fine for your own phone but not for a store.
+The first build also compiles OpenCV, which takes several minutes. The app is about 220 MB, mostly models, and runs on phones with a 64-bit ARM processor. It is signed with a test key, which is fine for your own phone but not for a store.
 
 The app has no internet permission, so photos can't leave the phone unless you share them. For the same reason it takes no part in Android's own backup, so the library doesn't move to a new phone by itself. The microphone is used only while the score follows your playing, and the sound is not stored.
 
@@ -50,4 +50,4 @@ The app has no internet permission, so photos can't leave the phone unless you s
 
 ## Licence
 
-[AGPL-3.0](LICENSE). Scores are drawn and played by [alphaTab](https://github.com/CoderLine/alphaTab) (MPL-2.0), with the Bravura music font (OFL) and the Sonivox sounds (Apache 2.0). The engine is a port of [homr](https://github.com/liebharc/homr) (AGPL-3.0) and uses its models (CC BY-SA 4.0), [OpenCV](https://opencv.org) (Apache 2.0) and [ONNX Runtime](https://onnxruntime.ai) (MIT).
+[AGPL-3.0](LICENSE). Scores are drawn and played by [alphaTab](https://github.com/CoderLine/alphaTab) (MPL-2.0), with the Bravura music font (OFL) and the Sonivox sounds (Apache 2.0). The engine is a port of [homr](https://github.com/liebharc/homr) (AGPL-3.0) and uses its models (CC BY-SA 4.0). Titles are read with models from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) (Apache 2.0), following [RapidOCR](https://github.com/RapidAI/RapidOCR) (Apache 2.0). It also uses [OpenCV](https://opencv.org) (Apache 2.0) and [ONNX Runtime](https://onnxruntime.ai) (MIT).

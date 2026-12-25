@@ -27,6 +27,13 @@ public:
         return session.Run(Ort::RunOptions{nullptr}, inputs.data(), values.data(), values.size(), outputs.data(), outputs.size());
     }
 
+    /** A text stored in the model file. */
+    std::string note(const char* name) const {
+        Ort::AllocatorWithDefaultOptions allocator;
+        const auto text = session.GetModelMetadata().LookupCustomMetadataMapAllocated(name, allocator);
+        return text ? text.get() : "";
+    }
+
     template <typename T>
     static Ort::Value tensor(std::vector<T>& data, const std::vector<int64_t>& shape) {
         static const auto memory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);

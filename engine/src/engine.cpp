@@ -5,6 +5,7 @@
 #include <opencv2/imgproc.hpp>
 #include <stdexcept>
 
+#include "heading.h"
 #include "maths.h"
 #include "model.h"
 #include "notes.h"
@@ -48,7 +49,7 @@ struct Engine::Models {
     std::string folder;
 
     explicit Models(const std::string& path) : folder(path) {
-        for (const char* name : {"segmentation", "staff_pieces", "staff_relations", "reading_encoder", "reading_decoder", "numbers"})
+        for (const char* name : {"segmentation", "staff_pieces", "staff_relations", "reading_encoder", "reading_decoder", "numbers", "text_finder", "text_reader"})
             if (!std::filesystem::exists(fileOf(name))) throw std::runtime_error("Missing model file: " + fileOf(name));
     }
 
@@ -98,6 +99,11 @@ Page Engine::findStaves(cv::Mat photo) {
     Model pieces = models->load("staff_pieces"), relations = models->load("staff_relations");
     page.systems = groupStaves(relations, joinPieces(pieces, staves, masks, page.image), masks, page.image);
     return page;
+}
+
+Heading Engine::readHeading(const Page& page) {
+    Model finder = models->load("text_finder"), reader = models->load("text_reader");
+    return clefcatch::readHeading(finder, reader, page);
 }
 
 std::string Engine::read(const std::vector<Page>& pages, const Progress& progress, Trace* trace) {

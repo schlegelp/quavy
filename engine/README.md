@@ -2,7 +2,7 @@
 
 A C++ library that reads sheet music from a photo. It is a port of the parts of [homr](https://github.com/liebharc/homr) (AGPL-3.0) that the app needs, because Python is hard to ship on phones.
 
-It goes all the way from one or more photos to a MusicXML score. It can tell when a photo lies on its side, but not when it is upside down. Still missing are reading titles and the build for iOS.
+It goes all the way from one or more photos to a MusicXML score. It can tell when a photo lies on its side, but not when it is upside down. It also reads the text above the first staff, from which [the app](../app/src/heading.ts) picks the title and the composer. Still missing is the build for iOS.
 
 ## Build
 
@@ -24,7 +24,18 @@ The models are not in this repository. Install homr, run `homr --init`, and copy
 | `homr/transformer/decoder_pytorch_model_617-….onnx` | `reading_decoder.onnx` |
 | `homr/number_recognition/numbers_v1.onnx` | `numbers.onnx` |
 
-They are licensed CC BY-SA 4.0 by the homr authors. This version follows homr commit `36cd065`.
+Two more models read text. They come from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) in the form that [RapidOCR](https://github.com/RapidAI/RapidOCR) offers, both under Apache 2.0:
+
+```bash
+url=https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6
+curl -L -o models/text_finder.onnx $url/det/PP-OCRv6_det_tiny.onnx
+curl -L -o models/text_reader.onnx $url/rec/PP-OCRv6_rec_small.onnx
+shasum -a 256 models/text_*.onnx
+# f42c0fbd294d95eac1a550e131b277dac97462c8025fa4b6c3cec1b7894bd3d5  models/text_finder.onnx
+# 6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884  models/text_reader.onnx
+```
+
+The homr models are licensed CC BY-SA 4.0 by the homr authors. This version follows homr commit `36cd065`.
 
 ## Use and compare
 
@@ -32,7 +43,7 @@ They are licensed CC BY-SA 4.0 by the homr authors. This version follows homr co
 build/out/bin/clefcatch-engine --clean models photo.jpg score.musicxml
 ```
 
-`--clean` removes print that shows through from the back of the page. Leave it out for clean scans. For a piece with several pages, add `--next page2.jpg` for each further page. To compare every step with homr on a folder of photos, run this with the Python of a homr installation:
+`--clean` removes print that shows through from the back of the page. Leave it out for clean scans. `--heading` prints the text above the first staff. For a piece with several pages, add `--next page2.jpg` for each further page. To compare every step with homr on a folder of photos, run this with the Python of a homr installation:
 
 ```bash
 python tools/compare.py HOMR_FOLDER build/out/bin/clefcatch-engine models PHOTO_FOLDER
@@ -71,4 +82,6 @@ homr itself uses a newer version. The two can differ by rounding, which now and 
 | `src/symbols.cpp`, `src/vocabulary.cpp`, `src/triplets.cpp` | The symbols, and fixes for typical mistakes of the model |
 | `src/parts.cpp` | Puts the staves together into parts |
 | `src/layout.cpp`, `src/complete.cpp`, `src/musicxml.cpp` | Bars, voices, ties, accidentals and beams, and the MusicXML file |
+| `src/text.cpp` | Finds and reads lines of text |
+| `src/heading.cpp` | Straightens the area above the first staff and reads its text |
 | `src/engine.cpp` | Runs all the steps |

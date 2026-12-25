@@ -9,6 +9,8 @@ let library: typeof import('../src/library');
 let reader: typeof import('../src/reader');
 /** The readings that were started, each with its end in the hands of the test. */
 let started: { photos: Photo[]; done(): void; fail(message: string): void }[];
+/** What the app does when the engine reports something. */
+const listeners: Record<string, (event: unknown) => void> = {};
 const startWork = vi.fn();
 const endWork = vi.fn();
 const stop = vi.fn(() => started.at(-1)!.fail('Reading was stopped.'));
@@ -21,7 +23,7 @@ async function restart() {
     const read = (photos: Photo[]) =>
         new Promise((done, fail) => started.push({ photos, done: () => done(result), fail: message => fail(new Error(message)) }));
     vi.doMock('../src/storage', () => ({ storage }));
-    vi.doMock('../modules/clefcatch-engine', () => ({ engine: { addListener: () => {}, read, stop, startWork, endWork } }));
+    vi.doMock('../modules/clefcatch-engine', () => ({ engine: { addListener: (name: string, listener: (event: unknown) => void) => void (listeners[name] = listener), read, stop, startWork, endWork } }));
     vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message, tell: vi.fn() }));
     library = await import('../src/library');
     reader = await import('../src/reader');
@@ -30,8 +32,13 @@ async function restart() {
 
 const settle = () => new Promise(done => setTimeout(done, 5));
 const find = (id: string) => library.allPieces().find(p => p.id === id);
-const add = async (title: string) => {
-    const piece = await library.addScan([{ uri: 'data:,photo', turns: 3 }], { title, composer: '', collections: [] });
+/** The engine reports a page with this title in the middle and this name on the right. */
+const found = (title: string, composer: string) => {
+    const line = (text: string, left: number, right: number, height: number) => ({ text, confidence: 1, left, right, above: 9, height, slope: 0 });
+    listeners.heading({ json: JSON.stringify({ width: 60, lines: [line(title, 20, 40, 3), line(composer, 48, 60, 1.5)] }) });
+};
+const add = async (title: string, more: { untitled?: boolean } = {}) => {
+    const piece = await library.addScan([{ uri: 'data:,photo', turns: 3 }], { title, composer: '', collections: [], ...more });
     void reader.readWaiting();
     await settle();
     return piece.id;
@@ -52,6 +59,34 @@ describe('reading scans in the background', () => {
         await settle();
         expect(find(id)).toMatchObject({ title: 'Aria', collections: ['Slow'], scan: { photos: 1, turns: [3], seconds: 30 }, unread: undefined });
         expect(await library.readScore(id)).toBe(xml);
+    });
+    it('fills in the title and composer from the page', async () => {
+        const id = await add('Scan of today', { untitled: true });
+        found('Les Matelots', 'Gabriel Fauré');
+        expect(find(id)).toMatchObject({ title: 'Les Matelots', composer: 'Gabriel Fauré', untitled: undefined });
+        // Reading the photos again must not bring back what the user has corrected since.
+        library.changePiece(id, { title: 'Sailors' });
+        found('Les Matelots', 'Somebody Else');
+        expect(find(id)).toMatchObject({ title: 'Sailors', composer: 'Gabriel Fauré' });
+    });
+    it('keeps what the user has typed, and goes on if the page has no title or the phone is full', async () => {
+        const mine = await add('My title');
+        found('Les Matelots', 'Gabriel Fauré');
+        expect(find(mine)).toMatchObject({ title: 'My title', composer: 'Gabriel Fauré' });
+        started[0].done();
+        await settle();
+        const id = await add('Scan of today', { untitled: true });
+        found('', '');
+        listeners.heading({ json: 'nonsense' });
+        const write = vi.spyOn(storage, 'write').mockImplementation(() => {
+            throw new Error('No space left.');
+        });
+        found('Les Matelots', 'Gabriel Fauré');
+        write.mockRestore();
+        expect(find(id)).toMatchObject({ title: 'Scan of today', composer: '', untitled: true });
+        started[1].done();
+        await settle();
+        expect(find(id)?.unread).toBeUndefined();
     });
     it('reads one piece at a time, the oldest first', async () => {
         const first = await add('One');

@@ -7,12 +7,15 @@
 import type { PlaySettings } from '@clefcatch/score-view/messages';
 import { readHeader, readMusicXml, writeMxl } from '@clefcatch/score-view/musicxml';
 import type { Photo, Reading } from '../modules/clefcatch-engine';
+import type { Names } from './heading';
 import { storage } from './storage';
 import { createStore } from './store';
 
 export interface Details {
     title: string;
     composer: string;
+    /** True while a scan only has a stand-in for a title, because the user has not given one. */
+    untitled?: boolean;
     /** Names of the collections that this piece is in. */
     collections: string[];
     favourite?: boolean;
@@ -114,7 +117,7 @@ export function addPiece(data: Uint8Array, fileName: string, collections: string
 }
 
 /** Adds a piece that is still to be read from these photos, and keeps the photos with it. */
-export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 'composer' | 'collections' | 'favourite'>): Promise<Piece> {
+export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 'composer' | 'untitled' | 'collections' | 'favourite'>): Promise<Piece> {
     const id = newId();
     try {
         for (const [i, { uri }] of photos.entries()) await storage.copyIn(uri, photoPath(id, i + 1));
@@ -125,6 +128,17 @@ export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 
         storage.removeFolder(folder(id));
         throw error;
     }
+}
+
+/** Fills in what was found on the page. What the user has typed always stays. */
+export function nameScan(id: string, { title, composer }: Names) {
+    const piece = allPieces().find(p => p.id === id);
+    if (!piece) return;
+    const changes: Partial<Details> = {
+        ...(title && piece.untitled && { title, untitled: undefined }),
+        ...(composer && !piece.composer && { composer })
+    };
+    if (Object.keys(changes).length) changePiece(id, changes);
 }
 
 /** Adds the score to a scanned piece, unless the user has deleted the piece meanwhile. */

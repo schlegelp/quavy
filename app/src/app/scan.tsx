@@ -17,7 +17,7 @@ export default function Scan() {
     const old = usePiece(id ?? '');
     const insets = useSafeAreaInsets();
     const [photos, setPhotos] = useState<Photo[]>(() => (old ? photosOf(old) : []));
-    const [title, setTitle] = useState(old?.title ?? '');
+    const [title, setTitle] = useState(old && !old.untitled ? old.title : '');
     /** Checking photos takes a moment. Until all are there, reading would miss some. So does copying them into the library. */
     const [busy, setBusy] = useState<'adding' | 'saving' | null>(null);
     const isSaving = busy === 'saving';
@@ -68,7 +68,7 @@ export default function Scan() {
         try {
             const now = new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
             const { composer = '', collections = [], favourite } = old ?? {};
-            const piece = await addScan(photos, { title: title.trim() || `Scan of ${now}`, composer, collections, favourite });
+            const piece = await addScan(photos, { title: title.trim() || `Scan of ${now}`, untitled: !title.trim() || undefined, composer, collections, favourite });
             id = piece.id;
         } catch (error) {
             setBusy(null);
@@ -119,7 +119,7 @@ export default function Scan() {
                         value={title}
                         editable={!isSaving}
                         onChangeText={setTitle}
-                        placeholder="Title of the piece"
+                        placeholder="Title (empty: read it from the page)"
                         placeholderTextColor={colours.quiet}
                     />
                     <Button kind="main" label={isSaving ? 'Saving…' : busy ? 'Adding photos…' : 'Read the music'} disabled={!!busy} onPress={() => void read()} />
