@@ -18,11 +18,24 @@ let last: Promise<unknown> = Promise.resolve();
 
 /**
  * One dialog after the other, and only while the app is on the screen. Android would
- * otherwise replace the open dialog with the new one, or never show it, and we would
- * wait for the answer for ever.
+ * otherwise replace the open dialog with the new one.
+ *
+ * Android also loses a dialog if the user leaves the app just before it opens, or changes
+ * the size of the text while it is open. So we show it again when the user comes back,
+ * which replaces the old one if that is still there.
  */
 function inTurn<T>(show: (done: (answer: T) => void) => void): Promise<T> {
-    const answer = last.then(whenOnScreen).then(() => new Promise<T>(show));
+    const answer = last.then(whenOnScreen).then(
+        () =>
+            new Promise<T>(resolve => {
+                const done = (value: T) => {
+                    back?.remove();
+                    resolve(value);
+                };
+                const back = Platform.OS === 'android' ? AppState.addEventListener('change', state => state === 'active' && show(done)) : null;
+                show(done);
+            })
+    );
     last = answer.catch(() => {});
     return answer;
 }
@@ -32,21 +45,16 @@ export function tell(title: string, message: string): Promise<void> {
         window.alert(`${title}\n\n${message}`);
         return Promise.resolve();
     }
-    return inTurn<void>(done => Alert.alert(title, message, [{ text: 'OK', onPress: () => done() }], { onDismiss: () => done() }));
+    return inTurn<void>(done => Alert.alert(title, message, [{ text: 'OK', onPress: () => done() }]));
 }
 
 export function ask(title: string, message: string, action: string, destructive = false): Promise<boolean> {
     if (Platform.OS === 'web') return Promise.resolve(window.confirm(`${title}\n\n${message}`));
     return inTurn<boolean>(answer =>
-        Alert.alert(
-            title,
-            message,
-            [
-                { text: 'Cancel', style: 'cancel', onPress: () => answer(false) },
-                { text: action, style: destructive ? 'destructive' : 'default', onPress: () => answer(true) }
-            ],
-            { onDismiss: () => answer(false) }
-        )
+        Alert.alert(title, message, [
+            { text: 'Cancel', style: 'cancel', onPress: () => answer(false) },
+            { text: action, style: destructive ? 'destructive' : 'default', onPress: () => answer(true) }
+        ])
     );
 }
 

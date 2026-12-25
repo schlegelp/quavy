@@ -38,3 +38,21 @@ it('shows one dialog at a time, and only while the app is on the screen', async 
     await told;
     expect(listeners.size).toBe(0);
 });
+
+it('shows a dialog again that Android lost while the user was away', async () => {
+    const { ask, tell } = await import('../src/dialogs');
+    shown.length = 0;
+    const answer = ask('Add?', '', 'Add');
+    await settle();
+    change('background');
+    change('active');
+    expect(titles()).toEqual(['Add?', 'Add?']);
+    shown[1].press('Add');
+    expect(await answer).toBe(true);
+    void tell('Next', '');
+    await settle();
+    expect(titles()).toEqual(['Add?', 'Add?', 'Next']);
+    shown[2].press('OK');
+    await settle();
+    expect(listeners.size).toBe(0);
+});
