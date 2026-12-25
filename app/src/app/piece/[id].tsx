@@ -39,9 +39,12 @@ export default function Player() {
 
     const onMessage = (message: FromView, reply: (message: ToView) => void) => {
         if (message.type === 'ready') reply({ type: 'open', xml: xml!, settings: piece?.settings ?? defaultSettings, at: startAt.current, favourite: piece?.favourite });
-        else if (message.type === 'settings') changePiece(id, { settings: message.settings });
-        else if (message.type === 'favourite') attempt('Could not save the favourite', () => changePiece(id, { favourite: message.favourite }));
-        else if (message.type === 'correct') {
+        else if (message.type === 'settings') attempt('Could not save the settings', () => changePiece(id, { settings: message.settings }));
+        else if (message.type === 'favourite') {
+            const { favourite } = message;
+            const isSaved = attempt('Could not save the favourite', () => changePiece(id, { favourite }));
+            reply({ type: 'favourite', favourite: isSaved ? favourite : !favourite });
+        } else if (message.type === 'correct') {
             startAt.current = message.shown;
             router.push({ pathname: '/correct/[id]', params: { id, bar: String(message.bar) } });
         } else if (message.type === 'close') goBack();

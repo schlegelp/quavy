@@ -15,6 +15,8 @@ interface Listed {
 
 const FILE = 'collections.json';
 const listed = createStore<Listed[]>([]);
+/** False if there is a list that could not be read. */
+let isLoaded = false;
 
 export async function loadCollections(): Promise<void> {
     try {
@@ -22,6 +24,7 @@ export async function loadCollections(): Promise<void> {
         const found: unknown = data && JSON.parse(new TextDecoder().decode(data));
         // At first the list had only names.
         if (Array.isArray(found)) listed.set(found.map(c => (typeof c === 'string' ? { name: c } : c)).filter(c => typeof c?.name === 'string'));
+        isLoaded = true;
     } catch {
         // Damaged. Collections with pieces are still there.
     }
@@ -38,6 +41,8 @@ export const allNames = () => [...new Set([...listed.get().map(c => c.name), ...
 
 /** Also lists the names that only pieces know, such as old tags. Otherwise such a collection would go with its last piece. */
 export function listAll() {
+    // Perhaps it can be read next time, so don't write over it.
+    if (!isLoaded) return;
     const known = listed.get().map(c => c.name);
     const missing = allNames().filter(name => !known.includes(name));
     if (!missing.length) return;

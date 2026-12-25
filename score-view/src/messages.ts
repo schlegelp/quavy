@@ -23,6 +23,8 @@ export const defaultSettings: PlaySettings = {
 export type ToView =
     /** "at" is the bar to start from, as shown (with repeats written out). */
     | { type: 'open'; xml: string; settings: PlaySettings; at?: number; favourite?: boolean }
+    /** The answer to a tap on the star: whether the piece is a favourite now. */
+    | { type: 'favourite'; favourite: boolean }
     /** Shows one bar at a time next to its photo. "turns" has one entry per photo; see the engine's Photo. */
     | { type: 'correct'; xml: string; bar: number; turns: (number | null)[]; tempo: number | null }
     /** The answer to "photo": the picture as a data URL, or null if it is missing. */
@@ -33,6 +35,7 @@ export type FromView =
     | { type: 'close' }
     /** The user changed something, so the app should remember it. */
     | { type: 'settings'; settings: PlaySettings }
+    /** The user tapped the star. The app saves it and answers. */
     | { type: 'favourite'; favourite: boolean }
     /** The user wants to correct a bar. "bar" counts in the file, "shown" with repeats written out. */
     | { type: 'correct'; bar: number; shown: number }

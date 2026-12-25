@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { engine, type Photo } from '../../modules/clefcatch-engine';
 import { Button } from '../Button';
 import { replaceInOrders } from '../collections';
-import { messageOf, tell } from '../dialogs';
+import { attempt, messageOf, tell } from '../dialogs';
 import { addScan, photosOf, removePiece, usePiece } from '../library';
 import { readWaiting } from '../reader';
 import { colours, inputStyle } from '../theme';
@@ -75,13 +75,10 @@ export default function Scan() {
             await tell('Could not keep the photos', messageOf(error));
             return;
         }
-        try {
-            if (old) {
-                replaceInOrders(old.id, id);
-                removePiece(old.id);
-            }
-        } catch (error) {
-            void tell('Could not delete the earlier scan', messageOf(error));
+        if (old) {
+            // Deleting comes first, because it makes room on a full phone.
+            attempt('Could not delete the earlier scan', () => removePiece(old.id));
+            attempt('Could not keep the place in the collections', () => replaceInOrders(old.id, id));
         }
         router.dismissTo('/');
         void readWaiting();

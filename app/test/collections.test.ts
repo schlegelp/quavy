@@ -98,6 +98,17 @@ describe('collections', () => {
         for (const { id } of [a, b]) collections.putInCollection(id, 'Old tag', false);
         expect(collections.allNames()).toEqual(['Old tag']);
     });
+    it('are not written over when the list cannot be read', async () => {
+        const [a, b] = ['A', 'B'].map(title => library.addPiece(score, `${title}.mxl`, ['Concert']));
+        collections.arrange('Concert', [b.id, a.id]);
+        const { read } = storage;
+        const broken = vi.spyOn(storage, 'read').mockImplementation(path => (path === 'collections.json' ? Promise.reject(new Error('Busy.')) : read(path)));
+        await restart();
+        collections.listAll();
+        broken.mockRestore();
+        await restart();
+        expect(collections.piecesIn('Concert').map(p => p.title)).toEqual(['B', 'A']);
+    });
     it('can be read from the first version of the list', async () => {
         storage.write('collections.json', '["Christmas"]');
         await restart();

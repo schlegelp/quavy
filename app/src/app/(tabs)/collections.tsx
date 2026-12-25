@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { nameParam } from '../../actions';
 import { ADD_BUTTON_SPACE, AddMenu } from '../../AddMenu';
 import { addCollection, useCollections } from '../../collections';
 import { attempt } from '../../dialogs';
@@ -14,7 +15,7 @@ export default function Collections() {
     const collections = useCollections();
     const [isNaming, setNaming] = useState(false);
 
-    const open = (name: string) => router.push({ pathname: '/collection', params: { name } });
+    const open = (name: string) => router.push({ pathname: '/collection', params: nameParam(name) });
     const create = (wanted: string) => {
         setNaming(false);
         attempt('Could not add the collection', () => open(addCollection(wanted)));

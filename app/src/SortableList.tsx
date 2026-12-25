@@ -13,8 +13,8 @@ interface Props<T extends Item> {
     /** All rows are this high. */
     rowHeight: number;
     renderItem(item: T, index: number): ReactNode;
-    /** Called when a row was dropped in a new place. */
-    onChange(ids: string[]): void;
+    /** Called when a row was dropped in a new place. Returns false if that could not be saved. */
+    onChange(ids: string[]): boolean;
 }
 
 const HANDLE = 60;
@@ -46,8 +46,15 @@ export function SortableList<T extends Item>(props: Props<T>) {
         setIds(others);
         return true;
     };
+    /** Keeps the new order, or goes back to the one from before if it could not be saved. */
+    const save = (before: string[]) => {
+        if (now.ids.every((id, i) => id === before[i]) || now.onChange(now.ids)) return;
+        now.ids = before;
+        setIds(before);
+    };
     const [moveTo] = useState(() => (id: string, to: number) => {
-        if (move(id, to)) now.onChange(now.ids);
+        const before = now.ids;
+        if (move(id, to)) save(before);
     });
 
     const [pan] = useState(() => {
@@ -58,6 +65,8 @@ export function SortableList<T extends Item>(props: Props<T>) {
         let finger = 0;
         /** From the top of the row to the finger. */
         let grip = 0;
+        /** A mere touch must not move anything, also near the edge. */
+        let hasMoved = false;
         let timer: ReturnType<typeof setInterval> | undefined;
 
         const follow = () => {
@@ -66,6 +75,7 @@ export function SortableList<T extends Item>(props: Props<T>) {
             move(id, Math.round(place / rowHeight));
         };
         const scroll = () => {
+            if (!hasMoved) return;
             const pull = finger < EDGE ? finger - EDGE : Math.max(0, finger - now.height + EDGE);
             const last = Math.max(0, now.ids.length * rowHeight - now.height);
             const offset = Math.max(0, Math.min(last, now.offset + pull / 5));
@@ -79,7 +89,7 @@ export function SortableList<T extends Item>(props: Props<T>) {
             clearInterval(timer);
             timer = undefined;
             setDragged(null);
-            if (now.ids !== before) now.onChange(now.ids);
+            save(before);
         };
         now.end = end;
         const rowAt = (place: number) => Math.floor((place + now.offset) / rowHeight);
@@ -88,6 +98,7 @@ export function SortableList<T extends Item>(props: Props<T>) {
             onPanResponderTerminationRequest: () => false,
             onPanResponderGrant: event => {
                 start = finger = event.nativeEvent.locationY;
+                hasMoved = false;
                 const row = rowAt(start);
                 before = now.ids;
                 id = now.ids[row];
@@ -100,6 +111,7 @@ export function SortableList<T extends Item>(props: Props<T>) {
             },
             onPanResponderMove: (_event, { dy }) => {
                 finger = start + dy;
+                hasMoved ||= Math.abs(dy) > 8;
                 follow();
             },
             onPanResponderRelease: end,
@@ -117,7 +129,7 @@ export function SortableList<T extends Item>(props: Props<T>) {
                 scrollEventThrottle={16}
                 onScroll={event => {
                     // While a row is dragged, the drag decides, and this would come too late.
-                    if (!dragged) now.offset = event.nativeEvent.contentOffset.y;
+                    if (!dragged) now.offset = Math.max(0, event.nativeEvent.contentOffset.y);
                 }}
                 contentContainerStyle={{ height: ids.length * rowHeight }}
             >

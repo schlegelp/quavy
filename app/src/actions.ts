@@ -7,6 +7,9 @@ import { readPicked, shareFile, storage } from './storage';
 
 export const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
+/** For an address with the name of a collection. The router decodes it once too often, which would change a name with "%20" in it. */
+export const nameParam = (name: string) => ({ name: encodeURIComponent(name) });
+
 /** Lets the user choose files and adds them. */
 export async function importFiles(): Promise<void> {
     // Phones don't know the MusicXML file types reliably, so allow any file and check it.
