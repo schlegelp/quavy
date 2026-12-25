@@ -73,6 +73,23 @@ describe('reading scans in the background', () => {
         await settle();
         expect(find(first)?.unread).toBeUndefined();
     });
+    it('reports a full phone for each piece and can try again', async () => {
+        const first = await add('One');
+        const second = await add('Two');
+        const write = vi.spyOn(storage, 'write').mockImplementation(() => {
+            throw new Error('No space left.');
+        });
+        started[0].done();
+        await settle();
+        expect([find(first)?.unread?.problem, find(second)?.unread?.problem]).toEqual(['No space left.', 'No space left.']);
+        write.mockRestore();
+        void reader.readAgain(second);
+        await settle();
+        started[1].done();
+        await settle();
+        expect(find(second)?.unread).toBeUndefined();
+        expect(endWork).toHaveBeenCalledTimes(2);
+    });
     it('goes on with the next piece when the current one is deleted', async () => {
         const first = await add('One');
         await add('Two');

@@ -34,7 +34,13 @@ class ReadingService : Service() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    ServiceCompat.startForeground(this, ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    try {
+      ServiceCompat.startForeground(this, ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    } catch (_: IllegalStateException) {
+      // The user has just left the app, or Android's daily limit is used up.
+      stopSelf()
+      return START_NOT_STICKY
+    }
     running = this
     stayAwake()
     // Android crashes the app if a service is stopped before it has shown its notification, so stop() leaves it to us.

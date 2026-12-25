@@ -57,25 +57,31 @@ export async function readWaiting(): Promise<void> {
     }
 }
 
+/** Never fails, so that the next piece gets its turn. */
 async function read(piece: Piece) {
     const { id, title } = piece;
     const tries = piece.unread!.tries + 1;
-    if (tries > MOST_TRIES) {
-        changePiece(id, { unread: { tries, problem: 'The app was closed before it had read all of the music.' } });
-        return;
-    }
-    changePiece(id, { unread: { tries } });
-    show({ id, share: 0 });
     try {
+        if (tries > MOST_TRIES) throw new Error('The app was closed before it had read all of the music.');
+        changePiece(id, { unread: { tries } });
+        show({ id, share: 0 });
         finishScan(id, await engine!.read(photosOf(piece), title));
     } catch (error) {
-        changePiece(id, { unread: { tries, problem: messageOf(error) } });
+        try {
+            changePiece(id, { unread: { tries, problem: messageOf(error) } });
+        } catch {
+            // The phone is full. The problem is shown anyway, and after a restart the piece is read again.
+        }
     }
 }
 
-export function readAgain(id: string): Promise<void> {
-    changePiece(id, { unread: { tries: 0 } });
-    return readWaiting();
+export async function readAgain(id: string): Promise<void> {
+    try {
+        changePiece(id, { unread: { tries: 0 } });
+    } catch {
+        // The phone is full. Reading reports it if that is still so at the end.
+    }
+    await readWaiting();
 }
 
 /** Call this when a piece is deleted, so that the next one need not wait. */

@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Image, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { BackHandler, Image, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { engine, type Photo } from '../../modules/clefcatch-engine';
 import { Button } from '../Button';
@@ -17,8 +17,16 @@ export default function Scan() {
     const insets = useSafeAreaInsets();
     const [photos, setPhotos] = useState<Photo[]>(() => (old ? photosOf(old) : []));
     const [title, setTitle] = useState(old?.title ?? '');
-    /** Copying and checking photos takes a moment. Until all are there, reading would miss some. */
-    const [isBusy, setBusy] = useState(false);
+    /** Checking photos takes a moment. Until all are there, reading would miss some. So does copying them into the library. */
+    const [busy, setBusy] = useState<'adding' | 'saving' | null>(null);
+    const isSaving = busy === 'saving';
+
+    useEffect(() => {
+        if (!isSaving) return;
+        // Afterwards the home screen opens, which would surprise someone who is already elsewhere.
+        const back = BackHandler.addEventListener('hardwareBackPress', () => true);
+        return () => back.remove();
+    }, [isSaving]);
 
     const add = async (from: 'camera' | 'photos') => {
         try {
@@ -31,7 +39,7 @@ export default function Scan() {
                     ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 1 })
                     : await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, allowsMultipleSelection: true, orderedSelection: true });
             if (picked.canceled) return;
-            setBusy(true);
+            setBusy('adding');
             const problems = new Set<string>();
             let failed = 0;
             for (const asset of picked.assets) {
@@ -49,20 +57,24 @@ export default function Scan() {
         } catch (error) {
             await tell('Could not add the photo', messageOf(error));
         } finally {
-            setBusy(false);
+            setBusy(null);
         }
     };
 
     const read = async () => {
-        setBusy(true);
+        setBusy('saving');
         try {
             const now = new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
             await addScan(photos, { title: title.trim() || `Scan of ${now}`, composer: old?.composer ?? '', tags: old?.tags ?? [] });
-            if (old) removePiece(old.id);
         } catch (error) {
-            setBusy(false);
+            setBusy(null);
             await tell('Could not keep the photos', messageOf(error));
             return;
+        }
+        try {
+            if (old) removePiece(old.id);
+        } catch (error) {
+            void tell('Could not delete the earlier scan', messageOf(error));
         }
         router.dismissTo('/');
         void readWaiting();
@@ -73,6 +85,7 @@ export default function Scan() {
     const sides = { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: 24 + insets.bottom };
     return (
         <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.form, sides]}>
+            <Stack.Screen options={{ headerBackVisible: !isSaving, gestureEnabled: !isSaving }} />
             <Text style={styles.hint}>
                 {photos.length
                     ? 'Turn photos that are not upright. All pages together become one piece, in this order.'
@@ -91,8 +104,8 @@ export default function Scan() {
                     ))}
                 </View>
             )}
-            <Button kind={photos.length ? 'plain' : 'main'} label={photos.length ? 'Photograph next page' : 'Take a photo'} disabled={isBusy} onPress={() => void add('camera')} />
-            <Button label={photos.length ? 'Add existing photos' : 'Choose existing photos'} disabled={isBusy} onPress={() => void add('photos')} />
+            <Button kind={photos.length ? 'plain' : 'main'} label={photos.length ? 'Photograph next page' : 'Take a photo'} disabled={!!busy} onPress={() => void add('camera')} />
+            <Button label={photos.length ? 'Add existing photos' : 'Choose existing photos'} disabled={!!busy} onPress={() => void add('photos')} />
             {photos.length > 0 && (
                 <>
                     <TextInput
@@ -103,7 +116,7 @@ export default function Scan() {
                         placeholder="Title of the piece"
                         placeholderTextColor={colours.quiet}
                     />
-                    <Button kind="main" label={isBusy ? 'Adding photos…' : 'Read the music'} disabled={isBusy} onPress={() => void read()} />
+                    <Button kind="main" label={isSaving ? 'Saving…' : busy ? 'Adding photos…' : 'Read the music'} disabled={!!busy} onPress={() => void read()} />
                 </>
             )}
         </ScrollView>

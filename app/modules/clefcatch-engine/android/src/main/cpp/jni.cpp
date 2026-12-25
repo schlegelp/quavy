@@ -16,8 +16,8 @@ std::string toString(JNIEnv* env, jstring text) {
     return result;
 }
 
-cv::Mat load(const std::string& path) {
-    cv::Mat photo = cv::imread(path, cv::IMREAD_COLOR);
+cv::Mat load(const std::string& path, int mode = cv::IMREAD_COLOR) {
+    cv::Mat photo = cv::imread(path, mode);
     if (photo.empty()) throw std::runtime_error("This photo cannot be opened.");
     return photo;
 }
@@ -35,8 +35,9 @@ auto guarded(JNIEnv* env, Work work) -> decltype(work()) {
 
 }  // namespace
 
-extern "C" JNIEXPORT jboolean JNICALL Java_app_clefcatch_engine_Native_isSideways(JNIEnv* env, jobject, jstring path) {
-    return guarded(env, [&]() -> jboolean { return clefcatch::isSideways(load(toString(env, path))); });
+extern "C" JNIEXPORT jboolean JNICALL Java_app_clefcatch_engine_Native_isSideways(JNIEnv* env, jobject, jstring path, jint shrink) {
+    const int mode = shrink == 8 ? cv::IMREAD_REDUCED_COLOR_8 : shrink == 4 ? cv::IMREAD_REDUCED_COLOR_4 : shrink == 2 ? cv::IMREAD_REDUCED_COLOR_2 : cv::IMREAD_COLOR;
+    return guarded(env, [&]() -> jboolean { return clefcatch::isSideways(load(toString(env, path), mode)); });
 }
 
 extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEnv* env, jobject, jstring models, jobjectArray paths, jintArray turns,

@@ -147,12 +147,13 @@ export function finishScan(id: string, { musicXml, ...result }: Reading) {
     changePiece(id, { scan: { ...piece.scan, ...result }, unread: undefined });
 }
 
+/** If the phone is full, this throws, but the change still holds until the app is closed. */
 export function changePiece(id: string, changes: Partial<Details>) {
     const piece = pieces?.find(p => p.id === id);
     if (!piece) return;
     const changed = { ...piece, ...changes };
-    save(changed);
     set(pieces!.map(p => (p.id === id ? changed : p)));
+    save(changed);
 }
 
 export function removePiece(id: string) {

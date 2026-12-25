@@ -22,12 +22,19 @@ function Form({ piece }: { piece: Piece }) {
     const [composer, setComposer] = useState(piece.composer);
     const [tags, setTags] = useState(piece.tags.join(', '));
 
-    const save = () =>
-        changePiece(piece.id, {
-            title: title.trim() || piece.title,
-            composer: composer.trim(),
-            tags: [...new Set(tags.split(',').map(tag => tag.trim().replace(/^#/, '')).filter(Boolean))]
-        });
+    const saveAnd = (next: () => void) => {
+        try {
+            changePiece(piece.id, {
+                title: title.trim() || piece.title,
+                composer: composer.trim(),
+                tags: [...new Set(tags.split(',').map(tag => tag.trim().replace(/^#/, '')).filter(Boolean))]
+            });
+        } catch (error) {
+            void tell('Could not save the details', messageOf(error));
+            return;
+        }
+        next();
+    };
     const restore = async () => {
         if (!(await ask('Undo all corrections?', 'The score goes back to how it was first read or imported.', 'Undo all', true))) return;
         try {
@@ -64,11 +71,11 @@ function Form({ piece }: { piece: Piece }) {
             <Field label="Title" value={title} onChange={setTitle} />
             <Field label="Composer" value={composer} onChange={setComposer} />
             <Field label="Tags, separated by commas" value={tags} onChange={setTags} />
-            <Button kind="main" label="Save" onPress={() => { save(); goBack(); }} />
+            <Button kind="main" label="Save" onPress={() => saveAnd(goBack)} />
             <View style={styles.gap} />
             {piece.unread?.problem && (
                 <>
-                    <Button label="Check the photos" onPress={() => { save(); router.push({ pathname: '/scan', params: { id: piece.id } }); }} />
+                    <Button label="Check the photos" onPress={() => saveAnd(() => router.push({ pathname: '/scan', params: { id: piece.id } }))} />
                     <Button label="Try again" onPress={() => void readAgain(piece.id)} />
                 </>
             )}

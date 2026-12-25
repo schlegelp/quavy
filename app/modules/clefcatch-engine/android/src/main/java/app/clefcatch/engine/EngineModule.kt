@@ -29,7 +29,8 @@ internal object Native {
     System.loadLibrary("clefcatch")
   }
 
-  external fun isSideways(path: String): Boolean
+  /** "shrink" is 1, 2, 4 or 8, to open large photos at a part of their size. */
+  external fun isSideways(path: String, shrink: Int): Boolean
   external fun read(models: String, paths: Array<String>, turns: IntArray, listener: ProgressListener): String
 }
 
@@ -58,7 +59,7 @@ class EngineModule : Module() {
     }
 
     AsyncFunction("isSideways") Coroutine { uri: String ->
-      withContext(Dispatchers.Default) { Native.isSideways(pathOf(uri)) }
+      withContext(Dispatchers.Default) { isSideways(pathOf(uri)) }
     }
 
     AsyncFunction("read") Coroutine { photos: List<Photo>, title: String ->
@@ -89,6 +90,15 @@ class EngineModule : Module() {
     Function("endWork") { ReadingService.stop() }
   }
 
+  /** Another piece may be read at the same time, which needs most of the memory. */
+  private fun isSideways(path: String): Boolean {
+    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, size)
+    val longest = maxOf(size.outWidth, size.outHeight)
+    // The engine looks at 1200 pixels, so twice as many are plenty.
+    return Native.isSideways(path, if (longest >= 19200) 8 else if (longest >= 9600) 4 else if (longest >= 4800) 2 else 1)
+  }
+
   private fun pathOf(uri: String) = Uri.parse(uri).path ?: uri
 
   /** Neither the engine nor the page that shows photos can open HEIC, so let Android convert everything that is not JPEG or PNG. */
@@ -102,7 +112,11 @@ class EngineModule : Module() {
     val photo = try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         // Also turns the photo the way it was taken.
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, _, _ -> decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+          decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+          // Some phones take photos of 50 megapixels and more, far more than reading needs.
+          decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 3000))
+        }
       } else BitmapFactory.decodeFile(file.path)
     } catch (_: IOException) {
       null
