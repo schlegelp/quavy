@@ -297,6 +297,8 @@ function staffDetails(parent: Element, staff: number, tuning: number[]): Element
 /** Sound and staves, which alphaTab does not take from the file the way we need them. */
 export function setInstrument(score: alphaTab.model.Score, instrument: Instrument, staves: PlaySettings['staves'] = 'both') {
     const isStrings = hasStrings(instrument);
+    // Rests would run through the numbers of other voices. See also the player's settings.
+    score.stylesheet.tabConfig.rests = { isVisible: false };
     for (const track of score.tracks) {
         if (isStrings) track.playbackInfo.program = instruments[instrument].program;
         for (const staff of track.staves) {

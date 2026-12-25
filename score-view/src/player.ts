@@ -71,6 +71,8 @@ const state = {
 const settings = makeSettings();
 // Shows a tablature for the staves that have one.
 settings.display.staveProfile = alphaTab.StaveProfile.Default;
+// Only numbers on lines, as in most songbooks. Otherwise stems and beams would run through them when there are no notes above.
+settings.notation.rhythmMode = alphaTab.TabRhythmMode.Hidden;
 
 // ---------------------------------------------------------------- Clock
 
