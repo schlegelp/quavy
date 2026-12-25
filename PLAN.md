@@ -96,9 +96,14 @@ Photos are left out unless the user adds them. Much sheet music is under copyrig
 ## Licences: settle before writing much code
 
 - **The whole project uses AGPL-3.0**, the same licence as homr. One licence for everything is simpler, and code can move freely between the app and the engine. homr must be credited.
-- **App Store risk:** the Free Software Foundation considers Apple's store terms incompatible with the GPL, and the AGPL has the same conflict, so changing licence does not solve this. We can add a store permission for our own code. For homr's code, only its copyright holders can. homr already has an exception for closed-source apps, but it does not mention app stores.
-- **Actions:** open a GitHub issue with homr (they ask not to be emailed about licences), and add our own store permission before accepting outside contributions.
-- homr's model files use CC BY-SA 4.0 and need a credit in the app. The two text models from PaddleOCR (Apache 2.0) should be named there too. homr's licence notes also say that some of the training data terms leave open questions.
+- **What homr allows** (since 5 December 2026): closed-source apps may include homr's code if that part stays under the AGPL, its source is published and the app says "Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0". All eight other contributors agreed ([#246](https://github.com/liebharc/homr/pull/246)). Our engine is based only on files that this permission covers, not on homr's training code, and on a version from after the change.
+- **Android:** no conflict known. [Andromr](https://github.com/aicelen/Andromr), by one of homr's main authors, is on Google Play with homr inside and uses the AGPL as a whole.
+- **Apple's App Store:** still open, for two separate reasons.
+  - **Code:** the Free Software Foundation says Apple's usage rules add limits that the GPL and AGPL forbid. The homr permission doesn't mention app stores, and homr's part stays under the AGPL. We can add a store permission for our own code, but not for homr's.
+  - **Models:** CC BY-SA 4.0 forbids copy protection that limits what others may do with the files, and Apple applies its own protection to apps. Creative Commons itself calls this a possible violation. A statement like [Nextcloud's](https://github.com/nextcloud/ios/blob/master/COPYING.iOS) covers only the code, so homr would have to mention the models too.
+- **Actions:** follow homr's issue [#272](https://github.com/liebharc/homr/issues/272), where someone else asked this on 23 December 2026, instead of opening our own. Don't write emails about licences; homr asks for that. No iPhone release before there is an answer. Add our own store permission before accepting outside contributions.
+- **Before any public release:** publish the source, and add a credits screen to the app. It must name homr as above, the homr models (CC BY-SA 4.0, with the wording from homr's `LICENSE_WEIGHTS.md`), the two text models from PaddleOCR (Apache 2.0) and the other libraries.
+- **Training data:** homr says it is an open question whether the terms of the training data carry over to the models. Part of the starting point was trained on ImageNet, which is for non-commercial research. The risk is smaller for a free app than for a paid one, but not zero.
 
 This is a reading of the published terms, not legal advice.
 
