@@ -1,3 +1,4 @@
+import type { Instrument } from '@quavy/score-view/messages';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { type FlatList, Text, View } from 'react-native';
@@ -6,6 +7,8 @@ import { AddMenu } from '../../AddMenu';
 import { Button } from '../../Button';
 import { messageOf, tell } from '../../dialogs';
 import { addExamples } from '../../examples';
+import { instrumentNames, instruments } from '../../InstrumentField';
+import { InstrumentFilter } from '../../InstrumentFilter';
 import { type Piece, recentlyPlayed, search, usePieces } from '../../library';
 import { PieceList } from '../../PieceList';
 import { RecentlyPlayed } from '../../RecentlyPlayed';
@@ -22,6 +25,7 @@ export default function Library() {
     const texts = useTexts();
     const pieces = usePieces();
     const [query, setQuery] = useState('');
+    const [wanted, setWanted] = useState<Instrument | null>(null);
     const list = useRef<FlatList<Piece>>(null);
 
     if (!pieces) return null;
@@ -39,33 +43,51 @@ export default function Library() {
             </View>
         );
     }
-    const recent = query.trim() ? [] : recentlyPlayed(pieces);
-    const scan = () => {
-        // The new piece comes first in the list, and should be in view afterwards.
+    const known = instruments.filter(i => pieces.some(p => p.instrument === i));
+    // The last piece for an instrument may have been deleted.
+    const instrument = wanted && known.includes(wanted) ? wanted : null;
+    const shown = instrument ? pieces.filter(p => p.instrument === instrument) : pieces;
+    const recent = query.trim() ? [] : recentlyPlayed(shown);
+    const goToTop = () => list.current?.scrollToOffset({ offset: 0, animated: false });
+    /** New pieces come first in the list, and should be in view afterwards. */
+    const showAll = () => {
         setQuery('');
-        list.current?.scrollToOffset({ offset: 0, animated: false });
-        router.push('/scan');
+        setWanted(null);
+        goToTop();
     };
     return (
         <View style={styles.screen}>
             <SearchField value={query} onChange={setQuery} placeholder="Search title, composer or collection" />
+            {known.length > 1 && (
+                <InstrumentFilter
+                    instruments={known}
+                    value={instrument}
+                    onChange={next => {
+                        setWanted(next);
+                        goToTop();
+                    }}
+                />
+            )}
             <PieceList
                 ref={list}
-                pieces={search(pieces, query)}
-                empty="Nothing found."
+                pieces={search(shown, query)}
+                empty={instrument ? `Nothing found for ${instrumentNames[instrument].toLowerCase()}.` : 'Nothing found.'}
                 header={
                     recent.length ? (
                         <>
                             <Text style={styles.heading}>Recently played</Text>
                             <RecentlyPlayed pieces={recent} />
-                            <Text style={styles.heading}>All pieces</Text>
+                            <Text style={styles.heading}>{instrument ? `All ${instrumentNames[instrument].toLowerCase()} pieces` : 'All pieces'}</Text>
                         </>
                     ) : undefined
                 }
             />
             <AddMenu
                 label="Add sheet music"
-                choices={[...(canScan ? [{ label: 'Scan sheet music', onPress: scan }] : []), { label: 'Import a file', onPress: startImport }]}
+                choices={[
+                    ...(canScan ? [{ label: 'Scan sheet music', onPress: () => (showAll(), router.push('/scan')) }] : []),
+                    { label: 'Import a file', onPress: () => (showAll(), startImport()) }
+                ]}
             />
         </View>
     );

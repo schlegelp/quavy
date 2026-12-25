@@ -2,7 +2,7 @@ import type { Instrument } from '@quavy/score-view/messages';
 import { Chip, ChipField } from './Chip';
 
 export const instrumentNames: Record<Instrument, string> = { piano: 'Piano', guitar: 'Guitar', ukulele: 'Ukulele' };
-const instruments = Object.keys(instrumentNames) as Instrument[];
+export const instruments = Object.keys(instrumentNames) as Instrument[];
 
 interface Props {
     value: Instrument;
