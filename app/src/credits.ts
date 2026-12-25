@@ -41,7 +41,9 @@ export const credits: { title: string; items: Credit[] }[] = [
             { name: 'Minuet in G major', text: 'Christian Petzold. Typed in by Forsythe9891, free for any use (CC0).', url: 'https://musescore.com/forsythe/scores/6180412' },
             { name: 'Prelude in C major', text: 'J. S. Bach. Typed in by Abelio, free for any use (CC0).', url: 'https://musescore.com/user/19750301/scores/3872551' },
             { name: 'Für Elise', text: 'Ludwig van Beethoven. Typed in by Conservatorio Almendralejo, free for any use (CC0).', url: 'https://musescore.com/user/25833366/scores/5938638' },
-            { name: 'April', text: 'Pyotr Ilyich Tchaikovsky. From the Public-Domain Scores collection, free for any use (CC0).', url: 'https://github.com/learno/public-domain-scores' }
+            { name: 'April', text: 'Pyotr Ilyich Tchaikovsky. From the Public-Domain Scores collection, free for any use (CC0).', url: 'https://github.com/learno/public-domain-scores' },
+            { name: 'Greensleeves', text: 'Traditional, for guitar. Typed in by Aaron Fontaine for the Mutopia Project, in the public domain.', url: 'https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=109' },
+            { name: 'Study in A major, Op. 60 No. 3', text: 'Matteo Carcassi, for guitar. Typed in by Jeff Covey for the Mutopia Project, in the public domain.', url: 'https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=14' }
         ]
     }
 ];

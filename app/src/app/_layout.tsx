@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { messageOf, tell } from '../dialogs';
 import { listAll, loadCollections } from '../collections';
-import { addExamplesOnce } from '../examples';
+import { addNewExamples } from '../examples';
 import { loadLibrary } from '../library';
 import { readWaiting } from '../reader';
 import { colours } from '../theme';
@@ -15,7 +15,7 @@ export default function Layout() {
         loadLibrary()
             .then(() => collections)
             .then(listAll)
-            .then(addExamplesOnce)
+            .then(addNewExamples)
             .catch(error => tell('Could not read the library', messageOf(error)))
             // Scans that were not finished when the app was closed.
             .then(readWaiting);

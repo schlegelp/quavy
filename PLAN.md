@@ -131,7 +131,7 @@ A test page for the two playback layouts is in [prototypes/playback](prototypes/
 | Import of `.mxl`, `.musicxml` and `.xml` files | Built |
 | Library with search, renaming and deleting | Built |
 | Home page with three tabs: library with recently played pieces, favourites, collections | Built. Collections replace the earlier tags. Their pieces can be put in any order, as for a setlist. Not yet: going from one piece to the next in the player |
-| Four example scores for new users, free of copyright | Built |
+| Six example scores for new users, four for piano and two for guitar, free of copyright | Built |
 | Ribbon and lines playback, sound, tempo and note size remembered for each piece | Built |
 | Jumping to a bar, repeating a section | Built |
 | Sharing a piece as `.mxl` | Built |
