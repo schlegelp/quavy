@@ -4,7 +4,7 @@
 
 Quavy is an open-source app for Android and iOS. You photograph your sheet music, the app turns it into digital notation, and you can play from it anywhere, with a score that fits a small screen and scrolls by itself.
 
-**The name.** Until 25 December 2026 the app was called Clefcatch. Quavy is a play on "quaver", an eighth note. The old name is left in three places: the app ID `app.clefcatch`, because Android and iOS would take a new one for another app with an empty library; the address of the GitHub repository; and a marker in older pieces with chords to strum, which the app still reads. The app ID can never change after the first release in a store, so this has to be decided before.
+**The name.** Until 25 December 2026 the app was called Clefcatch. Quavy is a play on "quaver", an eighth note. The app ID changed from `app.clefcatch` to `app.quavy` on the same day. Phones take that for another app, so the library moves over in a file: "Save a copy" and "Add pieces from a copy" in the settings. The app still reads the old marker in pieces with chords to strum.
 
 ## Scope of version 1
 

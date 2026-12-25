@@ -101,6 +101,12 @@ async function readPiece(id: string): Promise<Piece | null> {
     }
 }
 
+/** Takes in a piece whose folder has just been put into the library. */
+export async function addFolder(id: string): Promise<void> {
+    const piece = await readPiece(id);
+    if (piece) pieces.set([...allPieces().filter(p => p.id !== id), piece]);
+}
+
 function describe(xml: string, fallback: string) {
     const { title, composer } = readHeader(xml);
     return { title: title || fallback, composer, instrument: readInstrument(xml) ?? ('piano' as const) };

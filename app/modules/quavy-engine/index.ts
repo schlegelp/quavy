@@ -58,6 +58,10 @@ declare class EngineModule extends NativeModule<{
     takeReceived(): Promise<ReceivedFile[]>;
     /** Opens Android's share menu for a file, given by its "content" address. */
     share(contentUri: string, mimeType: string): void;
+    /** Asks the user for a place and saves the whole library there as one file. False if the user has changed their mind. */
+    saveLibrary(name: string): Promise<boolean>;
+    /** Unpacks such a file into a folder next to the library. Fails if it is anything else, or not complete. */
+    unpackLibrary(uri: string, folder: string): Promise<void>;
     /** Light or dark signs for Android's own buttons at the bottom edge. */
     setNightButtons(isNight: boolean): void;
     /** Between these two, reading goes on when the user leaves the app. It must start while the app is on the screen. */

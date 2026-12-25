@@ -8,9 +8,9 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#fffdf8",
     "icon": "./assets/icon/icon.png",
-    "ios": { "supportsTablet": true, "bundleIdentifier": "app.clefcatch" },
+    "ios": { "supportsTablet": true, "bundleIdentifier": "app.quavy" },
     "android": {
-      "package": "app.clefcatch",
+      "package": "app.quavy",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon/foreground.png",
         "monochromeImage": "./assets/icon/monochrome.png",

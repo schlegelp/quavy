@@ -20,6 +20,13 @@ export const storage = {
         files.set(path, await readPicked(uri));
     },
     clearPicked() {},
+    moveFolder(from: string, to: string) {
+        for (const [file, data] of [...files])
+            if (file.startsWith(`${from}/`)) {
+                files.delete(file);
+                files.set(to + file.slice(from.length), data);
+            }
+    },
     removeFile: (path: string) => void files.delete(path),
     removeFolder(path: string) {
         for (const file of [...files.keys()]) if (file.startsWith(`${path}/`)) files.delete(file);

@@ -51,6 +51,11 @@ export const storage = {
             // They only waste space, and the phone clears this place from time to time.
         }
     },
+    moveFolder(from: string, to: string): void {
+        const target = new Directory(Paths.document, to);
+        target.parentDirectory.create({ intermediates: true, idempotent: true });
+        new Directory(Paths.document, from).moveSync(target);
+    },
     removeFile(path: string): void {
         const file = at(path);
         if (file.exists) file.delete();
