@@ -11,7 +11,6 @@
 #include "systems.h"
 
 namespace clefcatch {
-
 namespace {
 
 using StaffPtr = std::shared_ptr<const Staff>;
@@ -267,11 +266,7 @@ std::optional<Row> convertTo(const Row& row, const Layout& layout) {
     if (layoutOf(row) == layout) return row;
     std::vector<StaffPtr> singles;
     for (const auto& s : row.staves) {
-        if (!s->grand) {
-            singles.push_back(s);
-            continue;
-        }
-        const auto parts = split(*s);
+        const auto parts = s->grand ? split(*s) : std::vector{s};
         if (parts.empty()) return std::nullopt;
         singles.insert(singles.end(), parts.begin(), parts.end());
     }
@@ -323,7 +318,7 @@ Rows repair(const Rows& detected) {
 
 }  // namespace
 
-std::vector<std::shared_ptr<Staff>> split(const Staff& staff) {
+std::vector<StaffPtr> split(const Staff& staff) {
     std::vector<StaffPoint> above, below;
     std::vector<double> middles;
     for (const auto& p : staff.grid) {

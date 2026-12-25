@@ -55,6 +55,12 @@ describe('pitch', () => {
         expect(hand(c, 0)).toBe('C#4@0 C#4@2 C5@4');
         expect(signs(c, 0).slice(0, 3)).toEqual(['sharp', '-', '-']);
     });
+    it('forgets where a note was played on a guitar when its pitch changes', () => {
+        const position = '<notations><technical><string>1</string><fret>0</fret></technical></notations>';
+        const c = score(`<measure>${header()}${voice('E4/4 E4/4', 1, 1).replaceAll('</note>', `${position}</note>`)}</measure>`);
+        c.movePitch(0, at(0), 1);
+        expect(c.toXml().match(/<fret>/g)).toHaveLength(1);
+    });
     it('applies a new sharp until the end of the bar', () => {
         const c = score(bar('F4/2 G4/2 F4/2 F5/2', undefined, header()), bar('F4/8'));
         c.setAlter(0, at(0), 1);

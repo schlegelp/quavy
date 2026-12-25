@@ -43,7 +43,7 @@ const found = (title: string, composer: string) => {
     listeners.heading({ json: JSON.stringify({ width: 60, lines: [line(title, 20, 40, 3), line(composer, 48, 60, 1.5)] }) });
 };
 const add = async (title?: string) => {
-    const piece = await library.addScan([{ uri: 'data:,photo', turns: 3 }], { title, collections: [] });
+    const piece = await library.addScan([{ uri: 'data:,photo', turns: 3 }], { title, instrument: 'piano', collections: [] });
     void reader.readWaiting();
     await settle();
     return piece.id;
@@ -96,7 +96,7 @@ describe('reading scans in the background', () => {
     });
     it('does not bring back a composer that the user has cleared, when a piece gets new photos', async () => {
         const photos = [{ uri: 'data:,photo', turns: 0 }];
-        const piece = await library.addScan(photos, { composer: '', collections: [] });
+        const piece = await library.addScan(photos, { composer: '', instrument: 'piano', collections: [] });
         void reader.readWaiting();
         await settle();
         found('Les Matelots', 'Somebody Else');
@@ -104,13 +104,26 @@ describe('reading scans in the background', () => {
     });
     it('tells the engine about instruments with strings', async () => {
         const photos = [{ uri: 'data:,photo', turns: 0 }];
-        for (const instrument of ['ukulele', 'piano', undefined] as const) await library.addScan(photos, { instrument, collections: [] });
+        for (const instrument of ['ukulele', 'piano', 'guitar'] as const) await library.addScan(photos, { instrument, collections: [] });
         void reader.readWaiting();
         for (const i of [0, 1, 2]) {
             await settle();
             started[i].done();
         }
-        expect(started.map(s => s.strings).sort()).toEqual([false, false, true]);
+        expect(started.map(s => s.strings).sort()).toEqual([false, true, true]);
+    });
+    it('reads the photos again if the user meanwhile chooses an instrument that is read differently', async () => {
+        const id = await add('Scan');
+        library.changePiece(id, { instrument: 'guitar' });
+        started[0].done();
+        await settle();
+        expect(started.map(s => s.strings)).toEqual([false, true]);
+        expect(find(id)?.unread).toBeDefined();
+        library.changePiece(id, { instrument: 'ukulele' });
+        started[1].done();
+        await settle();
+        expect(started).toHaveLength(2);
+        expect(find(id)?.unread).toBeUndefined();
     });
     it('reads one piece at a time, the oldest first', async () => {
         const first = await add('One');

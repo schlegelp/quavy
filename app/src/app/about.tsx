@@ -1,19 +1,18 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../Button';
 import { type Credit, credits, SOURCE } from '../credits';
 import { messageOf, tell } from '../dialogs';
-import { colours, nameStyle, quietStyle } from '../theme';
+import { colours, nameStyle, quietStyle, usePagePadding } from '../theme';
 
 const open = (url: string) => Linking.openURL(url).catch(error => tell('Could not open the website', messageOf(error)));
 const showLicence = (name: string) => router.push({ pathname: '/licence', params: { name } });
 
 export default function About() {
-    const insets = useSafeAreaInsets();
+    const padding = usePagePadding();
     return (
-        <ScrollView contentContainerStyle={[styles.page, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: 24 + insets.bottom }]}>
+        <ScrollView contentContainerStyle={[styles.page, padding]}>
             <View style={styles.item}>
                 <Text style={styles.app}>Clefcatch {Constants.expoConfig?.version}</Text>
                 <Text style={styles.text}>

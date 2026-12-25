@@ -1,7 +1,7 @@
+import { hasStrings } from '@clefcatch/score-view/messages';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack, sharePiece } from '../../actions';
 import { Button } from '../../Button';
 import { Chip, ChipField } from '../../Chip';
@@ -12,7 +12,7 @@ import { changePiece, type Piece, removePiece, restoreOriginal, usePiece } from 
 import { NameDialog } from '../../NameDialog';
 import { readAgain, stopReading } from '../../reader';
 import { ReadingStatus } from '../../ReadingStatus';
-import { colours, inputStyle } from '../../theme';
+import { inputStyle, quietStyle, usePagePadding } from '../../theme';
 
 export default function DetailsScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
@@ -21,7 +21,7 @@ export default function DetailsScreen() {
 }
 
 function Form({ piece }: { piece: Piece }) {
-    const insets = useSafeAreaInsets();
+    const padding = usePagePadding();
     const title = useField(piece.title);
     const composer = useField(piece.composer);
     const [instrument, setInstrument] = useState(piece.instrument);
@@ -37,6 +37,12 @@ function Form({ piece }: { piece: Piece }) {
             collections
         };
         if (attempt('Could not save the details', () => changePiece(piece.id, details))) next();
+    };
+    const close = async () => {
+        const isReadDifferently = !!piece.scan && !piece.unread && !piece.corrected && hasStrings(instrument) !== hasStrings(piece.instrument);
+        const text = 'Clefcatch leaves out printed tablature when it reads music for guitar or ukulele. It is worth reading the photos again if they show tablature.';
+        if (isReadDifferently && (await ask('Read the photos again?', text, 'Read again'))) void readAgain(piece.id);
+        goBack();
     };
     const create = (wanted: string) => {
         setNaming(false);
@@ -65,15 +71,12 @@ function Form({ piece }: { piece: Piece }) {
         <ScrollView
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
-            contentContainerStyle={[
-                styles.form,
-                { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: 24 + insets.bottom }
-            ]}
+            contentContainerStyle={[styles.form, padding]}
         >
             {piece.unread && (
                 <View style={styles.field}>
                     <ReadingStatus piece={piece} />
-                    <Text style={styles.label}>
+                    <Text style={quietStyle}>
                         {piece.unread.problem ?? 'This takes about half a minute per page. The title and composer are filled in if they are on the page. Meanwhile you can change the details, play something else or leave the app.'}
                     </Text>
                 </View>
@@ -88,12 +91,12 @@ function Form({ piece }: { piece: Piece }) {
                 })}
                 <Chip role="button" label="+ New collection" onPress={() => setNaming(true)} />
             </ChipField>
-            <Button kind="main" label="Save" onPress={() => saveAnd(goBack)} />
+            <Button kind="main" label="Save" onPress={() => saveAnd(() => void close())} />
             <View style={styles.gap} />
             {piece.unread?.problem && (
                 <>
                     <Button label="Check the photos" onPress={() => saveAnd(() => router.push({ pathname: '/scan', params: { id: piece.id } }))} />
-                    <Button label="Try again" onPress={() => void readAgain(piece.id)} />
+                    <Button label="Try again" onPress={() => saveAnd(() => void readAgain(piece.id))} />
                 </>
             )}
             {!piece.unread && <Button label="Correct the notes" onPress={() => router.push({ pathname: '/correct/[id]', params: { id: piece.id } })} />}
@@ -101,7 +104,7 @@ function Form({ piece }: { piece: Piece }) {
             {!piece.unread && <Button label="Share as MusicXML" onPress={() => void sharePiece(piece)} />}
             <Button kind="danger" label="Delete" onPress={() => void remove()} />
             {piece.scan?.seconds !== undefined && (
-                <Text style={styles.label}>
+                <Text style={quietStyle}>
                     Read from {piece.scan.photos} {piece.scan.photos === 1 ? 'photo' : 'photos'} in {Math.round(piece.scan.seconds)} seconds, using up
                     to {piece.scan.peakMemoryMb} MB of memory.
                 </Text>
@@ -125,7 +128,7 @@ function useField(saved: string) {
 function Field({ label, ...input }: { label: string } & ReturnType<typeof useField>['input']) {
     return (
         <View style={styles.field}>
-            <Text style={styles.label}>{label}</Text>
+            <Text style={quietStyle}>{label}</Text>
             <TextInput accessibilityLabel={label} style={inputStyle} {...input} />
         </View>
     );
@@ -134,6 +137,5 @@ function Field({ label, ...input }: { label: string } & ReturnType<typeof useFie
 const styles = StyleSheet.create({
     form: { paddingTop: 16, gap: 14 },
     field: { gap: 6 },
-    label: { fontSize: 14, color: colours.quiet },
     gap: { height: 12 }
 });

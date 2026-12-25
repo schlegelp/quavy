@@ -112,7 +112,7 @@ const tree = execFileSync(join(android, 'gradlew'), ['-q', ':app:dependencies', 
     encoding: 'utf8',
     maxBuffer: 1e8
 });
-const groups = new Set([...tree.matchAll(/--- ([\w.-]+):[\w.-]+:/g)].map(match => match[1].replace(/^androidx\..*/, 'androidx')));
+const groups = new Set([...tree.matchAll(/(?:---|->) ([\w.-]+):[\w.-]+/g)].map(match => match[1].replace(/^androidx\..*/, 'androidx')));
 for (const group of groups) {
     if (isExpo(group)) found.push(['Expo for Android', 'MIT', expo]);
     else if (others[group]) found.push(others[group]);

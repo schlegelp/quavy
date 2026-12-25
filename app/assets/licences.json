@@ -56,6 +56,11 @@
    "text": 8
   },
   {
+   "name": "Clefcatch",
+   "licence": "AGPL-3.0",
+   "text": 0
+  },
+  {
    "name": "cpufeatures",
    "licence": "Apache-2.0",
    "text": 10
@@ -219,6 +224,11 @@
    "name": "HarfBuzz",
    "licence": "MIT",
    "text": 11
+  },
+  {
+   "name": "Hermes",
+   "licence": "MIT",
+   "text": 27
   },
   {
    "name": "homr",

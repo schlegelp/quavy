@@ -23,10 +23,10 @@ interface Choice {
 }
 
 /** All ways to play these notes at once, the easiest first. */
-function choicesFor(notes: number[], tuning: number[]): Choice[] {
+function choicesFor(notes: number[], tuning: number[], fixed: (Position | undefined)[] = []): Choice[] {
     const found: Choice[] = [];
     const positions: (Position | null)[] = [];
-    const used = new Set<number>();
+    const used = new Set(fixed.flatMap(p => (p ? [p.string - 1] : [])));
     const add = () => {
         const pressed = positions.flatMap(p => (p?.fret ? [p.fret] : []));
         const hand = pressed.length ? Math.min(...pressed) : null;
@@ -39,6 +39,12 @@ function choicesFor(notes: number[], tuning: number[]): Choice[] {
     };
     const place = (i: number) => {
         if (i === notes.length) return add();
+        if (fixed[i]) {
+            positions.push(fixed[i]!);
+            place(i + 1);
+            positions.pop();
+            return;
+        }
         let isPlaced = false;
         for (const [s, open] of tuning.entries()) {
             const fret = notes[i] - open;
@@ -63,8 +69,9 @@ function choicesFor(notes: number[], tuning: number[]): Choice[] {
  * Takes the notes that begin together, one group after the other, as MIDI
  * numbers. "tuning" has the open strings, starting with string 1. Looks for the
  * way through the whole piece with the easiest positions and the fewest moves.
+ * Notes with a position in "fixed" keep it.
  */
-export function findPositions(groups: number[][], tuning: number[]): (Position | null)[][] {
+export function findPositions(groups: number[][], tuning: number[], fixed: (Position | undefined)[][] = []): (Position | null)[][] {
     interface Step extends Choice {
         total: number;
         /** Where the hand is, also while only open strings are played. */
@@ -74,9 +81,9 @@ export function findPositions(groups: number[][], tuning: number[]): (Position |
     // Many groups are the same, such as repeated chords.
     const known = new Map<string, Choice[]>();
     let steps: Step[] = [];
-    for (const group of groups) {
-        const key = group.join();
-        const choices = known.get(key) ?? choicesFor(group, tuning);
+    for (const [g, group] of groups.entries()) {
+        const key = JSON.stringify([group, fixed[g]]);
+        const choices = known.get(key) ?? choicesFor(group, tuning, fixed[g]);
         known.set(key, choices);
         steps = choices.map(choice => {
             let best: Step = { ...choice, total: choice.cost, at: choice.hand ?? 1, before: null };

@@ -7,6 +7,7 @@ import { credits, paragraphs } from '../src/credits';
 describe('credits', () => {
     it('have a licence text for each entry', () => {
         const names = libraries.map(l => l.name);
+        expect(names).toContain('Clefcatch');
         for (const { licence } of credits.flatMap(c => c.items)) if (licence) expect(names).toContain(licence);
         for (const { name, text } of libraries) expect(texts[text]?.length, name).toBeGreaterThan(400);
     });

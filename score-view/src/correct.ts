@@ -406,6 +406,8 @@ export class Correction {
             const note = this.elementAt(link.bar, link.place)!;
             setPitch(note, line, alter);
             remove(note, 'accidental', 'stem');
+            // Where the old note was played on a guitar.
+            for (const el of [...all(note, 'string'), ...all(note, 'fret')]) el.remove();
             this.writeAccidentals(link.place.part, link.bar);
         }
     }

@@ -2,7 +2,6 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { BackHandler, Image, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { engine, type Photo } from '../../modules/clefcatch-engine';
 import { Button } from '../Button';
 import { replaceInOrders } from '../collections';
@@ -11,7 +10,7 @@ import type { Names } from '../heading';
 import { InstrumentField } from '../InstrumentField';
 import { addScan, lastInstrument, photosOf, removePiece, usePiece } from '../library';
 import { readWaiting } from '../reader';
-import { colours, inputStyle } from '../theme';
+import { colours, inputStyle, usePagePadding } from '../theme';
 
 /** With the id of a piece that could not be read, its photos can be changed and read again. */
 export default function Scan() {
@@ -20,7 +19,7 @@ export default function Scan() {
     // What was read from the old photos may be wrong for the new ones.
     const typed: Partial<Names> = { title: old?.title, composer: old?.composer };
     for (const name of old?.automatic ?? []) delete typed[name];
-    const insets = useSafeAreaInsets();
+    const padding = usePagePadding();
     const [photos, setPhotos] = useState<Photo[]>(() => (old ? photosOf(old) : []));
     const [title, setTitle] = useState(typed.title ?? '');
     const [instrument, setInstrument] = useState(() => old?.instrument ?? lastInstrument());
@@ -91,9 +90,8 @@ export default function Scan() {
         if (Platform.OS === 'android') void PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
     };
 
-    const sides = { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: 24 + insets.bottom };
     return (
-        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.form, sides]}>
+        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.form, padding]}>
             <Stack.Screen options={{ headerBackVisible: !isSaving, gestureEnabled: !isSaving }} />
             <Text style={styles.hint}>
                 {photos.length

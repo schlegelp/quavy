@@ -15,6 +15,6 @@ namespace clefcatch {
 std::vector<System> repairSystems(const std::vector<System>& systems);
 
 /** The upper and lower staff of a grand staff. Empty if it has none. */
-std::vector<std::shared_ptr<Staff>> split(const Staff& staff);
+std::vector<std::shared_ptr<const Staff>> split(const Staff& staff);
 
 }  // namespace clefcatch

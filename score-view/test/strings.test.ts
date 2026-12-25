@@ -84,6 +84,46 @@ describe('preparing a score for strings', () => {
         expect(notes.map(n => n.realValue)).toEqual([67, 64, 38, 60]);
         expect([7 - notes[1].string, notes[1].fret]).toEqual([1, 0]);
     });
+    it('finds a string that is free when one note of a chord has lost its position', () => {
+        const chord = (el: string) => el.replace('<note>', '<note><chord/>');
+        const { notes } = load(score(clef('G'), note('E', 4, tab(5, 7)) + chord(note('A', 4)) + chord(note('E', 5, tab(3, 9)))));
+        expect(notes.map(n => [7 - n.string, n.fret])).toEqual([[5, 7], [4, 7], [3, 9]]);
+    });
+    it('keeps a tied note on its string', () => {
+        const tie = (type: string) => `<tie type="${type}"/><notations><tied type="${type}"/></notations>`;
+        const { notes } = load(score(clef('G'), note('B', 4, tie('start')) + note('B', 4, tie('stop')) + note('C', 5).replace('<note>', '<note><chord/>') + note('G', 5).replace('<note>', '<note><chord/>')));
+        expect(notes.map(n => n.realValue)).toEqual([59, 59, 60, 67]);
+        expect(notes[1].string).toBe(notes[0].string);
+        expect(new Set(notes.slice(1).map(n => n.string)).size).toBe(3);
+    });
+    it('keeps the pitch of harmonics', () => {
+        const harmonic = '<notations><technical><harmonic><natural/></harmonic></technical></notations>';
+        expect(load(score(clef('G'), note('A', 5, harmonic) + note('B', 5, harmonic))).notes.map(n => n.realValue)).toEqual([69, 71]);
+    });
+    it('keeps music that is only on the tablature staff', () => {
+        const rest = '<note><rest measure="yes"/><duration>4</duration><voice>1</voice><staff>1</staff></note>';
+        const { notes } = load(score(`<staves>2</staves>${clef('G')}${clef('TAB', '', 2)}`, `${rest}<backup><duration>4</duration></backup>${note('E', 4, tab(5, 7), 2)}`));
+        expect(notes).toHaveLength(1);
+    });
+    it('finds the notes also when the tablature is the upper staff', () => {
+        const { notes, loaded } = load(
+            score(`<key number="1"><fifths>0</fifths></key><key number="2"><fifths>0</fifths></key><staves>2</staves>${clef('TAB')}${clef('G', '', 2)}`, `${note('E', 4, tab(5, 7))}<backup><duration>1</duration></backup>${note('E', 4, '', 2)}`)
+        );
+        expect(loaded.tracks[0].staves).toHaveLength(1);
+        expect(notes.map(n => [7 - n.string, n.fret])).toEqual([[5, 7]]);
+    });
+    it('takes the positions of a tablature that is a part of its own', () => {
+        const part = (id: string, content: string) => `<part id="${id}"><measure number="1"><attributes><divisions>1</divisions>${content}</measure></part>`;
+        const { notes, loaded } = load(
+            `<score-partwise><part-list><score-part id="P1"><part-name>G</part-name></score-part><score-part id="P2"><part-name>T</part-name></score-part></part-list>${part('P1', `${clef('G')}</attributes>${scale}`)}${part('P2', `${clef('TAB')}</attributes>${note('C', 4, tab(6, 8)) + note('E', 4, tab(5, 7)) + note('G', 4, tab(4, 5)) + note('C', 5, tab(3, 5))}`)}</score-partwise>`
+        );
+        expect(loaded.tracks).toHaveLength(1);
+        expect(notes.map(n => [7 - n.string, n.fret])).toEqual([[6, 8], [5, 7], [4, 5], [3, 5]]);
+    });
+    it('reads fingering numbers as those of a guitarist', () => {
+        const [first] = load(score(clef('G'), note('A', 4, '<notations><technical><fingering>1</fingering></technical></notations>'))).notes;
+        expect(first.leftHandFinger).toBe(alphaTab.model.Fingers.IndexFinger);
+    });
     it('plays a note once that two voices share', () => {
         const melody = `<note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice></note>`;
         const { notes } = load(score(clef('G'), `${melody}<backup><duration>4</duration></backup>${melody.replaceAll('<voice>1', '<voice>2')}`));

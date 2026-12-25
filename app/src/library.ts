@@ -118,13 +118,13 @@ export function addPiece(data: Uint8Array, fileName: string, collections: string
 }
 
 /** Adds a piece that is still to be read from these photos, and keeps the photos with it. Title and composer are read too if they are missing. */
-export async function addScan(photos: Photo[], details: Partial<Names> & Pick<Details, 'collections' | 'favourite'> & { instrument?: Instrument }): Promise<Piece> {
+export async function addScan(photos: Photo[], details: Partial<Names> & Pick<Details, 'instrument' | 'collections' | 'favourite'>): Promise<Piece> {
     const id = newId();
     try {
         for (const [i, { uri }] of photos.entries()) await storage.copyIn(uri, photoPath(id, i + 1));
         const now = new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
         const automatic = (['title', 'composer'] as const).filter(name => details[name] === undefined);
-        const piece = create(id, { composer: '', ...details, instrument: details.instrument ?? 'piano', title: details.title ?? `Scan of ${now}`, automatic, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
+        const piece = create(id, { composer: '', ...details, title: details.title ?? `Scan of ${now}`, automatic, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
         storage.clearPicked();
         return piece;
     } catch (error) {
@@ -144,7 +144,7 @@ export function nameScan(id: string, names: Names) {
 export const lastInstrument = (): Instrument =>
     allPieces()
         .filter(p => p.scan)
-        .sort((a, b) => b.added.localeCompare(a.added))
+        .sort((a, b) => compare(b.added, a.added))
         .at(0)?.instrument ?? 'piano';
 
 /** Adds the score to a scanned piece, unless the user has deleted the piece meanwhile. */

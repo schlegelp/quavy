@@ -1,4 +1,5 @@
 import type { TextStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export const colours = {
     paper: '#fffdf8',
@@ -30,3 +31,9 @@ export const quietStyle: TextStyle = { fontSize: 14, color: colours.quiet };
 
 /** Shown instead of a list without entries. */
 export const emptyStyle: TextStyle = { padding: 32, maxWidth: 420, alignSelf: 'center', fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center' };
+
+/** Space around a page that scrolls, clear of cameras and system bars. */
+export function usePagePadding() {
+    const { left, right, bottom } = useSafeAreaInsets();
+    return { paddingLeft: 16 + left, paddingRight: 16 + right, paddingBottom: 24 + bottom };
+}

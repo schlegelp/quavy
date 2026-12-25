@@ -76,13 +76,21 @@ export async function readWaiting(): Promise<void> {
 async function read(piece: Piece) {
     const { id, title } = piece;
     const tries = piece.unread!.tries + 1;
+    const strings = hasStrings(piece.instrument);
+    /** The user can choose another instrument meanwhile. Then the photos are read once more. */
+    const isOutdated = () => {
+        const now = allPieces().find(p => p.id === id);
+        return !!now && hasStrings(now.instrument) !== strings;
+    };
     try {
         if (tries > MOST_TRIES) throw new Error('The app was closed before it had read all of the music.');
         changePiece(id, { unread: { tries } });
         show({ id, share: 0 });
-        finishScan(id, await engine!.read(photosOf(piece), title, hasStrings(piece.instrument)));
+        const reading = await engine!.read(photosOf(piece), title, strings);
+        if (isOutdated()) mark(id, { tries: 0 });
+        else finishScan(id, reading);
     } catch (error) {
-        mark(id, { tries, problem: messageOf(error) });
+        mark(id, isOutdated() ? { tries: 0 } : { tries, problem: messageOf(error) });
     }
 }
 
