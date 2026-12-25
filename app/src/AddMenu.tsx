@@ -1,13 +1,14 @@
 import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Pressable, View } from 'react-native';
+import { type Choice, MenuCard } from './MenuCard';
 import { makeStyles } from './theme';
 
 interface Props {
     /** What the button is for, for screen readers. */
     label: string;
     /** With a single choice, the button does it at once. */
-    choices: { label: string; onPress(): void }[];
+    choices: Choice[];
 }
 
 /** Leave this much room below a list, so that the button never covers the last entry. */
@@ -33,26 +34,7 @@ export function AddMenu({ label, choices }: Props) {
 
     return (
         <>
-            {isOpen && (
-                <>
-                    <Pressable accessibilityLabel="Close the menu" style={styles.behind} onPress={close} />
-                    <View style={styles.menu}>
-                        {choices.map((choice, i) => (
-                            <Pressable
-                                key={choice.label}
-                                accessibilityRole="menuitem"
-                                style={({ pressed }) => [styles.choice, i > 0 && styles.next, pressed && styles.pressed]}
-                                onPress={() => {
-                                    close();
-                                    choice.onPress();
-                                }}
-                            >
-                                <Text style={styles.label}>{choice.label}</Text>
-                            </Pressable>
-                        ))}
-                    </View>
-                </>
-            )}
+            {isOpen && <MenuCard choices={choices} style={{ right: 20, bottom: ADD_BUTTON_SPACE }} onClose={close} />}
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={label}
@@ -70,12 +52,6 @@ export function AddMenu({ label, choices }: Props) {
 }
 
 const useStyles = makeStyles(colours => ({
-    behind: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(28, 28, 30, 0.25)' },
-    menu: { position: 'absolute', right: 20, bottom: 92, minWidth: 220, borderRadius: 14, backgroundColor: colours.card, overflow: 'hidden', boxShadow: '0 4px 16px rgba(0, 0, 0, 0.2)' },
-    choice: { minHeight: 56, paddingHorizontal: 20, justifyContent: 'center' },
-    next: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
-    pressed: { backgroundColor: colours.panel },
-    label: { fontSize: 17, color: colours.text },
     button: {
         position: 'absolute',
         right: 20,

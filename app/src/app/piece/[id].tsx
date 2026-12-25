@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { goBack } from '../../actions';
 import { attempt, messageOf } from '../../dialogs';
-import { changePiece, loadLibrary, readScore, usePiece } from '../../library';
+import { changePiece, loadScore, usePiece } from '../../library';
 import { ScoreScreen } from '../../ScoreScreen';
 import { ScoreView } from '../../ScoreView';
 import { chooseLook, useColours, useLook } from '../../theme';
@@ -23,9 +23,7 @@ export default function Player() {
     useEffect(() => {
         if (!isFocused) return;
         let current = true;
-        loadLibrary()
-            .then(() => readScore(id))
-            .then(
+        loadScore(id).then(
                 text => {
                     if (!current) return;
                     setXml(text);

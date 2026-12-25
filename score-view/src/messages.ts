@@ -79,8 +79,8 @@ export type FromView =
     | { type: 'correct'; bar: number; shown: number }
     /** The score after a correction. */
     | { type: 'changed'; xml: string }
-    /** The answer to "arrange". */
-    | ({ type: 'arranged'; version: Version } & Arrangement)
+    /** The answer to "arrange". "asked" is what was asked for, because the user may have chosen something else meanwhile. */
+    | ({ type: 'arranged'; asked: { version: Version; semitones: number | null } } & Arrangement)
     /** Why a piece could not be arranged. */
     | { type: 'failed'; problem: string }
     /** The user moved to another bar while correcting. */

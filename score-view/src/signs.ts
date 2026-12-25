@@ -100,6 +100,12 @@ export function readTime(state: State): { beats: number; beatType: number } {
     return { beats: (time && sumOf(textOf(time, 'beats'))) || 4, beatType: (time && Number(textOf(time, 'beat-type'))) || 4 };
 }
 
+/** How far beams reach, for beamAgain(). */
+export function beamBeatIn(state: State): number {
+    const { beats, beatType } = readTime(state);
+    return beatType === 8 && beats % 3 === 0 ? QUARTER * 1.5 : QUARTER;
+}
+
 /** The length of a bar, or null for music without a fixed one. */
 export function barLengthIn(state: State): number | null {
     const time = state.get('time#');
@@ -117,6 +123,9 @@ export function fifthsIn(state: State): number {
     const key = state.get('key#');
     return (key && Number(textOf(key, 'fifths'))) || 0;
 }
+
+/** How far the notes of an instrument sound from where they are written. */
+export const semitonesIn = (transpose: Element) => (Number(textOf(transpose, 'chromatic')) || 0) + (Number(textOf(transpose, 'octave-change')) || 0) * 12;
 
 // ------------------------------------------------------------------- Clefs
 

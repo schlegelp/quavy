@@ -1,7 +1,7 @@
 /** Prepares a score for guitar or ukulele: its octave, its strings and its tablature. */
 import * as alphaTab from '@coderline/alphatab';
 import { isRest, midiOf, readBar, remove, staffOf, writeBar } from './bar';
-import { clefStaff } from './signs';
+import { clefStaff, semitonesIn } from './signs';
 import { findPositions, LAST_FRET, type Position } from './fingering';
 import { hasStrings, type Instrument, type PlaySettings, type StringInstrument } from './messages';
 import { all, child, children, make, textOf } from './xml';
@@ -39,7 +39,7 @@ function writePosition(note: Element, { string, fret }: Position) {
 /** How far the notes sound from where they are written, in semitones. Null if the file does not say. */
 function transpositionOf(part: Element): number | null {
     const [transpose] = all(part, 'transpose');
-    return transpose ? (Number(textOf(transpose, 'chromatic')) || 0) + (Number(textOf(transpose, 'octave-change')) || 0) * 12 : null;
+    return transpose ? semitonesIn(transpose) : null;
 }
 
 /** Leaves room for corrections, which reach only one of two copies. */
@@ -128,7 +128,7 @@ function mergeTablatureParts(score: Element) {
 }
 
 /** alphaTab reads fingering numbers as those of a pianist unless the file names another instrument. */
-function setProgram(part: Element, program: number) {
+export function setProgram(part: Element, program: number) {
     let midi = child(part, 'midi-instrument');
     if (!midi) {
         let instrument = child(part, 'score-instrument');

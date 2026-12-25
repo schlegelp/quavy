@@ -1,4 +1,4 @@
-import { type Arrangement, defaultSettings, type FromView, type PlaySettings, type ToView, type Version } from '@clefcatch/score-view/messages';
+import { defaultSettings, type FromView, type PlaySettings, type ToView, type Version } from '@clefcatch/score-view/messages';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../Button';
 import { Chip, ChipField } from '../../Chip';
 import { attempt, messageOf } from '../../dialogs';
-import { addVersion, loadLibrary, readScore, usePiece } from '../../library';
+import { addVersion, loadScore, usePiece } from '../../library';
 import { ScoreView } from '../../ScoreView';
 import { makeStyles, useLook, useTexts } from '../../theme';
 
@@ -27,35 +27,25 @@ export default function ArrangeForGuitar() {
     const [version, setVersion] = useState<Version>('simple');
     /** The key, or null as long as the user has not chosen one. */
     const [semitones, setSemitones] = useState<number | null>(null);
-    const [arrangement, setArrangement] = useState<Arrangement | null>(null);
-    /** While it is being made, the last one stays. The answers come in the order of the questions. */
-    const [isReady, setReady] = useState(false);
-    const waiting = useRef(0);
+    /** While another one is being made, the last one stays. */
+    const [arrangement, setArrangement] = useState<Extract<FromView, { type: 'arranged' }> | null>(null);
+    const isReady = arrangement?.asked.version === version && arrangement.asked.semitones === semitones;
     const settings = useRef<PlaySettings>({ ...defaultSettings, tempo: piece?.settings?.tempo ?? null, countIn: false });
     const reply = useRef<((message: ToView) => void) | null>(null);
 
     useEffect(() => {
-        loadLibrary()
-            .then(() => readScore(id))
-            .then(setXml, error => setProblem(messageOf(error)));
+        loadScore(id).then(setXml, error => setProblem(messageOf(error)));
     }, [id]);
 
     const start = (version: Version, semitones: number | null) => {
-        setReady(false);
-        waiting.current++;
         reply.current?.({ type: 'arrange', xml: xml!, mark: piece?.scan?.mark, version, semitones, settings: settings.current, look });
     };
     const onMessage = (message: FromView, answer: (message: ToView) => void) => {
         if (message.type === 'ready') {
             reply.current = answer;
-            waiting.current = 0;
             start(version, semitones);
-        } else if (message.type === 'arranged') {
-            // The user may have chosen something else meanwhile.
-            if (--waiting.current) return;
-            setArrangement(message);
-            setReady(true);
-        } else if (message.type === 'failed') setProblem(message.problem);
+        } else if (message.type === 'arranged') setArrangement(message);
+        else if (message.type === 'failed') setProblem(message.problem);
         else if (message.type === 'settings') settings.current = message.settings;
     };
     const choose = (version: Version, semitones: number | null) => {

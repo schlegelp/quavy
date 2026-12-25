@@ -3,12 +3,12 @@
  * melody and the bass come first. Whatever else fits under one hand fills the
  * space between them.
  */
-import { alterOf, barLength, beamAgain, closestLength, type Event, firstStaff, hasTie, insert, isRest, lineOf, midiOf, put, QUARTER, readBar, remove, removeNotation, setLength, setPitch, type Voice, writeBar } from './bar';
+import { alterOf, barLength, beamAgain, closestLength, type Event, firstStaff, handOver, hasTie, insert, isRest, lineOf, midiOf, midiOfLine, put, QUARTER, readBar, remove, removeNotation, setLength, setPitch, steps, type Voice, writeBar } from './bar';
 import { findPositions, handFor, LAST_FRET } from './fingering';
 import type { Arrangement, Key, Version } from './messages';
-import { parseScore } from './score';
-import { fifthsIn, readTime, type State, stateAfter, stateAtStart, writeSign } from './signs';
-import { instruments } from './strings';
+import { parseScore, writeScore } from './score';
+import { fifthsIn, readTime, semitonesIn, type State, stateAfter, stateAtStart, writeSign } from './signs';
+import { instruments, setProgram } from './strings';
 import { all, child, children, make, textOf } from './xml';
 
 const { tuning, program } = instruments.guitar;
@@ -26,8 +26,11 @@ interface Bar {
     /** What fits into neither of them, because it has a rhythm of its own. */
     others: Voice[];
     fifths: number;
+    time: { beats: number; beatType: number };
     length: number;
 }
+
+const voicesOf = (bar: Bar): Voice[] => [bar.upper, bar.lower, ...bar.others].flatMap(v => v ?? []);
 
 const sounding = (event: Event) => event.notes.filter(n => !isRest(n));
 const byPitch = (a: Element, b: Element) => midiOf(a)! - midiOf(b)!;
@@ -58,13 +61,13 @@ function copyLength(from: Element, to: Element) {
 }
 
 /** "staves" has the number of staves in each part. */
-function takeApart(measures: Element[], staves: number[], fifths: number): Bar {
+function takeApart(measures: Element[], staves: number[], state: State): Bar {
     const count = staves.reduce((sum, n) => sum + n, 0);
     const voices = measures.flatMap((measure, p) => {
         const before = staves.slice(0, p).reduce((sum, n) => sum + n, 0);
         return readBar(measure).voices.map(voice => ({ voice, staff: before + Math.min(staves[p], firstStaff(voice)) }));
     });
-    const length = Math.max(0, ...voices.map(({ voice }) => barLength({ voices: [voice], extras: [] })));
+    const length = barLength({ voices: voices.map(v => v.voice), extras: [] });
     const playing = voices.filter(({ voice }) => voice.events.some(e => sounding(e).length));
     const on = (staff: number) => playing.filter(v => v.staff === staff).map(v => v.voice);
     const upper = on(1).sort((a, b) => meanPitch(b) - meanPitch(a))[0] ?? null;
@@ -76,7 +79,7 @@ function takeApart(measures: Element[], staves: number[], fifths: number): Bar {
         // It has a place of its own only for notes. Rests would just fill the page.
         for (const event of voice.events) if (!sounding(event).length || event.isGrace) event.notes = [];
     }
-    return { upper, lower, others: others.filter(v => v.events.some(e => e.notes.length)), fifths, length };
+    return { upper, lower, others: others.filter(v => v.events.some(e => e.notes.length)), fifths: fifthsIn(state), time: readTime(state), length };
 }
 
 /** Rests from one time to another. */
@@ -97,7 +100,7 @@ function silence(from: number, to: number, parent: Element): Event[] {
 // ------------------------------------------------------------ Simple version
 
 /** Keeps the melody, and turns broken chords and chords into single bass notes. */
-function simplify(bar: Bar, state: State) {
+function simplify(bar: Bar) {
     bar.others = [];
     for (const event of bar.upper?.events ?? []) {
         const top = sounding(event).sort(byPitch).at(-1);
@@ -106,10 +109,11 @@ function simplify(bar: Bar, state: State) {
         event.notes = [top];
     }
     if (!bar.lower) return;
-    const { beats, beatType } = readTime(state);
-    const isInThrees = beatType >= 8 && beats % 3 === 0;
-    const beat = ((QUARTER * 4) / beatType) * (isInThrees ? 3 : 1);
-    const count = beats / (isInThrees ? 3 : 1);
+    const { beats, beatType } = bar.time;
+    // Two beats in 6/8.
+    const inBeat = beatType >= 8 && beats % 3 === 0 ? 3 : 1;
+    const beat = ((QUARTER * 4) / beatType) * inBeat;
+    const count = beats / inBeat;
     const played = bar.lower.events.filter(e => !e.isGrace && sounding(e).length);
     const melody = bar.upper?.events.filter(e => sounding(e).length) ?? [];
 
@@ -152,25 +156,71 @@ function simplify(bar: Bar, state: State) {
 
 // ------------------------------------------------------- Choosing the notes
 
-const known = new Map<string, number | null>();
+const knownHands = new Map<string, number | null>();
 /** As handFor(), whatever the order of the notes. */
 function hand(notes: number[]): number | null {
     const sorted = [...new Set(notes)].sort((a, b) => a - b);
     const name = sorted.join();
-    let result = known.get(name);
-    if (result === undefined) known.set(name, (result = handFor(sorted, tuning)));
+    let result = knownHands.get(name);
+    if (result === undefined) knownHands.set(name, (result = handFor(sorted, tuning)));
     return result;
 }
 /** Up to this fret, chords are comfortable. */
 const COMFORTABLE = 7;
 
-interface Sounding {
+interface Note {
+    note: Element;
+    midi: number;
+    role: 'melody' | 'bass' | 'inner';
+    isLower: boolean;
+    length: number;
+    /** Tied to the note before, or to the one after. */
+    isTiedBack: boolean;
+    isTiedOn: boolean;
+}
+
+/** The notes of a bar, read once, because many keys are tried on them. */
+interface Reading {
+    graces: { note: Element; midi: number }[];
+    /** Of the left hand. */
+    lowest: number;
+    moments: { start: number; notes: Note[] }[];
+}
+
+function readNotes(bar: Bar): Reading {
+    const graces: Reading['graces'] = [];
+    const moments = new Map<number, Note[]>();
+    let lowest = Infinity;
+    for (const voice of voicesOf(bar)) {
+        for (const event of voice.events) {
+            const notes = sounding(event).map(note => ({ note, midi: midiOf(note)! })).sort((a, b) => a.midi - b.midi);
+            if (!notes.length) continue;
+            if (voice === bar.lower) lowest = Math.min(lowest, notes[0].midi);
+            if (event.isGrace) {
+                // Of these, only the melody can stay.
+                if (voice === bar.upper) graces.push(notes.at(-1)!);
+                continue;
+            }
+            if (!moments.has(event.start)) moments.set(event.start, []);
+            for (const [i, { note, midi }] of notes.entries()) {
+                const role = voice === bar.upper && i === notes.length - 1 ? 'melody' : voice === bar.lower && i === 0 ? 'bass' : 'inner';
+                moments.get(event.start)!.push({ note, midi, role, isLower: voice === bar.lower, length: event.length, isTiedBack: hasTie(note, 'stop'), isTiedOn: hasTie(note, 'start') });
+            }
+        }
+    }
+    return { graces, lowest, moments: [...moments].map(([start, notes]) => ({ start, notes })).sort((a, b) => a.start - b.start) };
+}
+
+/** A note that goes on from an earlier moment. */
+interface Held {
     pitch: number;
     end: number;
     isMelody: boolean;
 }
 
 interface Result {
+    /** What each note becomes. Those that are left out are missing. */
+    pitches: Map<Element, number>;
     /** Shares from 0 to 1. */
     melody: number;
     bass: number;
@@ -179,92 +229,85 @@ interface Result {
     groups: number[][];
 }
 
-/** Finds a pitch for every note, moved by some semitones, or null if it is left out. */
-function choose(bars: Bar[], semitones: number, use: (note: Element, pitch: number | null) => void = () => {}): Result {
-    const count = { melody: 0, bass: 0, all: 0, melodyKept: 0, bassKept: 0, allKept: 0 };
+/** Finds a pitch for the notes that stay, moved by some semitones. */
+function choose(bars: Reading[], semitones: number): Result {
+    const count = { melody: 0, bass: 0, all: 0, melodyKept: 0, bassKept: 0 };
+    const pitches = new Map<Element, number>();
     const groups: number[][] = [];
     /** By the pitch in the original: what became of notes that go on. */
     let tied = new Map<number, number | null>();
     for (const bar of bars) {
-        let held: Sounding[] = [];
-        const events = [bar.upper, bar.lower, ...bar.others].flatMap(voice => voice?.events.map(event => ({ event, voice })) ?? []).filter(({ event }) => sounding(event).length);
-        for (const { event, voice } of events) {
-            if (!event.isGrace) continue;
-            const [top, ...rest] = sounding(event).sort((a, b) => byPitch(b, a));
-            const pitch = midiOf(top)! + semitones;
-            use(top, voice === bar.upper && pitch >= LOWEST && pitch <= HIGHEST ? pitch : null);
-            for (const note of rest) use(note, null);
+        let held: Held[] = [];
+        for (const { note, midi } of bar.graces) {
+            const pitch = midi + semitones;
+            if (pitch >= LOWEST && pitch <= HIGHEST) pitches.set(note, pitch);
         }
         // Notes that are too low move up together with the rest of the left hand, so that broken chords keep their shape.
-        const lowest = Math.min(...(bar.lower?.events.flatMap(sounding).map(n => midiOf(n)!) ?? []), Infinity) + semitones;
+        const lowest = bar.lowest + semitones;
         const up = lowest < LOWEST ? Math.ceil((LOWEST - lowest) / 12) * 12 : 0;
         const goesOn = new Map<number, number | null>();
-        for (const start of [...new Set(events.map(e => e.event.start))].sort((a, b) => a - b)) {
+        for (const { start, notes } of bar.moments) {
             held = held.filter(h => h.end > start);
-            const now = events.filter(({ event }) => event.start === start && !event.isGrace);
             const chosen: number[] = [];
-            const finish = (note: Element, event: Event, pitch: number | null, isMelody: boolean, isOuter: boolean) => {
-                const original = midiOf(note)!;
-                if (hasTie(note, 'start')) goesOn.set(original, pitch);
-                use(note, pitch);
+            const finish = ({ note, midi, length, role, isTiedOn }: Note, pitch: number | null) => {
+                if (isTiedOn) goesOn.set(midi, pitch);
                 if (pitch === null) return;
+                pitches.set(note, pitch);
                 chosen.push(pitch);
-                count.allKept++;
-                if (isOuter) held.push({ pitch, end: start + event.length, isMelody });
+                if (role !== 'inner') held.push({ pitch, end: start + length, isMelody: role === 'melody' });
             };
-            const waiting: { note: Element; event: Event; role: 'melody' | 'bass' | 'inner'; up: number }[] = [];
-            for (const { event, voice } of now) {
-                const notes = sounding(event).sort(byPitch);
-                for (const note of notes) {
-                    const role = voice === bar.upper && note === notes.at(-1) ? 'melody' : voice === bar.lower && note === notes[0] ? 'bass' : 'inner';
-                    count.all++;
-                    const from = hasTie(note, 'stop') ? (goesOn.get(midiOf(note)!) ?? (start === 0 ? tied.get(midiOf(note)!) : undefined)) : undefined;
-                    if (from === undefined) waiting.push({ note, event, role, up: voice === bar.lower ? up : 0 });
-                    else finish(note, event, from, role === 'melody', role !== 'inner');
-                }
-            }
-            const top = () => Math.max(...held.filter(h => h.isMelody).map(h => h.pitch), LOWEST - 1);
-            for (const { note, event } of waiting.filter(w => w.role === 'melody')) {
-                let pitch = midiOf(note)! + semitones;
+            const waiting = notes.filter(note => {
+                const from = note.isTiedBack ? (goesOn.get(note.midi) ?? (start === 0 ? tied.get(note.midi) : undefined)) : undefined;
+                if (from !== undefined) finish(note, from);
+                return from === undefined;
+            });
+            count.all += notes.length;
+            for (const note of waiting.filter(n => n.role === 'melody')) {
+                let pitch = note.midi + semitones;
                 while (pitch > HIGHEST) pitch -= 12;
                 while (pitch < LOWEST) pitch += 12;
                 count.melody++;
-                count.melodyKept += pitch === midiOf(note)! + semitones ? 1 : 0;
-                finish(note, event, pitch, true, true);
+                count.melodyKept += pitch === note.midi + semitones ? 1 : 0;
+                finish(note, pitch);
             }
-            const melody = top() >= LOWEST ? top() : HIGHEST + 1;
+            const melodies = held.filter(h => h.isMelody).map(h => h.pitch);
+            const melody = melodies.length ? Math.max(...melodies) : HIGHEST + 1;
             /** Tries other octaves too. Without "isNeeded", it must not get in the way of long notes, or move the hand far up. */
-            const place = (note: Element, up: number, isNeeded: boolean, above = LOWEST - 1) => {
-                const pitches = [0, 12, -12, 24].map(o => midiOf(note)! + semitones + up + o).filter(p => p >= LOWEST && p > above && p < melody && !chosen.includes(p));
+            const place = ({ midi, isLower }: Note, isNeeded: boolean, above = LOWEST - 1) => {
+                const options = [0, 12, -12, 24].map(o => midi + semitones + (isLower ? up : 0) + o).filter(p => p > above && p < melody && !chosen.includes(p));
+                if (!options.length) return null;
                 const long = held.map(h => h.pitch);
                 const limit = isNeeded ? LAST_FRET : Math.max(COMFORTABLE, hand([...chosen, ...long]) ?? 0);
-                return pitches.find(p => (hand([...chosen, ...long, p]) ?? Infinity) <= limit) ?? (isNeeded ? pitches.find(p => hand([...chosen, p]) !== null) : undefined) ?? null;
+                return options.find(p => (hand([...chosen, ...long, p]) ?? Infinity) <= limit) ?? (isNeeded ? options.find(p => hand([...chosen, p]) !== null) : undefined) ?? null;
             };
-            for (const { note, event, up } of waiting.filter(w => w.role === 'bass')) {
+            for (const note of waiting.filter(n => n.role === 'bass')) {
                 held = held.filter(h => h.isMelody || chosen.includes(h.pitch));
-                const pitch = place(note, up, true);
+                const pitch = place(note, true);
                 count.bass++;
                 count.bassKept += pitch === null ? 0 : 1;
-                finish(note, event, pitch, false, true);
+                finish(note, pitch);
             }
             const bass = Math.min(...held.filter(h => !h.isMelody).map(h => h.pitch), HIGHEST);
-            const inner = waiting.filter(w => w.role === 'inner').sort((a, b) => byPitch(b.note, a.note));
-            for (const { note, event, up } of inner) finish(note, event, place(note, up, false, bass < HIGHEST ? bass : undefined), false, false);
+            const inner = waiting.filter(n => n.role === 'inner').sort((a, b) => b.midi - a.midi);
+            for (const note of inner) finish(note, place(note, false, bass < HIGHEST ? bass : undefined));
             if (chosen.length) groups.push(chosen);
         }
         tied = goesOn;
     }
     const share = (part: number, whole: number) => (whole ? part / whole : 1);
-    return { melody: share(count.melodyKept, count.melody), bass: share(count.bassKept, count.bass), all: share(count.allKept, count.all), groups };
+    return { pitches, melody: share(count.melodyKept, count.melody), bass: share(count.bassKept, count.bass), all: share(groups.flat().length, count.all), groups };
 }
 
 // ---------------------------------------------------------------------- Keys
+
+/** Null if there is no telling. */
+type Mode = 'major' | 'minor' | null;
 
 /** With as few sharps or flats as possible. */
 const moveKey = (fifths: number, semitones: number) => (semitones % 12 ? ((((fifths + 7 * semitones + 5) % 12) + 12) % 12) - 5 : fifths);
 
 /** How well the piece lies on the guitar in a key. The numbers are percentages, weighed by how much they matter. */
-function ease(bars: Bar[], semitones: number): number {
+function ease(bars: Reading[], semitones: number): number {
     const { melody, bass, all, groups } = choose(bars, semitones);
     const frets = findPositions(groups, tuning).map(positions => positions.flatMap(p => (p ? [p.fret] : [])));
     const hands = frets.map(f => f.filter(Boolean)).flatMap(pressed => (pressed.length ? [Math.min(...pressed)] : []));
@@ -277,29 +320,28 @@ function ease(bars: Bar[], semitones: number): number {
 }
 
 /** These use many open strings: C, G, D, A and E major, and D, A and E minor. Without knowing the mode, both should be fine. */
-const isEasyKey = (fifths: number, isMinor: boolean | null) => fifths >= (isMinor ? -1 : 0) && fifths <= (isMinor === false ? 4 : 1);
+const isEasyKey = (fifths: number, mode: Mode) => fifths >= (mode === 'minor' ? -1 : 0) && fifths <= (mode === 'major' ? 4 : 1);
 /** Another key has to be this much easier to be worth it. */
 const WORTH_IT = 6;
 
-const best = (bars: Bar[], choices: number[]) => choices.map(semitones => ({ semitones, ease: ease(bars, semitones) })).reduce((a, b) => (b.ease > a.ease ? b : a));
+const best = (bars: Reading[], choices: number[]) => choices.map(semitones => ({ semitones, ease: ease(bars, semitones) })).reduce((a, b) => (b.ease > a.ease ? b : a));
 
-function keyName(fifths: number, isMinor: boolean | null): string {
+function keyName(fifths: number, mode: Mode): string {
     const tonic = (f: number) => `${'FCGDAEB'[(f + 1 + 14) % 7]}${f > 5 ? '♯' : f < -1 ? '♭' : ''}`;
     const major = `${tonic(fifths)} major`;
     const minor = `${tonic(fifths + 3)} minor`;
-    return isMinor === null ? `${major} / ${minor}` : isMinor ? minor : major;
+    return mode === null ? `${major} / ${minor}` : mode === 'minor' ? minor : major;
 }
 
-/** Null if there is no telling. */
-function findMode(bars: Element[][], last: Bar): boolean | null {
+function findMode(bars: Element[][], last: Bar): Mode {
     const mode = all(bars[0][0], 'mode')[0]?.textContent?.trim();
-    if (mode === 'minor' || mode === 'major') return mode === 'minor';
-    const notes = [last.upper, last.lower, ...last.others].flatMap(v => v?.events.flatMap(sounding) ?? []);
+    if (mode === 'minor' || mode === 'major') return mode;
+    const notes = voicesOf(last).flatMap(v => v.events).flatMap(sounding);
     if (!notes.length) return null;
     // Most pieces end on their first step.
     const ending = Math.min(...notes.map(n => midiOf(n)!)) % 12;
     const major = (((last.fifths * 7) % 12) + 12) % 12;
-    return ending === major ? false : ending === (major + 9) % 12 ? true : null;
+    return ending === major ? 'major' : ending === (major + 9) % 12 ? 'minor' : null;
 }
 
 // ------------------------------------------------------- Putting together
@@ -307,11 +349,10 @@ function findMode(bars: Element[][], last: Bar): boolean | null {
 /** Moves a pitch by an interval, so that the notes keep their names in the new key. */
 function transpose(line: number, alter: number, fifths: number, semitones: number): { line: number; alter: number } {
     const change = moveKey(fifths, semitones) - fifths;
-    const steps = Math.round((semitones * 7) / 12);
+    const about = Math.round((semitones * 7) / 12);
     // One fifth is four steps up. Of all lines with that name, take the nearest.
-    const lines = steps + ((((4 * change - steps + 3) % 7) + 7) % 7) - 3;
-    const semitonesOf = (l: number) => Math.floor(l / 7) * 12 + [0, 2, 4, 5, 7, 9, 11][l % 7];
-    return { line: line + lines, alter: semitonesOf(line) + alter + semitones - semitonesOf(line + lines) };
+    const lines = about + ((((4 * change - about + 3) % 7) + 7) % 7) - 3;
+    return { line: line + lines, alter: midiOfLine(line) + alter + semitones - midiOfLine(line + lines) };
 }
 
 function setRest(note: Element) {
@@ -320,22 +361,11 @@ function setRest(note: Element) {
     insert(note, make(note, 'rest'));
 }
 
-/** Beams and signs belong to the first note of a chord. */
-function handOver(from: Element, to: Element) {
-    for (const beam of children(from, 'beam')) insert(to, beam);
-    for (const el of children(from, 'notations').flatMap(n => [...n.children])) {
-        if (el.tagName === 'tied' || el.tagName === 'technical') continue;
-        let notations = child(to, 'notations');
-        if (!notations) insert(to, (notations = make(to, 'notations')));
-        notations.append(el);
-    }
-}
-
-/** Leaves the chosen notes of an event. */
-function keepNotes(event: Event, chosen: Map<Element, number | null>, fifths: number, semitones: number): boolean {
+/** Leaves the chosen notes of an event. Returns whether it became a rest. */
+function keepNotes(event: Event, pitches: Map<Element, number>, fifths: number, semitones: number): boolean {
     if (!sounding(event).length) return false;
     const [first] = event.notes;
-    const kept = event.notes.filter(n => typeof chosen.get(n) === 'number').sort((a, b) => chosen.get(b)! - chosen.get(a)!);
+    const kept = event.notes.filter(n => pitches.has(n)).sort((a, b) => pitches.get(b)! - pitches.get(a)!);
     if (!kept.length) {
         if (event.isGrace) event.notes = [];
         else {
@@ -348,7 +378,7 @@ function keepNotes(event: Event, chosen: Map<Element, number | null>, fifths: nu
     for (const [i, note] of kept.entries()) {
         const { line, alter } = transpose(lineOf(note)!, alterOf(note), fifths, semitones);
         // Notes that changed their octave are off by twelve.
-        const octaves = Math.round((chosen.get(note)! - midiOf(note)! - semitones) / 12);
+        const octaves = Math.round((pitches.get(note)! - midiOf(note)! - semitones) / 12);
         setPitch(note, line + 7 * octaves, alter);
         remove(note, 'chord', 'accidental', 'stem', 'instrument');
         // Numbers for the fingers of a pianist.
@@ -362,10 +392,10 @@ function keepNotes(event: Event, chosen: Map<Element, number | null>, fifths: nu
 function moveChordName(harmony: Element, fifths: number, semitones: number) {
     for (const name of ['root', 'bass']) {
         const el = child(harmony, name);
-        const step = el && 'CDEFGAB'.indexOf(textOf(el, `${name}-step`));
+        const step = el && steps.indexOf(textOf(el, `${name}-step`));
         if (!el || step === null || step < 0) continue;
         const moved = transpose(28 + step, Number(textOf(el, `${name}-alter`)) || 0, fifths, semitones);
-        el.replaceChildren(make(el, `${name}-step`, 'CDEFGAB'[moved.line % 7]));
+        el.replaceChildren(make(el, `${name}-step`, steps[moved.line % 7]));
         if (moved.alter) el.append(make(el, `${name}-alter`, String(moved.alter)));
     }
     remove(harmony, 'staff', 'frame');
@@ -401,16 +431,14 @@ function cleanSigns(measure: Element, fifths: number, semitones: number) {
 
 function describePart(doc: Document, part: Element) {
     const [list] = all(doc.documentElement, 'part-list');
-    const id = part.getAttribute('id') ?? 'P1';
-    const entry = make(list ?? doc.documentElement, 'score-part');
-    entry.setAttribute('id', id);
+    if (!list) return;
+    const entry = make(list, 'score-part');
+    entry.setAttribute('id', part.getAttribute('id') ?? 'P1');
     const instrument = make(entry, 'score-instrument');
     instrument.append(make(instrument, 'instrument-name', 'Guitar'));
-    const midi = make(entry, 'midi-instrument');
-    midi.append(make(midi, 'midi-channel', '1'), make(midi, 'midi-program', String(program + 1)));
-    for (const el of [instrument, midi]) el.setAttribute('id', `${id}-I1`);
-    entry.append(make(entry, 'part-name', 'Guitar'), instrument, midi);
-    list?.replaceChildren(entry);
+    entry.append(make(entry, 'part-name', 'Guitar'), instrument);
+    setProgram(entry, program);
+    list.replaceChildren(entry);
 }
 
 /** Sound and file have the same pitch, and the small 8 below the clef tells that they are written an octave higher. */
@@ -432,51 +460,47 @@ export function arrange(source: string, version: Version, semitones: number | nu
     // Instruments that sound higher or lower than written.
     for (const measures of parts) soundAsWritten(measures);
     let state: State = new Map();
-    const bars = parts[0].map((_, i) => {
-        const now = new Map([...state, ...stateAtStart(parts[0][i])]);
-        state = stateAfter(state, parts[0][i]);
-        const bar = takeApart(parts.map(measures => measures[i]), staves, fifthsIn(now));
-        if (version === 'simple') simplify(bar, now);
-        return { bar, beat: (QUARTER * 4) / readTime(now).beatType };
+    const bars = parts[0].map((first, i) => {
+        const now = new Map([...state, ...stateAtStart(first)]);
+        state = stateAfter(state, first);
+        const bar = takeApart(parts.map(measures => measures[i]), staves, now);
+        if (version === 'simple') simplify(bar);
+        return bar;
     });
-    const music = bars.map(b => b.bar);
+    const notes = bars.map(readNotes);
 
-    const { fifths } = music[0];
-    const isMinor = findMode(parts, music.findLast(b => b.upper || b.lower)!);
-    const original = best(music, [0, 12, -12]);
-    const choices = isEasyKey(fifths, isMinor) ? [] : Array.from({ length: 23 }, (_, i) => i - 11).filter(s => s && isEasyKey(moveKey(fifths, s), isMinor));
-    const keys: Key[] = [{ semitones: original.semitones, name: keyName(fifths, isMinor) }];
-    const other = choices.length ? best(music, choices) : original;
-    if (other.ease > original.ease + WORTH_IT) keys.push({ semitones: other.semitones, name: keyName(moveKey(fifths, other.semitones), isMinor) });
+    const { fifths } = bars[0];
+    const mode = findMode(parts, bars.findLast(b => b.upper || b.lower)!);
+    const original = best(notes, [0, 12, -12]);
+    const keys: Key[] = [{ semitones: original.semitones, name: keyName(fifths, mode) }];
+    if (!isEasyKey(fifths, mode)) {
+        const other = best(notes, Array.from({ length: 23 }, (_, i) => i - 11).filter(s => isEasyKey(moveKey(fifths, s), mode)));
+        if (other.ease > original.ease + WORTH_IT) keys.push({ semitones: other.semitones, name: keyName(moveKey(fifths, other.semitones), mode) });
+    }
     const chosenKey = keys.find(k => semitones !== null && (k.semitones - semitones) % 12 === 0) ?? keys.at(-1)!;
 
-    const chosen = new Map<Element, number | null>();
-    choose(music, chosenKey.semitones, (note, pitch) => chosen.set(note, pitch));
+    const { pitches } = choose(notes, chosenKey.semitones);
     const part = score.parts[used[0]];
-    for (const [i, { bar, beat }] of bars.entries()) {
+    for (const [i, bar] of bars.entries()) {
         const measure = parts[0][i];
         // Before the notes change, because this reads the same elements.
         const { extras } = readBar(measure);
-        const voices = [bar.upper, bar.lower, ...bar.others].flatMap(v => v ?? []);
+        const voices = voicesOf(bar);
         for (const [v, voice] of voices.entries()) {
             let hasGaps = false;
-            for (const event of voice.events) hasGaps = keepNotes(event, chosen, bar.fifths, chosenKey.semitones) || hasGaps;
+            for (const event of voice.events) hasGaps = keepNotes(event, pitches, bar.fifths, chosenKey.semitones) || hasGaps;
             voice.events = voice.events.filter(e => e.notes.length || !e.isGrace);
             if (hasGaps) {
                 for (const note of voice.events.flatMap(e => e.notes)) removeNotation(note, 'slur');
-                beamAgain(voice, beat);
+                beamAgain(voice, (QUARTER * 4) / bar.time.beatType);
             }
-            for (const note of voice.events.flatMap(e => e.notes)) {
-                remove(note, 'staff');
-                put(note, 'voice', String(v + 1));
-            }
+            for (const note of voice.events.flatMap(e => e.notes)) put(note, 'voice', String(v + 1));
         }
-        const playing = voices.filter(v => v.events.some(e => sounding(e).length));
-        if (playing.length) hideRests(playing, bar.length, measure);
-        const whole = readBar(measure).voices.filter(v => v.events.every(e => e.notes.every(isRest)));
-        const empty = whole.length ? whole.slice(0, 1) : [{ name: '1', events: silence(0, bar.length, measure) }];
-        writeBar(measure, { voices: playing.length ? playing : empty, extras });
-        for (const note of children(measure, 'note')) remove(note, 'staff');
+        const shown = voices.filter(v => v.events.some(e => sounding(e).length));
+        if (shown.length) hideRests(shown, bar.length, measure);
+        else shown.push(readBar(measure).voices.find(v => v.events.every(e => e.notes.every(isRest))) ?? { name: '1', events: silence(0, bar.length, measure) });
+        for (const note of shown.flatMap(v => v.events).flatMap(e => e.notes)) remove(note, 'staff');
+        writeBar(measure, { voices: shown, extras });
         cleanSigns(measure, bar.fifths, chosenKey.semitones);
     }
     writeSign(parts[0][0], guitarClef(part), null);
@@ -484,7 +508,7 @@ export function arrange(source: string, version: Version, semitones: number | nu
     for (const other of score.parts) if (other !== part) other.remove();
     part.replaceChildren(...parts[0]);
     describePart(score.doc, part);
-    return { xml: new XMLSerializer().serializeToString(score.doc), keys, semitones: chosenKey.semitones };
+    return { xml: writeScore(score.doc), keys, semitones: chosenKey.semitones };
 }
 
 /** In the space of one staff, most rests would get in the way of other voices. */
@@ -513,13 +537,11 @@ function soundAsWritten(measures: Element[]) {
     let shift = 0;
     for (const measure of measures) {
         for (const el of [...measure.getElementsByTagName('*')]) {
-            if (el.tagName === 'transpose') shift = (Number(textOf(el, 'chromatic')) || 0) + 12 * (Number(textOf(el, 'octave-change')) || 0);
+            if (el.tagName === 'transpose') shift = semitonesIn(el);
             else if (el.tagName === 'fifths' && shift) el.textContent = String(moveKey(Number(el.textContent) || 0, shift));
             else if (el.tagName === 'note' && shift && !isRest(el)) {
-                const pitch = midiOf(el)! + shift;
                 const line = lineOf(el)! + Math.round((shift * 7) / 12);
-                setPitch(el, line, 0);
-                setPitch(el, line, pitch - midiOf(el)!);
+                setPitch(el, line, midiOf(el)! + shift - midiOfLine(line));
             }
         }
     }

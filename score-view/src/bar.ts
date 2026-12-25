@@ -163,9 +163,20 @@ export function removeNotation(note: Element, name: string, type?: string) {
     }
 }
 
+/** Beams, slurs and other signs belong to a chord. They are written on its first note, so another one takes them over. */
+export function handOver(from: Element, to: Element) {
+    for (const beam of children(from, 'beam')) insert(to, beam);
+    for (const el of children(from, 'notations').flatMap(n => [...n.children])) {
+        if (el.tagName === 'tied' || el.tagName === 'technical') continue;
+        let notations = child(to, 'notations');
+        if (!notations) insert(to, (notations = make(to, 'notations')));
+        notations.append(el);
+    }
+}
+
 // -------------------------------------------------------------------- Pitches
 
-const steps = 'CDEFGAB';
+export const steps = 'CDEFGAB';
 
 /** Counts lines and spaces: 28 is C4 (middle C), 29 is D4. */
 export function lineOf(note: Element): number | null {
@@ -187,10 +198,13 @@ export function setPitch(note: Element, line: number, alter: number) {
     insert(note, pitch);
 }
 
+/** The pitch of a line or space without any sign, in semitones. */
+export const midiOfLine = (line: number) => Math.floor(line / 7) * 12 + 12 + [0, 2, 4, 5, 7, 9, 11][line % 7];
+
 /** Counted in semitones; middle C is 60. */
 export function midiOf(note: Element): number | null {
     const line = lineOf(note);
-    return line === null ? null : Math.floor(line / 7) * 12 + 12 + [0, 2, 4, 5, 7, 9, 11][line % 7] + alterOf(note);
+    return line === null ? null : midiOfLine(line) + alterOf(note);
 }
 
 /** What the key signature does to a line: 1 for sharp, -1 for flat. */

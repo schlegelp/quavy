@@ -251,17 +251,24 @@ export function showFavourite(favourite: boolean) {
     favouriteButton.ariaPressed = String(favourite);
 }
 
+/** The arrangements of the last piece, for comparing them back and forth. */
+let made = { xml: '', results: new Map<string, Arrangement>() };
+
 /** Shows a piece as it would be on the guitar, and tells the app. */
 export function openArrangement({ xml, mark, version, semitones, settings, look }: Extract<ToView, { type: 'arrange' }>) {
     let arrangement: Arrangement;
     try {
-        arrangement = arrange(xml, version, semitones, mark);
+        if (made.xml !== xml) made = { xml, results: new Map() };
+        const known = made.results.get(`${version} ${semitones}`);
+        arrangement = known ?? arrange(xml, version, semitones, mark);
+        // The easiest key is the same as that key when it is chosen by name.
+        for (const key of [semitones, arrangement.semitones]) made.results.set(`${version} ${key}`, arrangement);
     } catch (error) {
         send({ type: 'failed', problem: error instanceof Error ? error.message : String(error) });
         return;
     }
     openScore({ type: 'open', xml: arrangement.xml, settings, instrument: 'guitar', look });
-    send({ type: 'arranged', version, ...arrangement });
+    send({ type: 'arranged', asked: { version, semitones }, ...arrangement });
 }
 
 /** Shows a score, from the bar with the number "at" (counted from 0 as shown). */

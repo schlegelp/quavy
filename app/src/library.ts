@@ -115,16 +115,13 @@ function create(id: string, details: Omit<Details, 'added'>): Piece {
     return piece;
 }
 
-export interface Score extends Pick<Details, 'title' | 'composer' | 'instrument'> {
+export interface Score extends Pick<Details, 'title' | 'composer' | 'instrument' | 'settings'> {
     mxl: Uint8Array;
 }
 
 /** Adds a score that the app has made from another piece. */
-export function addVersion(of: Piece, title: string, instrument: Instrument, xml: string, tempo: number | null): Piece {
-    const piece = addScore({ title, composer: of.composer, instrument, mxl: writeMxl(xml) }, of.collections);
-    if (tempo) changePiece(piece.id, { settings: { ...defaultSettings, tempo } });
-    return piece;
-}
+export const addVersion = (of: Piece, title: string, instrument: Instrument, xml: string, tempo: number | null): Piece =>
+    addScore({ title, composer: of.composer, instrument, mxl: writeMxl(xml), ...(tempo && { settings: { ...defaultSettings, tempo } }) }, of.collections);
 
 /** Opens a MusicXML file of any kind. Throws a readable error if it is not a score. */
 export function openScore(data: Uint8Array, fileName: string): Score {
@@ -222,6 +219,9 @@ async function readFile(id: string): Promise<Uint8Array> {
 export const readScoreFile = (id: string) => inTurn(() => readFile(id));
 
 export const readScore = async (id: string) => readMusicXml(await readScoreFile(id));
+
+/** For screens that can be the first one to open. */
+export const loadScore = (id: string) => loadLibrary().then(() => readScore(id));
 
 /** Saving and reading scores happens one after the other, so that nobody sees or keeps an outdated one. */
 let last: Promise<unknown> = Promise.resolve();

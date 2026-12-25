@@ -26,6 +26,10 @@ export function parseScore(source: string): Score {
     return { doc, parts, bars };
 }
 
+/** For keeping a score as a file. Browsers differ in whether they write the first line themselves. */
+export const writeScore = (doc: Document) =>
+    `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(doc).replace(/^\s*<\?xml[^>]*\?>\s*/, '')}`;
+
 function unifyUnits(measures: Element[]) {
     let divisions = 1;
     for (const el of measures.flatMap(m => [...m.getElementsByTagName('*')])) {

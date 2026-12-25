@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { goBack } from '../../actions';
 import { ask, messageOf, tell } from '../../dialogs';
-import { loadLibrary, readPhoto, readScore, saveScore, usePiece } from '../../library';
+import { loadScore, readPhoto, saveScore, usePiece } from '../../library';
 import { ScoreScreen } from '../../ScoreScreen';
 import { ScoreView } from '../../ScoreView';
 import { useColours, useLook } from '../../theme';
@@ -44,9 +44,7 @@ export default function CorrectScreen() {
     };
 
     useEffect(() => {
-        loadLibrary()
-            .then(() => readScore(id))
-            .then(
+        loadScore(id).then(
                 xml => {
                     current.current.xml = saved.current = xml;
                     setLoaded(true);

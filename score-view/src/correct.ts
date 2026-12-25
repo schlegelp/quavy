@@ -5,13 +5,13 @@
  */
 import {
     alterOf, type Bar, barLength, beamAgain, closeUp, type Event, firstStaff, hasTie, insert, isBarRest, isRest, keyAlter, type Length, lineOf,
-    midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, setLength, setPitch, staffOf, type Voice, writeBar
+    midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, setLength, setPitch, staffOf, type Voice, writeBar, handOver
 } from './bar';
 import { findProblem } from './check';
-import { mayBeShort, parseScore } from './score';
+import { mayBeShort, parseScore, writeScore } from './score';
 import {
     addRepeat, barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, followOctaves, lengthOfTime, readTime,
-    removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, writeSign
+    removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, writeSign, beamBeatIn
 } from './signs';
 import { suggestTempo } from './tempo';
 import { all, child, children, make, textOf } from './xml';
@@ -171,9 +171,7 @@ export class Correction {
             });
             part.replaceChildren(...measures.flatMap(measure => ['\n', measure]), '\n');
         });
-        // Browsers differ in whether they write the first line themselves.
-        const text = new XMLSerializer().serializeToString(this.doc).replace(/^\s*<\?xml[^>]*\?>\s*/, '');
-        return `<?xml version="1.0" encoding="UTF-8"?>\n${text}`;
+        return writeScore(this.doc);
     }
 
     /** A small score with only this bar, drawn with the right clefs and key. */
@@ -338,8 +336,7 @@ export class Correction {
     }
 
     private beamBeat(part: number, bar: number): number {
-        const { beats, beatType } = readTime(this.stateIn(part, bar));
-        return beatType === 8 && beats % 3 === 0 ? QUARTER * 1.5 : QUARTER;
+        return beamBeatIn(this.stateIn(part, bar));
     }
 
     /** Moves a note by lines and spaces; +1 is one step up. It gets the sharp or flat that applies there. */
@@ -585,9 +582,7 @@ export class Correction {
                     const [gone] = event.notes.splice(place.note, 1);
                     const first = event.notes[0];
                     remove(first, 'chord');
-                    // Slurs and other signs belong to the chord, so they move to its next note.
-                    const signs = child(gone, 'notations');
-                    if (place.note === 0 && signs && !child(first, 'notations')) insert(first, signs);
+                    if (place.note === 0) handOver(gone, first);
                 } else voice.events.splice(place.event, 1);
                 const isEmpty = !voice.events.some(e => e.notes.length);
                 if (isEmpty) content.voices.splice(place.voice, 1);

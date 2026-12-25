@@ -66,20 +66,37 @@ function choicesFor(notes: number[], tuning: number[], fixed: (Position | undefi
 }
 
 /** How many fingers this takes. The first one can lie across several strings, unless an open string between them has to sound. */
-function fingersFor({ positions, hand }: Choice): number {
-    const pressed = positions.filter(p => !!p?.fret) as Position[];
+function fingersFor(positions: Position[], hand: number): number {
+    const pressed = positions.filter(p => p.fret);
     const flat = pressed.filter(p => p.fret === hand).map(p => p.string);
-    const isBlocked = positions.some(p => p?.fret === 0 && p.string > Math.min(...flat) && p.string < Math.max(...flat));
+    const isBlocked = positions.some(p => !p.fret && p.string > Math.min(...flat) && p.string < Math.max(...flat));
     return isBlocked ? pressed.length : pressed.length - flat.length + Math.min(1, flat.length);
 }
 
 /** The lowest place on the neck where one hand can hold all these notes at once, or null if there is none. */
 export function handFor(notes: number[], tuning: number[]): number | null {
-    if (notes.length > tuning.length) return null;
-    const hands = choicesFor(notes, tuning)
-        .filter(c => c.positions.every(p => p) && c.highest - (c.hand ?? 0) <= REACH && fingersFor(c) <= 4)
-        .map(c => c.hand ?? 0);
-    return hands.length ? Math.min(...hands) : null;
+    const positions: Position[] = [];
+    let best: number | null = null;
+    const place = (lowest: number, highest: number) => {
+        // More notes would only stretch the hand further.
+        if (highest - lowest > REACH) return;
+        const i = positions.length;
+        if (i === notes.length) {
+            const hand = highest ? lowest : 0;
+            if ((best === null || hand < best) && fingersFor(positions, hand) <= 4) best = hand;
+            return;
+        }
+        for (const [s, open] of tuning.entries()) {
+            const fret = notes[i] - open;
+            if (fret < 0 || fret > LAST_FRET || positions.some(p => p.string === s + 1)) continue;
+            positions.push({ string: s + 1, fret });
+            if (fret) place(Math.min(lowest, fret), Math.max(highest, fret));
+            else place(lowest, highest);
+            positions.pop();
+        }
+    };
+    place(Infinity, 0);
+    return best;
 }
 
 /**
