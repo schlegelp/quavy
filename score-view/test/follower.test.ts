@@ -24,6 +24,8 @@ interface Played {
     at: number;
     /** 1 is normal. */
     loud?: number;
+    /** Released after a quarter of a second. */
+    short?: boolean;
 }
 
 /** Plays the notes from one moment on, each at its place in time. */
@@ -33,7 +35,7 @@ function play(from: number, to: number, start: number, tempo: number, hands = [0
         .map(n => ({ midi: n.midi, at: start + ((n.start - from) / 960) * (60 / tempo) }));
 }
 
-/** Sound of these notes, with quiet noise. "bumps" are dull knocks at these moments, such as from a chair. */
+/** Sound of these notes, with quiet noise. "bumps" are knocks at these moments, such as from a chair. */
 function soundOf(played: Played[], seconds: number, bumps: number[] = []): Float32Array {
     const sound = new Float32Array(Math.round(seconds * RATE));
     let seed = 1;
@@ -42,15 +44,18 @@ function soundOf(played: Played[], seconds: number, bumps: number[] = []): Float
         sound[i] = (seed / 2147483647 - 0.5) * 0.0005;
     }
     for (const at of bumps) {
-        for (let i = 0; i < RATE / 4; i++) sound[Math.round(at * RATE) + i] += 0.004 * Math.sin((2 * Math.PI * 95 * i) / RATE) * Math.exp((-20 * i) / RATE) * Math.min(1, i / 400);
+        for (let i = 0; i < RATE / 4; i++) {
+            seed = (seed * 16807) % 2147483647;
+            sound[Math.round(at * RATE) + i] += 0.05 * (seed / 2147483647 - 0.5) * Math.exp((-20 * i) / RATE);
+        }
     }
-    for (const { midi, at, loud = 1 } of played) {
+    for (const { midi, at, loud = 1, short } of played) {
         const first = Math.round(at * RATE);
         for (let i = 0; i < RATE && first + i < sound.length; i++) {
             const t = i / RATE;
             let wave = 0;
             for (let h = 1; h <= 6; h++) wave += Math.sin(2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) * h * t) / h;
-            sound[first + i] += 0.05 * loud * wave * Math.exp(-3 * t) * Math.min(1, t * 200);
+            sound[first + i] += 0.05 * loud * wave * Math.exp(-3 * t - (short ? Math.max(0, t - 0.25) * 40 : 0)) * Math.min(1, t * 200);
         }
     }
     return sound;
@@ -88,13 +93,23 @@ describe('following', () => {
     });
     it('follows one hand alone', () => near(follow(play(0, 1e9, 1, 100, [0]), [7, 13]), [10, 20]));
     it('stays in place when loud playing follows a soft beginning', () => {
-        const played = play(0, 1e9, 1, 100).map(n => ({ ...n, loud: n.at < 6 ? 0.08 : 1 }));
-        near(follow(played, [5.5, 6.7, 9]), [7.5, 9.5, 13.3]);
+        const softUntil = (time: number) => play(0, 1e9, 1, 100).map(n => ({ ...n, loud: n.at < time ? 0.03 : 1 }));
+        near(follow(softUntil(6), [5.5, 6.7, 9]), [7.5, 9.5, 13.3]);
+        near(follow(softUntil(3), [3.4, 3.8, 5]), [4, 4.7, 6.7]);
     });
     it('waits for the first note after a noise', () => {
         const [waiting, ...playing] = follow(play(0, 1e9, 16, 100), [15.5, 19, 22], 0, [1.5]);
-        expect(waiting).toBeLessThan(1.1);
+        expect(waiting).toBeLessThan(0.5);
         near(playing, [5, 10]);
+    });
+    it('goes on after a short first note and a rest', () => {
+        const music = { ...piece, notes: piece.notes.filter(n => n.hand === 0 && n.start % 1920 === 0) };
+        const played = music.notes.map(n => ({ midi: n.midi, at: 1 + n.start / 1600, short: true }));
+        near(follow(played, [2.4, 3.6, 6], 0, [], music), [2.3, 4.3, 8.3]);
+    });
+    it('shows the new place at once after a jump, also during a long note', () => {
+        const slow = { ...piece, tempos: [{ from: 0, tempo: 30 }] };
+        near(follow([...play(0, 7680, 1, 30), ...play(19200, 1e9, 17, 30)], [16, 18, 22], 0, [], slow), [7.5, 20.5, 22.5]);
     });
     it('keeps up when the tempo in the score changes', () => {
         const music = { ...piece, tempos: [{ from: 0, tempo: 60 }, { from: 7680, tempo: 160 }] };
@@ -130,6 +145,10 @@ describe('notes to listen for', () => {
         const long = (attributes = '') => attributes + note('C', 5, 1) + back + note('C', 3, 2);
         const read = readPiece([long(start), long(), ending('1', 'start') + long() + ending('1', 'stop'), ending('2', 'start') + long() + ending('2', 'stop')]);
         expect(read.skips).toEqual([{ from: 2 * 3840, to: 5 * 3840 }, { from: 3 * 3840, to: 5 * 3840 }]);
+    });
+    it('knows where the last repeat before a da capo may be left out', () => {
+        const trio = [start + note('C', 5, 1), '<barline location="left"><repeat direction="forward"/></barline>' + note('E', 5, 1), note('G', 5, 1) + repeat.replace('</barline>', '</barline><direction><direction-type><words>D.C.</words></direction-type><sound dacapo="yes"/></direction>')];
+        expect(readPiece(trio).skips).toEqual([{ from: 3 * 3840, to: 5 * 3840 }]);
     });
     it('follows the tempo changes in the score', () => {
         const mark = (tempo: number) => `<direction><direction-type><words>x</words></direction-type><sound tempo="${tempo}"/></direction>`;

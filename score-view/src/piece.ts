@@ -23,11 +23,14 @@ export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: num
     const skips: Piece['skips'] = [];
     for (let i = 0; i + 1 < order.length; i++) {
         if (order[i + 1] > order[i]) continue;
-        const next = order.indexOf(order[i] + 1, i + 1);
-        if (next < 0) continue;
+        // Straight on is what follows the last time through, or a later ending.
+        const again = order.findIndex((bar, j) => j > i + 1 && order[j - 1] === order[i] && bar !== order[i + 1]);
+        const later = order.indexOf(order[i] + 1, i + 1);
+        const next = Math.min(...[again, later].filter(j => j > 0));
+        if (next === Infinity) continue;
         // With a first and second ending, this is where the first ending starts: as
         // many bars into this time through as "next" is into the last one.
-        const ending = order.lastIndexOf(order[i + 1], i) + next - order.lastIndexOf(order[i + 1], next);
+        const ending = order.lastIndexOf(order[i + 1], i) + next - order.lastIndexOf(order[i + 1], next - 1);
         for (const from of new Set([ending, i + 1])) skips.push({ from: bars[from], to: bars[next] });
     }
     // The chosen tempo is for the start; later changes in the score are in proportion.

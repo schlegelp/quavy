@@ -105,8 +105,9 @@ export class Follower {
     private frames = 0;
     /** The frame in which something was first heard, or 0. */
     private begun = 0;
-    /** Whether a clear new note was heard since then. */
-    private played = false;
+    /** The last frame that was louder than the room, and the last with a clear new note. */
+    private lastSound = 0;
+    private lastNote = 0;
     /** The certainty over the last seconds since then. */
     private trust = 0;
     /** The cell where the player was expected to start. */
@@ -345,17 +346,18 @@ export class Follower {
         if (!this.begun) {
             // Until something stands out from the room, nobody plays yet.
             if (loudest <= room) return { tick: this.place * CELL, ticksPerSecond: 0, certainty: 1 };
-            this.begun = this.frames;
-            this.played = false;
+            this.begun = this.lastNote = this.frames;
             this.trust = 0;
-        } else if (!this.played && loudest <= room) {
-            // Quiet again without a note: it was only a page or a chair.
+        } else if ((this.lastNote - this.begun) * this.frame < 0.5 && (this.frames - this.lastSound) * this.frame > 2) {
+            // One short sound and then silence: it was only a page or a chair.
             this.begun = 0;
             this.goTo(this.start * CELL);
+            return { tick: this.place * CELL, ticksPerSecond: 0, certainty: 1 };
         } else if ((this.frames - this.begun) * this.frame < 10 && loudest > this.peak * 6 && this.trust < 0.8) {
             // Something far louder soon after that is the real beginning, unless the notes before it fitted well.
             this.goTo(this.start * CELL);
         }
+        if (loudest > room) this.lastSound = this.frames;
         // Follow the loudness of the instrument and the distance of the phone.
         this.peak = Math.max(loudest, this.peak * 0.9965, room, 1e-5);
         const now = compress(strengths, this.peak);
@@ -436,10 +438,10 @@ export class Follower {
             for (let i = 0; i < chances.length; i++) chances[i] = ((chances[i] * all[i]) / total) * (1 - handChange) + handChange * this.usual[i];
         }
         const heard = this.best();
-        this.trust += (heard.certainty - this.trust) * 0.02;
+        this.trust += (heard.certainty - this.trust) * 0.04;
+        if (clarity > tuning.heard) this.lastNote = this.frames;
         // In a pause the likely places slowly run ahead. Show no more than the next note until a new one is heard.
-        if (clarity > tuning.heard) {
-            this.played = true;
+        if (clarity > tuning.heard || this.limit === Infinity) {
             this.limit = this.nextEvent[Math.round(this.place)] * CELL;
         }
         return heard.tick < this.limit ? heard : { ...heard, tick: this.limit, ticksPerSecond: 0 };
@@ -535,8 +537,11 @@ export class Follower {
         const near = bestIn(Math.round(this.place) - 2 * reach, Math.round(this.place) + reach);
         const elsewhere = Math.abs(found.at - near.at) > reach;
         this.doubt = elsewhere && found.certainty >= tuning.convince * near.certainty ? this.doubt + 1 : 0;
-        if (this.doubt * this.frame >= tuning.patience) this.doubt = 0;
-        else if (elsewhere) {
+        if (this.doubt * this.frame >= tuning.patience) {
+            this.doubt = 0;
+            // The limit was for the old place.
+            this.limit = Infinity;
+        } else if (elsewhere) {
             // With nothing left nearby, stand still.
             if (near.certainty < 1e-9) return { tick: this.place * CELL, ticksPerSecond: 0, certainty: 0 };
             found = near;

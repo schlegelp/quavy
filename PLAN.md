@@ -202,12 +202,12 @@ For test images that we may keep in the repository, [scan-bench](https://github.
 | Simulated: even playing | 99% |
 | Simulated: uneven tempo, some wrong notes, pauses | 99% |
 | Simulated: the same on a piano that is out of tune | 98% |
-| Simulated: many mistakes, pauses and restarts | 90%, back in place about 1.2 seconds after a restart |
+| Simulated: many mistakes, pauses and restarts | 91%, back in place about 1.2 seconds after a restart |
 | Simulated: starting somewhere other than at the marked bar | 90% |
-| Simulated: one hand alone | 83% |
+| Simulated: one hand alone | 86% |
 
 - On the real recordings, 98.6–100% of the notes are followed to within two seconds. The best method in a [comparison from 2025](https://arxiv.org/abs/2510.10087) reached about 87% on the same collection. The two tests are not identical: ours adds a quiet second at the start and gives a rough tempo for each piece.
-- The simulated recordings use the example scores and scanned songs, played with samples of two pianos, with echo, noise and the uneven sound of a phone. The settings were chosen on about half of all recordings; the others gave similar results, except for one hand alone (71%).
+- The simulated recordings use the example scores and scanned songs, played with samples of two pianos, with echo, noise and the uneven sound of a phone. The settings were chosen on about half of all recordings; the others gave similar results, except for one hand alone (78%).
 - **Weak point:** the left hand alone, when it keeps repeating the same few notes. The sound then fits several places.
 - **Still open:** a real phone on a real piano, singing or talking during playing, other instruments. Nothing of this has been tested on an iPhone.
 

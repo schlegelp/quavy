@@ -67,7 +67,9 @@ export function listen(piece: Piece, at: number, onHeard: (heard: Heard) => void
         // Some browsers only run what leads to the loudspeaker. The node itself stays silent.
         context.createMediaStreamSource(microphone).connect(node).connect(context.destination);
         await context.resume();
-        context.onstatechange = () => end();
+        context.onstatechange = () => {
+            if (context!.state !== 'running') end();
+        };
     };
     // iPhones need to know that the page now also records.
     if (audioSession) audioSession.type = 'play-and-record';
