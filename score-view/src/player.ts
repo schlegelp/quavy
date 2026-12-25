@@ -16,14 +16,30 @@ const message = $('message');
 const controls = $('bar');
 const progress = $('progress').firstElementChild as HTMLElement;
 const playButton = $<HTMLButtonElement>('play');
-const layoutSelect = $<HTMLSelectElement>('layout');
-const stavesSelect = $<HTMLSelectElement>('staves');
 const followButton = $<HTMLButtonElement>('follow');
 const listening = $('listening');
 const favouriteButton = $('favourite');
 const seek = $<HTMLInputElement>('seek');
 const loopButton = $<HTMLButtonElement>('loop');
+const settingsButton = $('settings');
 const toggles = { sound: $<HTMLInputElement>('sound'), metronome: $<HTMLInputElement>('metronome'), countIn: $<HTMLInputElement>('countin') };
+
+/** A row of buttons of which one is chosen. Returns a function that shows the choice. */
+function makeChoice<T extends string>(id: string, onChange: (value: T) => void) {
+    const options = [...$(id).querySelectorAll('button')];
+    const show = (value: T) => {
+        for (const option of options) option.ariaChecked = String(option.dataset.value === value);
+    };
+    for (const option of options) {
+        option.role = 'radio';
+        option.addEventListener('click', () => {
+            const value = option.dataset.value as T;
+            show(value);
+            onChange(value);
+        });
+    }
+    return show;
+}
 
 /** The marker sits this far across the screen in ribbon layout. */
 const MARKER = 1 / 3;
@@ -210,7 +226,7 @@ function afterRender() {
 const tempo = () => state.settings.tempo ?? Math.round(state.startTempo);
 
 function showNumbers() {
-    $('tempo').textContent = `♩=${tempo()}`;
+    $('tempo').textContent = `♩ ${tempo()}`;
     $('size').textContent = `${Math.round(state.settings.zoom[state.layout] * state.fit * 100)}%`;
 }
 
@@ -232,8 +248,8 @@ export function openScore({ xml: source, mark, settings: playSettings, at = 0, f
         const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(prepared), settings);
         setInstrument(score, instrument, playSettings.staves);
         state.instrument = instrument;
-        stavesSelect.hidden = !hasStrings(instrument);
-        stavesSelect.value = playSettings.staves ?? 'both';
+        $('staves-option').hidden = !hasStrings(instrument);
+        showStaves(playSettings.staves ?? 'both');
         const bar = score.masterBars[Math.min(1, score.masterBars.length - 1)];
         state.barTicks = bar.calculateDuration();
         state.baseTempo = score.tempo;
@@ -244,12 +260,14 @@ export function openScore({ xml: source, mark, settings: playSettings, at = 0, f
         state.bars = score.masterBars.map(b => ({ start: b.start, end: b.start + b.calculateDuration() }));
         setLoop(null);
         seek.max = String(state.bars.length - 1);
-        layoutSelect.value = playSettings.layout;
+        showLayout(playSettings.layout);
+        showOptions(false);
         for (const key of toggleNames) toggles[key].checked = playSettings[key];
         applyTempo();
         const start = state.bars[at]?.start ?? 0;
         Object.assign(clock, { tick: start, shown: start, running: false });
         startAt = start;
+        showPlace(barAt(start));
         applyDisplaySettings();
         api.updateSettings();
         // Show every part: piano files sometimes store the hands as two parts.
@@ -340,6 +358,12 @@ function applyTempo() {
     api.playbackSpeed = tempo() / state.baseTempo;
 }
 
+function showPlace(bar: number) {
+    seek.value = String(bar);
+    seek.style.setProperty('--share', `${(100 * bar) / Math.max(1, state.bars.length - 1)}%`);
+    $('place').textContent = `${bar + 1} / ${state.bars.length}`;
+}
+
 function barAt(tick: number) {
     // The player rounds its position, which may land just before the bar.
     return Math.max(0, state.bars.findLastIndex(b => b.start <= tick + 10));
@@ -359,7 +383,7 @@ function setLoop(loop: typeof state.loop) {
     api.playbackRange = complete ? { startTick: state.bars[loop.from].start, endTick: state.bars[loop.to!].end } : null;
     api.isLooping = !!complete;
     if (complete) api.tickPosition = state.bars[loop.from].start;
-    loopButton.textContent = !loop ? 'Loop' : complete ? `Bars ${loop.from + 1}–${loop.to! + 1} ✕` : `From ${loop.from + 1} to…`;
+    loopButton.querySelector('span')!.textContent = !loop ? 'Loop' : complete ? `Bars ${loop.from + 1}–${loop.to! + 1} ✕` : `From ${loop.from + 1} to…`;
     loopButton.classList.toggle('on', !!loop);
 }
 
@@ -381,7 +405,7 @@ api.playerPositionChanged.on(e => {
     clock.tick = e.currentTick;
     clock.at = performance.now();
     clock.perMs = (e.modifiedTempo * 960) / 60000;
-    seek.value = String(barAt(e.currentTick));
+    showPlace(barAt(e.currentTick));
     // During the count-in the player runs but the position stands still, so the
     // clock starts on the first position after it.
     clock.running = api.playerState === alphaTab.synth.PlayerState.Playing && !e.isSeek && e.currentTick > 0;
@@ -430,18 +454,23 @@ for (const key of toggleNames) {
         remember();
     });
 }
-layoutSelect.addEventListener('change', () => {
-    state.settings.layout = layoutSelect.value as PlaySettings['layout'];
+const showLayout = makeChoice<PlaySettings['layout']>('layout', layout => {
+    state.settings.layout = layout;
     redraw();
     remember();
 });
-stavesSelect.addEventListener('change', () => {
+const showStaves = makeChoice<NonNullable<PlaySettings['staves']>>('staves', staves => {
     if (!api.score) return;
-    state.settings.staves = stavesSelect.value as PlaySettings['staves'];
-    setInstrument(api.score, state.instrument, state.settings.staves);
+    state.settings.staves = staves;
+    setInstrument(api.score, state.instrument, staves);
     redraw();
     remember();
 });
+function showOptions(isOpen: boolean) {
+    $('options').hidden = !isOpen;
+    settingsButton.ariaExpanded = String(isOpen);
+}
+settingsButton.addEventListener('click', () => showOptions(settingsButton.ariaExpanded !== 'true'));
 $('close').addEventListener('click', () => send({ type: 'close' }));
 favouriteButton.addEventListener('click', () => {
     send({ type: 'favourite', favourite: favouriteButton.ariaPressed !== 'true' });
@@ -452,8 +481,10 @@ $('correct').addEventListener('click', () => {
 });
 loopButton.addEventListener('click', nextLoopStep);
 seek.addEventListener('input', () => {
-    const bar = state.bars[Number(seek.value)];
-    if (bar) api.tickPosition = bar.start;
+    const index = Number(seek.value);
+    if (!state.bars[index]) return;
+    showPlace(index);
+    api.tickPosition = state.bars[index].start;
 });
 
 // Phone browsers change the height a little as their own bars come and go, so

@@ -15,34 +15,28 @@
 </main>
 <div id="progress"><div></div></div>
 <footer id="bar">
-  <div class="row wide">
-    <button id="close" aria-label="Back to the library">‹</button>
+  <div class="place">
+    <button id="close" aria-label="Back to the library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
     <input type="range" id="seek" min="0" max="0" value="0" step="1" aria-label="Bar" disabled>
-    <button id="favourite" aria-label="Favourite" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2.8l2.85 5.95 6.5.85-4.77 4.5 1.2 6.45L12 17.4l-5.78 3.15 1.2-6.45L2.65 9.6l6.5-.85z"/></svg></button>
+    <output id="place" aria-hidden="true"></output>
+    <button id="favourite" aria-label="Favourite" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.85 5.95 6.5.85-4.77 4.5 1.2 6.45L12 17.4l-5.78 3.15 1.2-6.45L2.65 9.6l6.5-.85z"/></svg></button>
   </div>
-  <div class="row">
-    <button id="restart" aria-label="Back to start">⏮&#xFE0E;</button>
-    <button id="play" class="main" disabled>Play</button>
-    <span class="stepper"><button id="slower" aria-label="Slower">−</button><output id="tempo">–</output><button id="faster" aria-label="Faster">+</button></span>
-    <span class="stepper"><button id="smaller" aria-label="Smaller notes">−</button><output id="size">–</output><button id="larger" aria-label="Larger notes">+</button></span>
+  <div class="transport">
+    <button id="restart" aria-label="Back to start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5v13"/><path class="full" d="M18.5 6v12L9.5 12z"/></svg></button>
+    <button id="play" aria-label="Play" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path class="full" d="M8 5.2v13.6L19 12z"/></svg></button>
+    <span class="pill"><button id="slower" aria-label="Slower">−</button><output id="tempo">–</output><button id="faster" aria-label="Faster">+</button></span>
   </div>
-  <div class="row">
-    <button id="follow" disabled>Follow me</button>
-    <button id="loop" disabled>Loop</button>
-    <button id="correct">Correct</button>
-    <select id="layout" aria-label="Layout">
-      <option value="auto">Layout: auto</option>
-      <option value="ribbon">Ribbon</option>
-      <option value="lines">Lines</option>
-    </select>
-    <select id="staves" aria-label="Staves" hidden>
-      <option value="both">Notes+tab</option>
-      <option value="notes">Notes</option>
-      <option value="tablature">Tab</option>
-    </select>
-    <label><input type="checkbox" id="sound"> Sound</label>
-    <label><input type="checkbox" id="metronome"> Clicks</label>
-    <label><input type="checkbox" id="countin"> Count-in</label>
+  <div class="actions">
+    <button id="follow" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span>Follow me</span></button>
+    <button id="loop" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5A3.5 3.5 0 0 1 16.5 18H5M8 21l-3-3 3-3"/></svg><span>Loop</span></button>
+    <button id="correct"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.2L16.3 4.5a1.8 1.8 0 0 1 2.6 0l.6.6a1.8 1.8 0 0 1 0 2.6L8.2 19z M14.2 6.6l3.2 3.2"/></svg><span>Correct</span></button>
+    <button id="settings" aria-expanded="false" aria-controls="options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></svg><span>Settings</span></button>
+  </div>
+  <div id="options" hidden>
+    <div class="option"><span>Note size</span><span class="pill"><button id="smaller" aria-label="Smaller notes">−</button><output id="size">–</output><button id="larger" aria-label="Larger notes">+</button></span></div>
+    <div class="option"><span>Layout</span><span class="choice" id="layout" role="radiogroup" aria-label="Layout"><button data-value="auto">Auto</button><button data-value="lines">Lines</button><button data-value="ribbon">Ribbon</button></span></div>
+    <div class="option" id="staves-option"><span>Show</span><span class="choice" id="staves" role="radiogroup" aria-label="Staves"><button data-value="both">Both</button><button data-value="notes">Notes</button><button data-value="tablature">Tablature</button></span></div>
+    <div class="option"><span>Play</span><span class="chips"><label><input type="checkbox" id="sound"><span>Sound</span></label><label><input type="checkbox" id="metronome"><span>Clicks</span></label><label><input type="checkbox" id="countin"><span>Count-in</span></label></span></div>
   </div>
 </footer>
 <section id="editor">
