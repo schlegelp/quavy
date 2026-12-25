@@ -17,7 +17,7 @@ export function NameDialog({ title, name = '', action, onDone, onCancel }: Props
     const [text, setText] = useState(name);
     const done = () => text.trim() && onDone(text);
     return (
-        <Modal transparent animationType="fade" onRequestClose={onCancel}>
+        <Modal transparent animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={onCancel}>
             <KeyboardAvoidingView behavior="padding" style={styles.screen}>
                 <Pressable accessibilityLabel="Cancel" style={styles.behind} onPress={onCancel} />
                 <View style={styles.dialog}>

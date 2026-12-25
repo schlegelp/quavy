@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { messageOf, tell } from '../dialogs';
-import { loadCollections } from '../collections';
+import { listAll, loadCollections } from '../collections';
 import { addExamplesOnce } from '../examples';
 import { loadLibrary } from '../library';
 import { readWaiting } from '../reader';
@@ -11,8 +11,10 @@ import { colours } from '../theme';
 
 export default function Layout() {
     useEffect(() => {
-        void loadCollections();
+        const collections = loadCollections();
         loadLibrary()
+            .then(() => collections)
+            .then(listAll)
             .then(addExamplesOnce)
             .catch(error => tell('Could not read the library', messageOf(error)))
             // Scans that were not finished when the app was closed.

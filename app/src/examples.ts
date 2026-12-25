@@ -4,6 +4,7 @@ import april from '../assets/examples/april.mxl';
 import furElise from '../assets/examples/fur-elise.mxl';
 import minuet from '../assets/examples/minuet.mxl';
 import prelude from '../assets/examples/prelude-c.mxl';
+import { listAll } from './collections';
 import { addPiece, allPieces } from './library';
 import { readPicked, storage } from './storage';
 
@@ -15,6 +16,7 @@ export async function addExamples(): Promise<void> {
         const asset = await Asset.fromModule(example).downloadAsync();
         addPiece(await readPicked(asset.localUri ?? asset.uri), asset.name, ['Examples']);
     }
+    listAll();
 }
 
 const seen = 'examples-added';

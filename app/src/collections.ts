@@ -3,7 +3,7 @@
  * survive if the list of collections is lost. The list is for empty ones, and
  * for the order of the pieces.
  */
-import { allPieces, changePiece, inOrder, type Piece, plain, usePieces } from './library';
+import { allPieces, byTitle, changePiece, type Piece, plain, usePieces } from './library';
 import { storage } from './storage';
 import { createStore } from './store';
 
@@ -36,6 +36,18 @@ const orderOf = (name: string) => listed.get().find(c => c.name === name)?.order
 
 export const allNames = () => [...new Set([...listed.get().map(c => c.name), ...allPieces().flatMap(p => p.collections)])];
 
+/** Also lists the names that only pieces know, such as old tags. Otherwise such a collection would go with its last piece. */
+export function listAll() {
+    const known = listed.get().map(c => c.name);
+    const missing = allNames().filter(name => !known.includes(name));
+    if (!missing.length) return;
+    try {
+        list([...listed.get(), ...missing.map(name => ({ name }))]);
+    } catch {
+        // The phone is full. There is another chance at the next start.
+    }
+}
+
 export function useCollections(): { name: string; count: number }[] {
     listed.use();
     const pieces = usePieces() ?? [];
@@ -45,7 +57,7 @@ export function useCollections(): { name: string; count: number }[] {
 }
 
 export function piecesIn(name: string): Piece[] {
-    const pieces = inOrder(allPieces().filter(p => p.collections.includes(name)));
+    const pieces = allPieces().filter(p => p.collections.includes(name)).sort(byTitle);
     const order = orderOf(name);
     if (!order) return pieces;
     const places = new Map(order.map((id, i) => [id, i]));
@@ -80,14 +92,22 @@ export function putInCollection(id: string, name: string, isIn: boolean) {
     changePiece(id, { collections: isIn ? [...others, name] : others });
 }
 
+/** For a scan that was made again: the new piece gets the place of the old one. */
+export function replaceInOrders(id: string, by: string) {
+    if (!listed.get().some(c => c.order?.includes(id))) return;
+    list(listed.get().map(c => ({ ...c, order: c.order?.map(other => (other === id ? by : other)) })));
+}
+
 /** Returns the new name. If there is a collection with that name already, the two become one, in the order of that one. */
 export function renameCollection(name: string, wanted: string): string {
     const same = plain(wanted.trim()) === plain(name);
     const next = same ? wanted.trim() : addCollection(wanted);
     if (next === name) return name;
     const order = orderOf(next) ?? (piecesIn(next).length ? undefined : orderOf(name));
+    // First, so that nothing is lost if a full phone stops this halfway.
+    list([...listed.get().filter(c => c.name !== next), { name: next, order }]);
     for (const { id, collections } of piecesIn(name)) changePiece(id, { collections: [...new Set(collections.map(n => (n === name ? next : n)))] });
-    list([...listed.get().filter(c => c.name !== name && c.name !== next), { name: next, order }]);
+    list(listed.get().filter(c => c.name !== name));
     return next;
 }
 

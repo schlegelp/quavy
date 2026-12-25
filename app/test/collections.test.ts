@@ -73,6 +73,31 @@ describe('collections', () => {
         collections.arrange('Recital');
         expect(titles('Recital')).toBe('ACD');
     });
+    it('keep their order when renaming fails halfway, and when a scan is made again', async () => {
+        const [a, b, c] = ['A', 'B', 'C'].map(title => library.addPiece(score, `${title}.mxl`, ['Concert']));
+        collections.arrange('Concert', [c.id, a.id, b.id]);
+        const write = storage.write;
+        const full = vi.spyOn(storage, 'write').mockImplementation((path, data) => {
+            if (path.includes(b.id)) throw new Error('No space left.');
+            write(path, data);
+        });
+        expect(() => collections.renameCollection('Concert', 'Recital')).toThrow('No space');
+        full.mockRestore();
+        collections.renameCollection('Concert', 'Recital');
+        const again = library.addPiece(score, 'C again.mxl', ['Recital']);
+        collections.replaceInOrders(c.id, again.id);
+        library.removePiece(c.id);
+        await restart();
+        expect(collections.piecesIn('Recital').map(p => p.title)).toEqual(['C again', 'A', 'B']);
+        expect(collections.allNames()).toEqual(['Recital']);
+    });
+    it('stay when their last piece is taken out, and go from A to Z without an order', () => {
+        const [b, a] = ['B', 'A'].map(title => library.addPiece(score, `${title}.mxl`, ['Old tag']));
+        collections.listAll();
+        expect(collections.piecesIn('Old tag')).toEqual([a, b]);
+        for (const { id } of [a, b]) collections.putInCollection(id, 'Old tag', false);
+        expect(collections.allNames()).toEqual(['Old tag']);
+    });
     it('can be read from the first version of the list', async () => {
         storage.write('collections.json', '["Christmas"]');
         await restart();

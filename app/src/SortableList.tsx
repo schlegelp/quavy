@@ -1,4 +1,4 @@
-import { type ComponentRef, memo, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ComponentRef, memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, PanResponder, ScrollView, StyleSheet, View } from 'react-native';
 import { colours } from './theme';
 
@@ -34,7 +34,7 @@ export function SortableList<T extends Item>(props: Props<T>) {
     /** Where the dragged row is, from the top of the list. */
     const [y] = useState(() => new Animated.Value(0));
     /** What a drag needs to know at any moment, without waiting for the list to be drawn again. */
-    const now = useRef({ ids, offset: 0, height: 0, onChange: props.onChange }).current;
+    const now = useRef({ ids, offset: 0, height: 0, onChange: props.onChange, end: () => {} }).current;
     now.onChange = props.onChange;
 
     const move = (id: string, to: number) => {
@@ -75,10 +75,13 @@ export function SortableList<T extends Item>(props: Props<T>) {
             follow();
         };
         const end = () => {
+            if (!timer) return;
             clearInterval(timer);
+            timer = undefined;
             setDragged(null);
             if (now.ids !== before) now.onChange(now.ids);
         };
+        now.end = end;
         const rowAt = (place: number) => Math.floor((place + now.offset) / rowHeight);
         return PanResponder.create({
             onStartShouldSetPanResponder: event => rowAt(event.nativeEvent.locationY) < now.ids.length,
@@ -91,6 +94,8 @@ export function SortableList<T extends Item>(props: Props<T>) {
                 grip = start + now.offset - row * rowHeight;
                 y.setValue(row * rowHeight);
                 setDragged(id);
+                // The list may still be gliding. This stops it.
+                scroller.current?.scrollTo({ y: now.offset, animated: false });
                 timer = setInterval(scroll, 16);
             },
             onPanResponderMove: (_event, { dy }) => {
@@ -101,6 +106,9 @@ export function SortableList<T extends Item>(props: Props<T>) {
             onPanResponderTerminate: end
         });
     });
+
+    // The screen can close in the middle of a drag.
+    useEffect(() => () => now.end(), []);
 
     return (
         <View style={styles.frame} onLayout={event => (now.height = event.nativeEvent.layout.height)}>

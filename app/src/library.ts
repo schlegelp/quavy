@@ -114,7 +114,7 @@ export function addPiece(data: Uint8Array, fileName: string, collections: string
 }
 
 /** Adds a piece that is still to be read from these photos, and keeps the photos with it. */
-export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 'composer' | 'collections'>): Promise<Piece> {
+export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 'composer' | 'collections' | 'favourite'>): Promise<Piece> {
     const id = newId();
     try {
         for (const [i, { uri }] of photos.entries()) await storage.copyIn(uri, photoPath(id, i + 1));
@@ -215,11 +215,13 @@ const DAY = 24 * 60 * 60 * 1000;
 /** Added in the last three days and not opened yet. */
 export const isNew = (piece: Piece) => !piece.unread && !piece.lastOpened && Date.now() - Date.parse(piece.added) < 3 * DAY;
 
-/** From A to Z, but first the scans without a score and then new pieces, the newest first, so that they are easy to find. */
+export const byTitle = (a: Piece, b: Piece) => compare(a.title, b.title);
+
+/** For the library: from A to Z, but first the scans without a score and then new pieces, the newest first, so that they are easy to find. */
 export function inOrder(some: readonly Piece[]): Piece[] {
     const group = (p: Piece) => (p.unread ? 0 : isNew(p) ? 1 : 2);
     return [...some].sort(
-        (a, b) => group(a) - group(b) || (group(a) < 2 ? compare(b.added, a.added) : 0) || compare(a.title, b.title)
+        (a, b) => group(a) - group(b) || (group(a) < 2 ? compare(b.added, a.added) : 0) || byTitle(a, b)
     );
 }
 

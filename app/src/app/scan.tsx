@@ -5,6 +5,7 @@ import { BackHandler, Image, PermissionsAndroid, Platform, Pressable, ScrollView
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { engine, type Photo } from '../../modules/clefcatch-engine';
 import { Button } from '../Button';
+import { replaceInOrders } from '../collections';
 import { messageOf, tell } from '../dialogs';
 import { addScan, photosOf, removePiece, usePiece } from '../library';
 import { readWaiting } from '../reader';
@@ -63,16 +64,22 @@ export default function Scan() {
 
     const read = async () => {
         setBusy('saving');
+        let id: string;
         try {
             const now = new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-            await addScan(photos, { title: title.trim() || `Scan of ${now}`, composer: old?.composer ?? '', collections: old?.collections ?? [] });
+            const { composer = '', collections = [], favourite } = old ?? {};
+            const piece = await addScan(photos, { title: title.trim() || `Scan of ${now}`, composer, collections, favourite });
+            id = piece.id;
         } catch (error) {
             setBusy(null);
             await tell('Could not keep the photos', messageOf(error));
             return;
         }
         try {
-            if (old) removePiece(old.id);
+            if (old) {
+                replaceInOrders(old.id, id);
+                removePiece(old.id);
+            }
         } catch (error) {
             void tell('Could not delete the earlier scan', messageOf(error));
         }
