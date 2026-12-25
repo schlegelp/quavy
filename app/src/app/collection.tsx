@@ -5,15 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack } from '../actions';
 import { AddMenu } from '../AddMenu';
 import { Button } from '../Button';
-import { removeCollection, renameCollection } from '../collections';
+import { removeCollection, renameCollection, useCollection } from '../collections';
 import { ask, attempt } from '../dialogs';
-import { inOrder, usePieces } from '../library';
 import { NameDialog } from '../NameDialog';
 import { PieceList } from '../PieceList';
 
 export default function Collection() {
     const { name } = useLocalSearchParams<{ name: string }>();
-    const pieces = usePieces();
+    const { pieces, isArranged } = useCollection(name);
     const { bottom, left, right } = useSafeAreaInsets();
     const [isNaming, setNaming] = useState(false);
 
@@ -29,10 +28,12 @@ export default function Collection() {
         <View style={{ flex: 1, paddingBottom: bottom, paddingLeft: left, paddingRight: right }}>
             <Stack.Screen options={{ title: name }} />
             <PieceList
-                pieces={inOrder((pieces ?? []).filter(p => p.collections.includes(name)))}
+                pieces={pieces}
+                isNumbered={isArranged}
                 empty="This collection is empty. Tap + to choose pieces for it."
                 footer={
                     <View style={styles.actions}>
+                        {pieces.length > 1 && <Button label="Change the order" onPress={() => router.push({ pathname: '/arrange', params: { name } })} />}
                         <Button label="Rename" onPress={() => setNaming(true)} />
                         <Button kind="danger" label="Delete collection" onPress={() => void remove()} />
                     </View>

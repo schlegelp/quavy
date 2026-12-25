@@ -52,6 +52,32 @@ describe('collections', () => {
         expect(collections.allNames()).toEqual([]);
         expect(library.allPieces()).toHaveLength(2);
     });
+    it('keep the order that the user has chosen', async () => {
+        const [a, b, c, d] = ['A', 'B', 'C', 'D'].map(title => library.addPiece(score, `${title}.mxl`, title === 'D' ? [] : ['Concert']));
+        // Opened, so that they don't come first as new pieces.
+        for (const { id } of [a, b, c, d]) library.changePiece(id, { lastOpened: '2026-01-01' });
+        const titles = (name = 'Concert') => collections.piecesIn(name).map(p => p.title).join('');
+        expect(titles()).toBe('ABC');
+        collections.arrange('Concert', [c.id, a.id, b.id]);
+        collections.putInCollection(d.id, 'Concert', true);
+        await restart();
+        expect(titles()).toBe('CABD');
+        collections.putInCollection(c.id, 'Concert', false);
+        collections.putInCollection(c.id, 'Concert', true);
+        expect(titles()).toBe('ABDC');
+        library.removePiece(b.id);
+        collections.renameCollection('Concert', 'Recital');
+        await restart();
+        expect(titles('Recital')).toBe('ADC');
+        expect(collections.allNames()).toEqual(['Recital']);
+        collections.arrange('Recital');
+        expect(titles('Recital')).toBe('ACD');
+    });
+    it('can be read from the first version of the list', async () => {
+        storage.write('collections.json', '["Christmas"]');
+        await restart();
+        expect(collections.allNames()).toEqual(['Christmas']);
+    });
     it('take over the tags from before', async () => {
         const piece = library.addPiece(score, 'Aria.mxl');
         storage.write(`library/${piece.id}/details.json`, JSON.stringify({ title: 'Aria', composer: '', added: '2026-01-01', tags: ['slow', 'baroque'] }));

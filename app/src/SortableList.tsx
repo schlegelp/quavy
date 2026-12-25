@@ -1,0 +1,191 @@
+import { type ComponentRef, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { Animated, PanResponder, ScrollView, StyleSheet, View } from 'react-native';
+import { colours } from './theme';
+
+interface Item {
+    id: string;
+    /** For screen readers. */
+    label: string;
+}
+
+interface Props<T extends Item> {
+    items: T[];
+    /** All rows are this high. */
+    rowHeight: number;
+    renderItem(item: T, index: number): ReactNode;
+    /** Called when a row was dropped in a new place. */
+    onChange(ids: string[]): void;
+}
+
+const HANDLE = 60;
+/** This close to the edge, the list scrolls while a row is dragged there. */
+const EDGE = 60;
+
+/**
+ * A list whose rows can be dragged up and down by a handle. The handles are
+ * only drawn in the rows. The touches go to a strip above the list, because a
+ * list takes over quick movements that start inside it.
+ */
+export function SortableList<T extends Item>(props: Props<T>) {
+    const { items, rowHeight, renderItem } = props;
+    const [ids, setIds] = useState(() => items.map(i => i.id));
+    const [dragged, setDragged] = useState<string | null>(null);
+    const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+    /** Where the dragged row is, from the top of the list. */
+    const [y] = useState(() => new Animated.Value(0));
+    /** What a drag needs to know at any moment, without waiting for the list to be drawn again. */
+    const now = useRef({ ids, offset: 0, height: 0, onChange: props.onChange }).current;
+    now.onChange = props.onChange;
+
+    const move = (id: string, to: number) => {
+        const others = now.ids.filter(other => other !== id);
+        others.splice(Math.max(0, Math.min(others.length, to)), 0, id);
+        if (others.every((other, i) => other === now.ids[i])) return false;
+        now.ids = others;
+        setIds(others);
+        return true;
+    };
+
+    const [pan] = useState(() => {
+        let id = '';
+        let before = now.ids;
+        /** From the top of the list to the finger, and from the top of the row to the finger. */
+        let finger = 0;
+        let grip = 0;
+        let start = 0;
+        let timer: ReturnType<typeof setInterval> | undefined;
+
+        const follow = () => {
+            const place = finger + now.offset - grip;
+            y.setValue(place);
+            move(id, Math.round(place / rowHeight));
+        };
+        const scroll = () => {
+            const pull = finger < EDGE ? finger - EDGE : Math.max(0, finger - now.height + EDGE);
+            const last = Math.max(0, now.ids.length * rowHeight - now.height);
+            const offset = Math.max(0, Math.min(last, now.offset + pull / 5));
+            if (offset === now.offset) return;
+            now.offset = offset;
+            scroller.current?.scrollTo({ y: offset, animated: false });
+            follow();
+        };
+        const end = () => {
+            clearInterval(timer);
+            setDragged(null);
+            if (now.ids !== before) now.onChange(now.ids);
+        };
+        const rowAt = (place: number) => Math.floor((place + now.offset) / rowHeight);
+        return PanResponder.create({
+            onStartShouldSetPanResponder: event => rowAt(event.nativeEvent.locationY) < now.ids.length,
+            onPanResponderTerminationRequest: () => false,
+            onPanResponderGrant: event => {
+                start = finger = event.nativeEvent.locationY;
+                const row = rowAt(start);
+                before = now.ids;
+                id = now.ids[row];
+                grip = start + now.offset - row * rowHeight;
+                y.setValue(row * rowHeight);
+                setDragged(id);
+                timer = setInterval(scroll, 16);
+            },
+            onPanResponderMove: (_event, { dy }) => {
+                finger = start + dy;
+                follow();
+            },
+            onPanResponderRelease: end,
+            onPanResponderTerminate: end
+        });
+    });
+
+    return (
+        <View style={styles.frame} onLayout={event => (now.height = event.nativeEvent.layout.height)}>
+            <ScrollView
+                ref={scroller}
+                scrollEventThrottle={16}
+                onScroll={event => {
+                    // While a row is dragged, the drag decides, and this would come too late.
+                    if (!dragged) now.offset = event.nativeEvent.contentOffset.y;
+                }}
+                contentContainerStyle={{ height: ids.length * rowHeight }}
+            >
+                {items.map(item => {
+                    const index = ids.indexOf(item.id);
+                    return (
+                        <Row
+                            key={item.id}
+                            label={item.label}
+                            height={rowHeight}
+                            place={index * rowHeight}
+                            dragged={dragged === item.id ? y : null}
+                            onStep={by => move(item.id, index + by) && now.onChange(now.ids)}
+                        >
+                            {renderItem(item, index)}
+                        </Row>
+                    );
+                })}
+            </ScrollView>
+            <View {...pan.panHandlers} style={styles.strip} importantForAccessibility="no" />
+        </View>
+    );
+}
+
+interface RowProps {
+    label: string;
+    height: number;
+    /** Where the row belongs, from the top of the list. */
+    place: number;
+    /** Where it is while it is dragged. */
+    dragged: Animated.Value | null;
+    onStep(by: number): void;
+    children: ReactNode;
+}
+
+function Row({ label, height, place, dragged, onStep, children }: RowProps) {
+    const [y] = useState(() => new Animated.Value(place));
+
+    // Rows make room for the dragged one, which itself settles when it is dropped.
+    useLayoutEffect(() => {
+        if (dragged) return () => dragged.stopAnimation(value => y.setValue(value));
+        const settle = Animated.timing(y, { toValue: place, duration: 160, useNativeDriver: false });
+        settle.start();
+        return () => settle.stop();
+    }, [place, dragged]);
+
+    return (
+        <Animated.View style={[styles.row, { height, transform: [{ translateY: dragged ?? y }] }, dragged && styles.dragged]}>
+            <View style={styles.content}>{children}</View>
+            <View
+                accessible
+                accessibilityLabel={`Move ${label}`}
+                accessibilityActions={[
+                    { name: 'up', label: 'Move up' },
+                    { name: 'down', label: 'Move down' }
+                ]}
+                onAccessibilityAction={event => onStep(event.nativeEvent.actionName === 'up' ? -1 : 1)}
+                style={styles.handle}
+            >
+                {[0, 1, 2].map(line => (
+                    <View key={line} style={styles.line} />
+                ))}
+            </View>
+        </Animated.View>
+    );
+}
+
+const styles = StyleSheet.create({
+    frame: { flex: 1 },
+    strip: { position: 'absolute', top: 0, bottom: 0, right: 0, width: HANDLE },
+    row: {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        flexDirection: 'row',
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderColor: colours.line,
+        backgroundColor: colours.paper
+    },
+    dragged: { zIndex: 1, backgroundColor: '#fff', boxShadow: '0 3px 12px rgba(0, 0, 0, 0.2)' },
+    content: { flex: 1, justifyContent: 'center' },
+    handle: { width: HANDLE, alignItems: 'center', justifyContent: 'center', gap: 4 },
+    line: { width: 20, height: 2, borderRadius: 1, backgroundColor: colours.quiet }
+});

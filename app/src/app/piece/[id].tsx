@@ -3,7 +3,7 @@ import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { goBack } from '../../actions';
-import { messageOf } from '../../dialogs';
+import { attempt, messageOf } from '../../dialogs';
 import { changePiece, loadLibrary, readScore, usePiece } from '../../library';
 import { ScoreScreen } from '../../ScoreScreen';
 import { ScoreView } from '../../ScoreView';
@@ -38,8 +38,9 @@ export default function Player() {
     }, [id, isFocused]);
 
     const onMessage = (message: FromView, reply: (message: ToView) => void) => {
-        if (message.type === 'ready') reply({ type: 'open', xml: xml!, settings: piece?.settings ?? defaultSettings, at: startAt.current });
+        if (message.type === 'ready') reply({ type: 'open', xml: xml!, settings: piece?.settings ?? defaultSettings, at: startAt.current, favourite: piece?.favourite });
         else if (message.type === 'settings') changePiece(id, { settings: message.settings });
+        else if (message.type === 'favourite') attempt('Could not save the favourite', () => changePiece(id, { favourite: message.favourite }));
         else if (message.type === 'correct') {
             startAt.current = message.shown;
             router.push({ pathname: '/correct/[id]', params: { id, bar: String(message.bar) } });

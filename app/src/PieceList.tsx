@@ -16,11 +16,13 @@ interface Props {
     pieces: Piece[];
     /** Shown when there are no pieces. */
     empty: string;
+    /** For a collection in the user's own order. */
+    isNumbered?: boolean;
     header?: ReactElement;
     footer?: ReactElement;
 }
 
-export function PieceList({ ref, pieces, empty, header, footer }: Props) {
+export function PieceList({ ref, pieces, empty, isNumbered, header, footer }: Props) {
     return (
         <FlatList
             ref={ref}
@@ -31,15 +33,16 @@ export function PieceList({ ref, pieces, empty, header, footer }: Props) {
             ListHeaderComponent={header}
             ListFooterComponent={footer}
             ListEmptyComponent={<Text style={styles.empty}>{empty}</Text>}
-            renderItem={({ item }) => <Row piece={item} />}
+            renderItem={({ item, index }) => <Row piece={item} number={isNumbered ? index + 1 : undefined} />}
         />
     );
 }
 
-function Row({ piece }: { piece: Piece }) {
+function Row({ piece, number }: { piece: Piece; number?: number }) {
     const { id, title, composer, favourite } = piece;
     return (
         <View style={styles.row}>
+            {number !== undefined && <Text style={styles.number}>{number}</Text>}
             <Pressable accessibilityRole="button" style={({ pressed }) => [styles.piece, pressed && styles.pressed]} onPress={() => openPiece(piece)}>
                 <Text style={styles.title} numberOfLines={2}>{title}</Text>
                 {(isNew(piece) || !!composer) && (
@@ -75,6 +78,7 @@ function Row({ piece }: { piece: Piece }) {
 const styles = StyleSheet.create({
     row: { flexDirection: 'row', paddingRight: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
     piece: { flex: 1, paddingVertical: 14, paddingLeft: 16, gap: 2, minHeight: 64, justifyContent: 'center' },
+    number: { alignSelf: 'center', minWidth: 38, fontSize: 15, color: colours.quiet, textAlign: 'right', fontVariant: ['tabular-nums'] },
     action: { width: 48, alignItems: 'center', justifyContent: 'center' },
     pressed: { opacity: 0.5 },
     title: { fontSize: 17, fontWeight: '600', color: colours.text },

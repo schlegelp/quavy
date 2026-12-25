@@ -54,6 +54,9 @@ label { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
 #bar .wide { flex: 1 1 100%; flex-wrap: nowrap; }
 #seek { flex: 1; min-width: 0; margin: 0; height: 32px; accent-color: #d9480f; }
 #loop, #correct, #follow { padding: 0 12px; }
+#favourite { display: grid; place-content: center; padding: 0; }
+#favourite path { fill: none; stroke: #6b6455; stroke-width: 1.8; stroke-linejoin: round; }
+#favourite[aria-pressed=true] path { fill: #d9480f; stroke: #d9480f; }
 #loop.on { border-color: #d9480f; color: #b03a0b; font-weight: 600; }
 
 body:not(.player) > :is(#stage, #progress, #bar), body:not(.correcting) > #editor { display: none; }

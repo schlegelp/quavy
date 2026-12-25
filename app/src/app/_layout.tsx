@@ -34,6 +34,7 @@ export default function Layout() {
             >
                 <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Clefcatch' }} />
                 <Stack.Screen name="choose" />
+                <Stack.Screen name="arrange" />
                 <Stack.Screen name="collection" />
                 <Stack.Screen name="piece/[id]" options={{ headerShown: false }} />
                 <Stack.Screen name="correct/[id]" options={{ headerShown: false, gestureEnabled: false }} />

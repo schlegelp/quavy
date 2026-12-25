@@ -18,6 +18,7 @@ const playButton = $<HTMLButtonElement>('play');
 const layoutSelect = $<HTMLSelectElement>('layout');
 const followButton = $<HTMLButtonElement>('follow');
 const listening = $('listening');
+const favouriteButton = $('favourite');
 const seek = $<HTMLInputElement>('seek');
 const loopButton = $<HTMLButtonElement>('loop');
 const toggles = { sound: $<HTMLInputElement>('sound'), metronome: $<HTMLInputElement>('metronome'), countIn: $<HTMLInputElement>('countin') };
@@ -209,7 +210,8 @@ function showNumbers() {
 // ---------------------------------------------------------------- Loading
 
 /** Shows a score, from the bar with the number "at" (counted from 0 as shown). */
-export function openScore(source: string, playSettings: PlaySettings, at = 0) {
+export function openScore(source: string, playSettings: PlaySettings, at = 0, favourite = false) {
+    favouriteButton.ariaPressed = String(favourite);
     try {
         stopFollowing();
         api.stop();
@@ -417,6 +419,11 @@ layoutSelect.addEventListener('change', () => {
     remember();
 });
 $('close').addEventListener('click', () => send({ type: 'close' }));
+favouriteButton.addEventListener('click', () => {
+    const favourite = favouriteButton.ariaPressed !== 'true';
+    favouriteButton.ariaPressed = String(favourite);
+    send({ type: 'favourite', favourite });
+});
 $('correct').addEventListener('click', () => {
     const shown = barAt(clock.tick);
     send({ type: 'correct', bar: state.order[shown] ?? 0, shown });
