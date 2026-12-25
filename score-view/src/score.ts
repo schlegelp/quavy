@@ -1,5 +1,6 @@
 /** Reads a MusicXML score into a form that is easier to work with. */
 import { QUARTER } from './bar';
+import { STRUMMING } from './messages';
 import { repeatsOf } from './signs';
 import { all, children, make } from './xml';
 
@@ -25,6 +26,10 @@ export function parseScore(source: string): Score {
     }
     return { doc, parts, bars };
 }
+
+export const strummingField = (score: Element) => all(score, 'miscellaneous-field').find(f => f.getAttribute('name') === STRUMMING);
+/** Whether the first part has chords to strum, and the second one the melody. */
+export const isStrummed = (score: Element) => !!strummingField(score) && children(score, 'part').length === 2;
 
 /** For keeping a score as a file. Browsers differ in whether they write the first line themselves. */
 export const writeScore = (doc: Document) =>

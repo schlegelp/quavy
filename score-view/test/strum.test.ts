@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { arrange } from '../src/arrange';
+import { barLength, isRest, midiOf, QUARTER, readBar } from '../src/bar';
+import { chordAt, chordName, kinds, notesOf } from '../src/chords';
+import type { Kind, Placed, StringInstrument } from '../src/messages';
+import { readInstrument } from '../src/musicxml';
+import { parseScore } from '../src/score';
+import { instruments } from '../src/strings';
+import { changeChord, patterns, readStrumming, shapeFor, strokesOf, strumAgain } from '../src/strum';
+import { unfold } from '../src/unfold';
+import { all, child, textOf } from '../src/xml';
+
+const note = (name: string, length: number, staff: number) =>
+    name
+        .split(' ')
+        .map((n, i) => {
+            const [, step, sign, octave] = /([A-G])([#b]?)(\d)/.exec(n)!;
+            return `<note>${i ? '<chord/>' : ''}<pitch><step>${step}</step>${sign && `<alter>${sign === '#' ? 1 : -1}</alter>`}<octave>${octave}</octave></pitch><duration>${length}</duration><voice>${staff}</voice><staff>${staff}</staff></note>`;
+        })
+        .join('');
+const rest = (length: number) => `<note><rest/><duration>${length}</duration><voice>1</voice><staff>1</staff></note>`;
+const bar = (upper: string, lower: string, length = 8) => `${upper}<backup><duration>${length}</duration></backup>${lower}`;
+const piano = (bars: string[], { fifths = 0, beats = 4 } = {}) =>
+    `<score-partwise><work><work-title>Song</work-title></work><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${bars
+        .map((notes, i) => `<measure number="${i + 1}">${i ? '' : `<attributes><divisions>2</divisions><key><fifths>${fifths}</fifths></key><time><beats>${beats}</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>`}${notes}</measure>`)
+        .join('')}</part></score-partwise>`;
+
+const C = bar(note('E5', 4, 1) + note('G5', 4, 1), note('C3 E3 G3', 8, 2));
+const G = bar(note('D5', 4, 1) + note('B4', 4, 1), note('G2 B2 D3', 8, 2));
+const Am = bar(note('C5', 4, 1) + note('E5', 4, 1), note('A2 C3 E3', 8, 2));
+const FtoG = bar(note('A4', 4, 1) + note('B4', 4, 1), note('F2 A2 C3', 4, 2) + note('G2 B2 D3', 4, 2));
+
+const names = (placed: Placed[], fifths = 0) => placed.map(p => `${p.bar}/${p.at / QUARTER} ${p.chord ? chordName(p.chord, fifths) : '-'}`);
+const strum = (source: string, instrument: StringInstrument = 'guitar', semitones: number | null = 0) => arrange(source, instrument, 'strum', semitones);
+
+describe('holding chords', () => {
+    const usual: Record<StringInstrument, Record<string, string>> = {
+        guitar: { C: 'x32010', D: 'xx0232', E: '022100', F: '133211', G: '320003', A: 'x02220', B: 'x24442', Bb: 'x13331', Am: 'x02210', Bm: 'x24432', Dm: 'xx0231', Em: '022000', Gm: '355333', 'F#m': '244222', B7: 'x21202', G7: '320001', Dm7: 'xx0211' },
+        ukulele: { C: '0003', D: '2220', E: '4442', F: '2010', G: '0232', A: '2100', Bb: '3211', Am: '2000', Bm: '4222', Dm: '2210', Em: '0432', Gm: '0231', C7: '0001', D7: '2223', G7: '0212', B7: '2322', Bdim: '4212' }
+    };
+    const every = Array.from({ length: 12 }, (_, root) => (Object.keys(kinds) as Kind[]).map(kind => ({ root, kind }))).flat();
+    it.each(['guitar', 'ukulele'] as const)('uses the usual ways on %s', instrument => {
+        const found = Object.fromEntries(every.map(c => [chordName(c, 0), shapeFor(c, instrument).frets.map(f => f ?? 'x').reverse().join('')]));
+        const flat = Object.fromEntries(every.map(c => [chordName(c, -3), shapeFor(c, instrument).frets.map(f => f ?? 'x').reverse().join('')]));
+        expect({ ...flat, ...found }).toMatchObject(usual[instrument]);
+    });
+    it.each(['guitar', 'ukulele'] as const)('has only notes of the chord on %s, and all but the fifth', instrument => {
+        for (const chord of every) {
+            const { frets, barre } = shapeFor(chord, instrument);
+            const heard = new Set(frets.flatMap((f, i) => (f === null ? [] : [(instruments[instrument].tuning[i] + f) % 12])));
+            const wanted = notesOf(chord);
+            const label = `${chordName(chord, 0)} ${frets}`;
+            expect([...heard].every(n => wanted.includes(n)), label).toBe(true);
+            expect(wanted.filter((n, i) => i !== 2 && !heard.has(n)), label).toEqual([]);
+            const pressed = frets.filter((f): f is number => !!f);
+            expect(Math.max(...pressed, 0) - Math.min(...pressed, 99), label).toBeLessThanOrEqual(3);
+            if (barre) expect(frets.every(f => f === null || f >= barre), label).toBe(true);
+        }
+    });
+});
+
+describe('patterns', () => {
+    it.each([[4, 4], [3, 4], [2, 4], [2, 2], [5, 4], [6, 8], [9, 8], [12, 8], [3, 8], [7, 8]])('fill a bar in %i/%i and begin with a stroke down', (beats, beatType) => {
+        for (const pattern of patterns) {
+            const strokes = strokesOf(pattern, { beats, beatType });
+            expect(strokes).toMatch(/^D[DU.]*$/);
+            expect(strokes).toHaveLength((beats * 8) / beatType);
+        }
+    });
+});
+
+describe('chords to strum', () => {
+    it('finds the chords from the notes, also within a bar', () => {
+        expect(names(readStrumming(strum(piano([C, G, Am, FtoG, C])).xml)!.chords)).toEqual(['0/0 C', '1/0 G', '2/0 Am', '3/0 F', '3/2 G', '4/0 C']);
+    });
+    it('prefers the names printed in the file', () => {
+        const name = '<harmony><root><root-step>E</root-step></root><kind>minor-ninth</kind></harmony>';
+        const { xml } = strum(piano([name + C, G]));
+        expect(names(readStrumming(xml)!.chords)).toEqual(['0/0 Em7']);
+        expect(all(parseScore(xml).parts[1], 'harmony')).toEqual([]);
+    });
+    it('puts the strummed part above the melody, with bars of the same length', () => {
+        const { xml } = strum(piano([bar(note('G4', 2, 1), '', 2), C, bar(rest(8), rest(8)), FtoG]));
+        const { bars, parts } = parseScore(xml);
+        expect(parts).toHaveLength(2);
+        for (const [i, measure] of bars[0].entries()) expect(barLength(readBar(measure))).toBe(barLength(readBar(bars[1][i])));
+        // Neither in the upbeat nor where the music is silent.
+        expect(bars[0].map(m => all(m, 'note').filter(n => !isRest(n)).length > 0)).toEqual([false, true, false, true]);
+        expect(bars[1].flatMap(m => all(m, 'note').filter(n => !isRest(n)).map(midiOf))).toEqual([67, 76, 79, 69, 71]);
+        expect(readInstrument(xml)).toBe('guitar');
+        expect(readInstrument(strum(piano([C]), 'ukulele').xml)).toBe('ukulele');
+        expect(xml.indexOf('</work>')).toBeLessThan(xml.indexOf('<identification>'));
+    });
+    it('strums down on a new chord, and up only on the first strings', () => {
+        const { bars } = parseScore(strum(piano([FtoG])).xml);
+        const strums = readBar(bars[0][0]).voices[0].events.map(e => `${(2 * e.start) / QUARTER}${all(e.notes[0], 'up-bow').length ? 'U' : 'D'}${e.notes.length}`);
+        // The usual pattern has no stroke on the third beat.
+        expect(strums).toEqual(['0D6', '2D6', '3U3', '4D6', '5U3', '6D6', '7U3']);
+    });
+    it('suggests an easier key only if it helps', () => {
+        expect(strum(piano([C, G, Am, C])).keys).toHaveLength(1);
+        const hard = piano([bar(note('F5', 8, 1), note('Db3 F3 Ab3', 8, 2)), bar(note('Eb5', 8, 1), note('Ab2 C3 Eb3', 8, 2)), bar(note('Db5', 8, 1), note('Bb2 Db3 F3', 8, 2))], { fifths: -5 });
+        const { keys, xml, semitones } = strum(hard, 'guitar', null);
+        expect(keys).toHaveLength(2);
+        expect(names(readStrumming(xml)!.chords)).toEqual(['0/0 C', '1/0 G', '2/0 Am']);
+        expect(midiOf(all(parseScore(xml).parts[1], 'note')[0])).toBe(77 + semitones);
+    });
+    it('changes one chord and leaves the next bars alone', () => {
+        const { xml } = strum(piano([C, C, C, G]));
+        const { chords } = readStrumming(xml)!;
+        const changed = changeChord(chords, 1, 0, QUARTER, { root: 9, kind: 'minor' });
+        expect(names(changed)).toEqual(['0/0 C', '1/0 Am', '2/0 C', '3/0 G']);
+        expect(names(changeChord(changed, 1, 2 * QUARTER, QUARTER, null))).toEqual(['0/0 C', '1/0 Am', '1/2 -', '2/0 C', '3/0 G']);
+        expect(names(changeChord(changed, 1, 0, QUARTER))).toEqual(['0/0 C', '3/0 G']);
+        expect(chordAt(changed, 1, QUARTER)?.root).toBe(9);
+    });
+    it('writes and reads the same chords again', () => {
+        const { xml } = strum(piano([C, G, Am, FtoG]));
+        const strumming = { pattern: 'beat' as const, chords: changeChord(readStrumming(xml)!.chords, 1, 2 * QUARTER, QUARTER, null) };
+        const again = strumAgain(xml, 'guitar', strumming);
+        expect(readStrumming(again)).toEqual(strumming);
+        expect(parseScore(again).parts).toHaveLength(2);
+        expect(again.match(/miscellaneous-field /g)).toHaveLength(1);
+        expect(strumAgain(again, 'guitar', strumming)).toBe(again);
+    });
+    it('keeps the key and the chords that the user has chosen', () => {
+        const source = piano([C, G]);
+        const strumming = { pattern: 'even' as const, chords: [{ bar: 0, at: 0, chord: { root: 0, kind: 'minor' as const } }] };
+        const result = arrange(source, 'guitar', 'strum', 2, '', strumming);
+        expect([result.semitones, result.strumming]).toEqual([2, strumming]);
+        expect(names(readStrumming(result.xml)!.chords)).toEqual(['0/0 Dm']);
+    });
+    it('names the chord again after a repeat', () => {
+        const start = '<barline location="left"><repeat direction="forward"/></barline>';
+        const end = '<barline location="right"><repeat direction="backward"/></barline>';
+        const { xml, order } = unfold(strum(piano([C, start + C, G + end])).xml);
+        expect(order).toEqual([0, 1, 2, 1, 2]);
+        expect(parseScore(xml).bars[0].map(m => textOf(child(all(m, 'harmony')[0], 'root')!, 'root-step'))).toEqual(['C', 'C', 'G', 'C', 'G']);
+    });
+});

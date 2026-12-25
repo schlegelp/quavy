@@ -273,6 +273,21 @@ export function setLength(event: Event, { kind, dots, isTriplet }: Length) {
     for (const note of event.notes) put(note, 'duration', String(event.length));
 }
 
+/** Rests from one time to another. */
+export function silence(from: number, to: number, parent: Element): Event[] {
+    const events: Event[] = [];
+    while (to - from >= QUARTER / 16) {
+        const rest = make(parent, 'note');
+        rest.append(make(rest, 'rest'));
+        const event: Event = { start: from, length: 0, notes: [rest], isGrace: false };
+        setLength(event, closestLength(to - from));
+        events.push(event);
+        from += event.length;
+    }
+    if (from < to) events.push({ start: from, length: to - from, notes: [], isGrace: false });
+    return events;
+}
+
 /** Joins short notes within each beat, as in most printed music. */
 export function beamAgain(voice: Voice, beat: number) {
     const flags = (e: Event) => (e.isGrace || !e.notes.length || isRest(e.notes[0]) ? 0 : Math.max(0, kinds.indexOf(readLength(e).kind) - 2));

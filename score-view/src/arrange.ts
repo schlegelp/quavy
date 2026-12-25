@@ -3,12 +3,14 @@
  * melody and the bass come first. Whatever else fits under one hand fills the
  * space between them.
  */
-import { alterOf, barLength, beamAgain, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, lineOf, midiOf, midiOfLine, put, QUARTER, readBar, remove, removeNotation, setLength, setPitch, steps, type Voice, writeBar } from './bar';
+import { alterOf, barLength, beamAgain, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, lineOf, midiOf, midiOfLine, put, QUARTER, readBar, remove, removeNotation, setLength, setPitch, silence, steps, type Voice, writeBar } from './bar';
+import { chordsOf, moveChord } from './chords';
 import { findPositions, handFor, LAST_FRET, type Times } from './fingering';
-import type { Arrangement, Key, StringInstrument, Version } from './messages';
+import type { Arrangement, Key, StringInstrument, Strumming, Version } from './messages';
 import { parseScore, writeScore } from './score';
 import { beamBeatIn, fifthsIn, readTime, semitonesIn, type State, stateAfter, stateAtStart, writeSign } from './signs';
 import { instruments, setProgram } from './strings';
+import { addStrumming, effortOf } from './strum';
 import { suggestTempo } from './tempo';
 import { all, child, children, make, textOf } from './xml';
 
@@ -128,25 +130,10 @@ function takeApart(measures: Element[], staves: number[], state: State): Bar {
     return { upper, lower, others: others.filter(v => v.events.some(e => e.notes.length)), fifths: fifthsIn(state), time: readTime(state), beamBeat: beamBeatIn(state), length };
 }
 
-/** Rests from one time to another. */
-function silence(from: number, to: number, parent: Element): Event[] {
-    const events: Event[] = [];
-    while (to - from >= QUARTER / 16) {
-        const rest = make(parent, 'note');
-        rest.append(make(rest, 'rest'));
-        const event: Event = { start: from, length: 0, notes: [rest], isGrace: false };
-        setLength(event, closestLength(to - from));
-        events.push(event);
-        from += event.length;
-    }
-    if (from < to) events.push({ start: from, length: to - from, notes: [], isGrace: false });
-    return events;
-}
-
 // ------------------------------------------------------------ Simple version
 
-/** Keeps the melody, and turns broken chords and chords into single bass notes. */
-function simplify(bar: Bar) {
+/** Leaves only the top notes of the upper voice there. */
+function keepMelody(bar: Bar) {
     bar.others = [];
     for (const event of bar.upper?.events ?? []) {
         const top = sounding(event).sort(byPitch).at(-1);
@@ -154,6 +141,11 @@ function simplify(bar: Bar) {
         if (top !== event.notes[0]) handOver(event.notes[0], top);
         event.notes = [top];
     }
+}
+
+/** Keeps the melody, and turns broken chords and chords into single bass notes. */
+function simplify(bar: Bar) {
+    keepMelody(bar);
     if (!bar.lower) return;
     const { beats, beatType } = bar.time;
     // Two beats in 6/8.
@@ -393,6 +385,27 @@ const isEasyKey = ({ easyKeys }: Target, fifths: number, mode: Mode) =>
 /** Another key has to be this much easier to be worth it. */
 const WORTH_IT = 6;
 
+/** The original key, and an easier one if there is one. In semitones from the original. */
+function keysToPick(notes: Reading[], fifths: number, mode: Mode, target: Target): number[] {
+    const original = best(notes, [0, 12, -12], target);
+    if (isEasyKey(target, fifths, mode)) return [original.semitones];
+    const other = best(notes, Array.from({ length: 23 }, (_, i) => i - 11).filter(s => isEasyKey(target, moveKey(fifths, s), mode)), target);
+    return other.ease > original.ease + WORTH_IT ? [original.semitones, other.semitones] : [original.semitones];
+}
+
+/** The same for chords to strum. Of the melody, it only counts that it should not move far. "kept" stays a choice, whatever the chords are now. */
+function keysToStrum({ chords }: Strumming, instrument: StringInstrument, kept: number | null): number[] {
+    if (kept && kept % 12) return [0, ((((kept + 5) % 12) + 12) % 12) - 5];
+    const efforts = Array.from({ length: 12 }, (_, i) => i - 5).map(semitones => ({ semitones, effort: effortOf(chords, instrument, semitones) + Math.abs(semitones) * 0.02 }));
+    const other = efforts.reduce((a, b) => (b.effort < a.effort ? b : a));
+    return efforts[5].effort > other.effort + WORTH_LEARNING ? [0, other.semitones] : [0];
+}
+/** A barre chord counts about 2 more than a simple one. */
+const WORTH_LEARNING = 0.8;
+
+const moveAll = (notes: Reading[], semitones: number) =>
+    new Map(notes.flatMap(bar => [...bar.graces, ...bar.moments.flatMap(m => m.notes)]).map(({ note, midi }) => [note, midi + semitones]));
+
 const best = (bars: Reading[], choices: number[], target: Target) =>
     choices.map(semitones => ({ semitones, ease: ease(bars, semitones, target) })).reduce((a, b) => (b.ease > a.ease ? b : a));
 
@@ -545,15 +558,15 @@ function describePart(doc: Document, part: Element, { name, program }: Target) {
 }
 
 /** The notes are in the file as they sound. */
-function clefFor(parent: Element, { hasLowClef }: Target): Element {
+function clefFor(parent: Element, { hasLowClef }: Pick<Target, 'hasLowClef'>): Element {
     const clef = make(parent, 'clef');
     clef.append(make(clef, 'sign', 'G'), make(clef, 'line', '2'));
     if (hasLowClef) clef.append(make(clef, 'clef-octave-change', '-1'));
     return clef;
 }
 
-/** "semitones" is null for the key that suits the instrument best. The two versions can lie in different octaves. "mark" is the speed mark printed on the page, for scans. */
-export function arrange(source: string, instrument: StringInstrument, version: Version, semitones: number | null, mark = ''): Arrangement {
+/** "semitones" is null for the key that suits the instrument best. The two versions can lie in different octaves. "mark" is the speed mark printed on the page, for scans. "strumming" has what the user has chosen for chords to strum, in the original key. */
+export function arrange(source: string, instrument: StringInstrument, version: Version, semitones: number | null, mark = '', strumming?: Strumming): Arrangement {
     const target = targets[instrument];
     const score = parseScore(source);
     const isPlayed = (part: Element) => all(part, 'pitch').length > 0;
@@ -566,6 +579,8 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     const tempo = suggestTempo(score.bars, mark);
     // Instruments that sound higher or lower than written.
     for (const measures of parts) soundAsWritten(measures);
+    // Before the notes change.
+    const strummed = version === 'strum' && (strumming ?? { pattern: 'folk', chords: chordsOf(parts) });
     let state: State = new Map();
     const bars = parts[0].map((first, i) => {
         const now = new Map([...state, ...stateAtStart(first)]);
@@ -574,19 +589,20 @@ export function arrange(source: string, instrument: StringInstrument, version: V
         if (version === 'simple') simplify(bar);
         return bar;
     });
-    const notes = bars.map(readNotes);
-
     const { fifths } = bars[0];
     const mode = findMode(parts, bars.findLast(b => b.upper || b.lower)!);
-    const original = best(notes, [0, 12, -12], target);
-    const keys: Key[] = [{ semitones: original.semitones, name: keyName(fifths, mode) }];
-    if (!isEasyKey(target, fifths, mode)) {
-        const other = best(notes, Array.from({ length: 23 }, (_, i) => i - 11).filter(s => isEasyKey(target, moveKey(fifths, s), mode)), target);
-        if (other.ease > original.ease + WORTH_IT) keys.push({ semitones: other.semitones, name: keyName(moveKey(fifths, other.semitones), mode) });
+    if (strummed) {
+        for (const bar of bars) {
+            keepMelody(bar);
+            bar.lower = null;
+        }
     }
+    const notes = bars.map(readNotes);
+
+    const keys: Key[] = (strummed ? keysToStrum(strummed, instrument, strumming ? semitones : null) : keysToPick(notes, fifths, mode, target)).map(semitones => ({ semitones, name: keyName(moveKey(fifths, semitones), mode) }));
     const chosenKey = keys.find(k => semitones !== null && (k.semitones - semitones) % 12 === 0) ?? keys.at(-1)!;
 
-    const { pitches } = choose(notes, chosenKey.semitones, target);
+    const pitches = strummed ? moveAll(notes, chosenKey.semitones) : choose(notes, chosenKey.semitones, target).pitches;
     const part = score.parts[used[0]];
     for (const [i, bar] of bars.entries()) {
         const measure = parts[0][i];
@@ -609,13 +625,16 @@ export function arrange(source: string, instrument: StringInstrument, version: V
         for (const note of shown.flatMap(v => v.events).flatMap(e => e.notes)) remove(note, 'staff');
         writeBar(measure, { voices: shown, extras });
         cleanSigns(measure, bar.fifths, chosenKey.semitones);
+        // The names of the chords go to the strummed part.
+        if (strummed) remove(measure, 'harmony');
     }
-    writeSign(parts[0][0], clefFor(part, target), null);
+    writeSign(parts[0][0], clefFor(part, strummed ? { hasLowClef: false } : target), null);
     if (mark) parts[0][0].prepend(wordsFor(part, mark));
     for (const other of score.parts) if (other !== part) other.remove();
     part.replaceChildren(...parts[0]);
     describePart(score.doc, part, target);
-    return { xml: writeScore(score.doc), keys, semitones: chosenKey.semitones, tempo };
+    if (strummed) addStrumming(score.doc, instrument, { ...strummed, chords: strummed.chords.map(p => ({ ...p, chord: moveChord(p.chord, chosenKey.semitones) })) });
+    return { xml: writeScore(score.doc), keys, semitones: chosenKey.semitones, tempo, ...(strumming && strummed && { strumming }) };
 }
 
 /** In the space of one staff, most rests would get in the way of other voices. */

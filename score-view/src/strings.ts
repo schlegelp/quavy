@@ -1,6 +1,7 @@
 /** Prepares a score for guitar or ukulele: its octave, its strings and its tablature. */
 import * as alphaTab from '@coderline/alphatab';
 import { barLength, isRest, midiOf, readBar, remove, staffOf, writeBar } from './bar';
+import { isStrummed } from './score';
 import { clefStaff, semitonesIn } from './signs';
 import { findPositions, LAST_FRET, type Position, type Times } from './fingering';
 import { hasStrings, type Instrument, type PlaySettings, type StringInstrument } from './messages';
@@ -212,8 +213,10 @@ export function addStrings(xml: string, instrument: StringInstrument): string {
     const { tuning, octaves, program } = instruments[instrument];
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     mergeTablatureParts(doc.documentElement);
-    for (const part of all(doc.documentElement, 'score-part')) setProgram(part, program);
-    for (const part of children(doc.documentElement, 'part')) {
+    /** The melody next to chords to strum is for a voice or another instrument. */
+    const own = (parts: Element[]) => (isStrummed(doc.documentElement) ? parts.slice(0, 1) : parts);
+    for (const part of own(all(doc.documentElement, 'score-part'))) setProgram(part, program);
+    for (const part of own(children(doc.documentElement, 'part'))) {
         if (all(part, 'clef').some(c => textOf(c, 'sign') === 'percussion')) continue;
         mergeTablature(part);
         const measures = children(part, 'measure');
@@ -320,4 +323,26 @@ export function setInstrument(score: alphaTab.model.Score, instrument: Instrumen
             staff.showTablature = hasTablature && staves !== 'notes';
         }
     }
+}
+
+/** Shows chords to strum as slashes with arrows, below their names and diagrams. The melody has a normal staff. */
+export function setStrumming(score: alphaTab.model.Score) {
+    const { None, BrushDown, BrushUp } = alphaTab.model.BrushType;
+    const { Up } = alphaTab.model.PickStroke;
+    score.stylesheet.globalDisplayChordDiagramsInScore = true;
+    score.stylesheet.globalDisplayChordDiagramsOnTop = false;
+    const [strummed, melody] = score.tracks;
+    // Many strings at once would drown the melody.
+    strummed.playbackInfo.volume = 9;
+    // A piano, so that the two can be told apart.
+    Object.assign(melody.playbackInfo, { volume: 15, program: 0 });
+    const [staff] = strummed.staves;
+    Object.assign(staff, { showSlash: true, showStandardNotation: false, showTablature: false });
+    for (const beat of staff.bars.flatMap(bar => bar.voices.flatMap(v => v.beats))) {
+        if (beat.pickStroke === alphaTab.model.PickStroke.None) continue;
+        const isUp = beat.pickStroke === Up;
+        beat.text = isUp ? '↑' : '↓';
+        Object.assign(beat, { pickStroke: alphaTab.model.PickStroke.None, brushType: beat.notes.length > 1 ? (isUp ? BrushUp : BrushDown) : None, brushDuration: 60 });
+    }
+    for (const staff of melody.staves) Object.assign(staff, { showStandardNotation: true, showTablature: false });
 }

@@ -28,8 +28,37 @@ export const defaultSettings: PlaySettings = {
     countIn: true
 };
 
-/** "simple" has the melody and single bass notes, "full" as many notes as one hand can hold. */
-export type Version = 'simple' | 'full';
+/** "simple" has the melody and single bass notes, "full" as many notes as one hand can hold, "strum" chords for the instrument next to the melody. */
+export type Version = 'simple' | 'full' | 'strum';
+
+/** Named as in MusicXML. */
+export type Kind = 'major' | 'minor' | 'dominant' | 'minor-seventh' | 'major-seventh' | 'suspended-fourth' | 'diminished';
+
+export interface Chord {
+    /** In semitones above C. */
+    root: number;
+    kind: Kind;
+}
+
+/** A chord, from one place in a bar until the next one. */
+export interface Placed {
+    /** Counted from 0. */
+    bar: number;
+    /** From the start of the bar, in the units of QUARTER. */
+    at: number;
+    /** Null where nothing is strummed. */
+    chord: Chord | null;
+}
+
+export type Pattern = 'chord' | 'beat' | 'even' | 'folk';
+
+/** The name of a field in our files that have chords to strum. It says how they were made. */
+export const STRUMMING = 'clefcatch-strumming';
+
+export interface Strumming {
+    pattern: Pattern;
+    chords: Placed[];
+}
 
 export interface Key {
     /** How far the piece moves from the original. */
@@ -46,6 +75,8 @@ export interface Arrangement {
     semitones: number;
     /** The speed of the original, if its file does not say it. */
     tempo: number | null;
+    /** What the user has changed in chords to strum, in the original key. It has to come back with the next "arrange". */
+    strumming?: Strumming;
 }
 
 /** What the user has chosen, and what this means now. */
@@ -58,7 +89,7 @@ export type ToView =
     /** "at" is the bar to start from, as shown (with repeats written out). "mark" is the speed mark printed on the page, for scans. */
     | { type: 'open'; xml: string; mark?: string; settings: PlaySettings; at?: number; favourite?: boolean; instrument: Instrument; look: LookState }
     /** Arranges a piece for another instrument and shows the result, with fewer controls. "semitones" is null for the easiest key. */
-    | { type: 'arrange'; xml: string; mark?: string; instrument: StringInstrument; version: Version; semitones: number | null; settings: PlaySettings; look: LookState }
+    | { type: 'arrange'; xml: string; mark?: string; instrument: StringInstrument; version: Version; semitones: number | null; strumming?: Strumming; settings: PlaySettings; look: LookState }
     /** The answer to a tap on the star: whether the piece is a favourite now. */
     | { type: 'favourite'; favourite: boolean }
     /** Shows one bar at a time next to its photo. "turns" has one entry per photo; see the engine's Photo. */
@@ -79,12 +110,14 @@ export type FromView =
     | { type: 'look'; look: LookChoice }
     /** The user wants to correct a bar. "bar" counts in the file, "shown" with repeats written out. */
     | { type: 'correct'; bar: number; shown: number }
-    /** The score after a correction. */
+    /** The score after a correction, or after a change of its chords. */
     | { type: 'changed'; xml: string }
-    /** The answer to "arrange". "asked" is what was asked for, because the user may have chosen something else meanwhile. */
+    /** The answer to "arrange". It comes again when the user changes chords. "asked" is what was asked for, because the user may have chosen something else meanwhile. */
     | ({ type: 'arranged'; asked: { version: Version; semitones: number | null } } & Arrangement)
     /** Why a piece could not be arranged. */
     | { type: 'failed'; problem: string }
+    /** The user opened or closed the buttons for changing chords, which need a lot of room. */
+    | { type: 'chording'; isOpen: boolean }
     /** The user moved to another bar while correcting. */
     | { type: 'bar'; bar: number }
     /** Asks for a photo, counted from 1. */

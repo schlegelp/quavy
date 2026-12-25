@@ -1,5 +1,5 @@
 /** Reading and writing MusicXML files. Used by the app, so no browser-only features here. */
-import type { StringInstrument } from './messages';
+import { STRUMMING, type StringInstrument } from './messages';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 /** Returns the MusicXML text of a .musicxml, .xml or compressed .mxl file. */
@@ -76,9 +76,11 @@ export function readHeader(xml: string): { title: string; composer: string } {
 /** Guitar or ukulele, if the file says so. */
 export function readInstrument(xml: string): StringInstrument | undefined {
     const list = /<part-list[\s>][\s\S]*?<\/part-list>/.exec(xml)?.[0].replace(/<!--[\s\S]*?-->/g, '') ?? '';
+    // Next to the melody, one part is strummed.
+    const isStrummed = new RegExp(`<miscellaneous-field[^>]*name\\s*=\\s*["']${STRUMMING}["']`).test(xml.slice(0, xml.search(/<measure[\s>]/) >>> 0));
     const names = [...list.matchAll(/<(?:part-name|instrument-name|instrument-sound)[^>]*>([^<]*)</g)].map(m => m[1]).join('\n');
     // Pieces for several instruments are shown and played as they are.
-    if ((list.match(/<score-part[\s>]/g)?.length ?? 0) > 1) return undefined;
+    if ((list.match(/<score-part[\s>]/g)?.length ?? 0) > 1 && !isStrummed) return undefined;
     if (/ukulele|ukelele/i.test(names)) return 'ukulele';
     // Bass guitars have four strings and a tuning of their own.
     if (/bass/i.test(names)) return undefined;

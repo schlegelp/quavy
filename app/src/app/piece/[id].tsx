@@ -3,8 +3,8 @@ import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { goBack } from '../../actions';
-import { attempt, messageOf } from '../../dialogs';
-import { changePiece, loadScore, usePiece } from '../../library';
+import { attempt, messageOf, tell } from '../../dialogs';
+import { changePiece, loadScore, saveScore, usePiece } from '../../library';
 import { ScoreScreen } from '../../ScoreScreen';
 import { ScoreView } from '../../ScoreView';
 import { chooseLook, useColours, useLook } from '../../theme';
@@ -46,6 +46,10 @@ export default function Player() {
             const { favourite } = message;
             const isSaved = attempt('Could not save the favourite', () => changePiece(id, { favourite }));
             reply({ type: 'favourite', favourite: isSaved ? favourite : !favourite });
+        } else if (message.type === 'changed') {
+            // Also for a page that starts again.
+            setXml(message.xml);
+            saveScore(id, message.xml).catch(error => tell('Could not save the chords', messageOf(error)));
         } else if (message.type === 'correct') {
             startAt.current = message.shown;
             router.push({ pathname: '/correct/[id]', params: { id, bar: String(message.bar) } });

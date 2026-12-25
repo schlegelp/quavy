@@ -1,4 +1,4 @@
-import { defaultSettings, type FromView, type PlaySettings, type StringInstrument, type ToView, type Version } from '@clefcatch/score-view/messages';
+import { defaultSettings, type FromView, type PlaySettings, type StringInstrument, type Strumming, type ToView, type Version } from '@clefcatch/score-view/messages';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -12,7 +12,7 @@ import { addVersion, loadScore, usePiece } from '../../library';
 import { ScoreView } from '../../ScoreView';
 import { makeStyles, useLook, useTexts } from '../../theme';
 
-const versions: Record<Version, string> = { simple: 'Melody and bass', full: 'As full as possible' };
+const versions: Record<Version, string> = { simple: 'Melody and bass', full: 'As full as possible', strum: 'Chords to strum' };
 
 /** Turns a piece for piano into one for guitar or ukulele. The player shows how it will be, and the original stays as it is. */
 export default function ArrangementScreen() {
@@ -32,6 +32,8 @@ export default function ArrangementScreen() {
     /** While another one is being made, the last one stays. */
     const [arrangement, setArrangement] = useState<Extract<FromView, { type: 'arranged' }> | null>(null);
     const isReady = arrangement?.asked.version === version && arrangement.asked.semitones === semitones;
+    /** Changing chords in the preview needs the whole screen. */
+    const [isChording, setChording] = useState(false);
     /** A second tap must not add it twice. */
     const isAdded = useRef(false);
     // Another screen can open on top, such as the player with a piece from another app.
@@ -39,6 +41,8 @@ export default function ArrangementScreen() {
     const { width, height } = useWindowDimensions();
     const isWide = width > height;
     const settings = useRef<PlaySettings>({ ...defaultSettings, tempo: piece?.settings?.tempo ?? null, countIn: false });
+    /** What the user has changed in the preview. */
+    const strumming = useRef<Strumming>(undefined);
     const reply = useRef<((message: ToView) => void) | null>(null);
 
     useEffect(() => {
@@ -46,13 +50,21 @@ export default function ArrangementScreen() {
     }, [id]);
 
     const start = (version: Version, semitones: number | null) => {
-        reply.current?.({ type: 'arrange', xml: xml!, mark: piece?.scan?.mark, instrument, version, semitones, settings: settings.current, look });
+        reply.current?.({ type: 'arrange', xml: xml!, mark: piece?.scan?.mark, instrument, version, semitones, strumming: strumming.current, settings: settings.current, look });
     };
     const onMessage = (message: FromView, answer: (message: ToView) => void) => {
         if (message.type === 'ready') {
             reply.current = answer;
+            setChording(false);
             start(version, semitones);
-        } else if (message.type === 'arranged') setArrangement(message);
+        } else if (message.type === 'arranged') {
+            setArrangement(message);
+            // The user has changed a chord, and the key stays as it was then.
+            if (message.strumming) {
+                strumming.current = message.strumming;
+                setSemitones(message.asked.semitones);
+            }
+        } else if (message.type === 'chording') setChording(message.isOpen);
         else if (message.type === 'failed') setProblem(message.problem);
         else if (message.type === 'settings') settings.current = message.settings;
     };
@@ -64,7 +76,7 @@ export default function ArrangementScreen() {
     const add = () => {
         if (isAdded.current) return;
         isAdded.current = attempt('Could not add the arrangement', () => {
-            const { id } = addVersion(piece!, `${piece!.title} (${name})`, instrument, arrangement!.xml, settings.current.tempo ?? arrangement!.tempo);
+            const { id } = addVersion(piece!, `${piece!.title} (${name}${version === 'strum' ? ' chords' : ''})`, instrument, arrangement!.xml, settings.current.tempo ?? arrangement!.tempo);
             // The way back from the player leads to the list, not to this screen.
             router.replace({ pathname: '/piece/[id]', params: { id } });
         });
@@ -77,7 +89,7 @@ export default function ArrangementScreen() {
     return (
         <View style={[styles.screen, isWide && styles.wide, { paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}>
             <Stack.Screen options={{ title: `Arrange for ${name}` }} />
-            <ScrollView style={isWide ? styles.beside : styles.above} contentContainerStyle={styles.choices}>
+            <ScrollView style={[isWide ? styles.beside : styles.above, isChording && styles.away]} contentContainerStyle={styles.choices}>
                 <ChipField label="Version" isChoice>
                     {(Object.keys(versions) as Version[]).map(v => (
                         <Chip key={v} role="radio" label={versions[v]} isChosen={v === version} onPress={() => choose(v, semitones)} />
@@ -98,7 +110,7 @@ export default function ArrangementScreen() {
                 {isWide && button}
             </ScrollView>
             <View style={styles.score}>{xml !== null && isFocused && <ScoreView onMessage={onMessage} />}</View>
-            {!isWide && <View style={styles.actions}>{button}</View>}
+            {!isWide && <View style={[styles.actions, isChording && styles.away]}>{button}</View>}
         </View>
     );
 }
@@ -108,6 +120,7 @@ const useStyles = makeStyles(colours => ({
     wide: { flexDirection: 'row' },
     choices: { padding: 16, gap: 12 },
     above: { flexGrow: 0 },
+    away: { display: 'none' },
     beside: { flexGrow: 0, width: 250 },
     score: { flex: 1, borderTopWidth: 1, borderColor: colours.line },
     actions: { padding: 12, backgroundColor: colours.panel }

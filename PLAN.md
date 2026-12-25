@@ -199,7 +199,7 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 |---|---|
 | Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. The lists show an icon for it. There is no ukulele sound, so it uses the nylon guitar |
 | Tablature worked out from the notes, shown below them or alone | Built. Positions printed in an imported file are kept |
-| Arranging piano music for guitar or ukulele, as a new piece | First version built: melody and bass, or as full as one hand can hold, in the original or an easier key. See [below](#arranging-piano-music-for-guitar-and-ukulele-status-on-25-december-2026) |
+| Arranging piano music for guitar or ukulele, as a new piece | First version built: melody and bass, as full as one hand can hold, or chords to strum, in the original or an easier key. See [below](#arranging-piano-music-for-guitar-and-ukulele-status-on-25-december-2026) |
 | Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on 60 clean or drawn pages, some altered to look like photos |
 | Fingering numbers beside the notes, which are read as flats | Not yet |
 | Chord names above the staff | Not yet. The text models can read them |
@@ -217,7 +217,19 @@ Ten first pages of classical guitar music by different composers (Mutopia, clean
 - **Key and octave:** chosen by how many notes stay, how high up the neck they lie, how often the hand jumps, and how many open strings there are. Another key is suggested only if the original is not already a good one for the instrument, and only if it is clearly easier.
 - **Ukulele:** it has only four strings and nothing below middle C, so the bass becomes a second voice close to the melody. Only the first 12 frets are used, because small ukuleles have no more. The fourth string is tuned high (G4), as is usual.
 - **Tests:** on 168 arrangements for each instrument of examples, scans and test pages, every note can be played, and all bars keep their length except in one badly read scan. No guitarist has judged the results yet.
-- **Not yet:** the speed of the piece does not count. The strings are chosen by the app and cannot be changed. A melody with chord names could come later, and so could arranging guitar music for ukulele.
+- **Not yet:** the speed of the piece does not count. The strings are chosen by the app and cannot be changed. Arranging guitar music for ukulele could come later.
+
+### Chords to strum: status on 25 December 2026
+
+The third version of an arrangement has two parts: chords to strum, with their names, finger diagrams and arrows for the strokes, and below them the melody for a voice or another instrument.
+
+- **Finding the chords:** names in an imported file are used if there are any. Otherwise they are worked out from the notes, beat by beat: which of 84 chords fits best, with a cost for each change so that they don't change too often. Seven kinds are known: major, minor, 7, m7, maj7, sus4 and dim.
+- **How often this is right:** compared with the chord names printed on ten scanned pages of songs. On the four used for tuning, 95% of the beats are right. On the other six, which were looked at only once, 92%, and 75 of 80 bars begin with the right chord. Most mistakes are in one riff without a clear chord. Only the root counted, and whether the chord is major, minor or diminished. With 7, maj7 and sus4, no difference to a major chord was made. Classical pieces have no printed chords to compare with, and strumming suits them less.
+- **How to hold them:** a table of the usual shapes. Some can move up the neck as barre chords, and the easiest one is taken. Tests check that each has only notes of its chord.
+- **Patterns:** once per chord, every beat, a light one, and a folk pattern (a waltz in 3/4). They adapt to the time signature. A new chord always gets a stroke down.
+- **Changing chords:** a tap on a chord opens buttons for its root and kind, for any beat, both in the preview and in the saved piece. The pattern can be changed there too.
+- **In the file:** plain MusicXML with chord names, diagrams and strokes, so that other programs can read it. A field with the name of the pattern tells Clefcatch how to write the strummed part again after a change.
+- **Not yet:** reading printed chord names from photos, lyrics, patterns of one's own, a capo, and other shapes for a chord. No guitarist has judged the results yet, and "Follow me" has not been tried with strumming.
 
 ### Pages with tablature only: draft plan
 
@@ -278,7 +290,7 @@ Step 4 comes before step 5 because even a good reader makes mistakes, and becaus
 
 ### Sharing from phone to phone: draft plan
 
-Status on 25 December 2026: step 1 is done. The app can open received pieces on Android, and sharing works between two real Android phones. The other steps are a draft.
+Status on 25 December 2026: step 1 is done. The app can open received pieces on Android, and sharing works between two real Android phones. The other phone was picked from the list, because one of the two has no NFC, so tapping is still untested. The other steps are a draft.
 
 **Goal.** Two people sit next to each other, and one gives the other a piece, without an account, a server or a cable. The piece arrives with its title, composer, instrument and speed, and is ready to play.
 
@@ -305,7 +317,7 @@ The receiver has to accept. None of the pages says that tapping needs the intern
 
 - **Receiving on Android 16 (virtual phone).** Android does not know music files and labels `.mxl` and `.musicxml` as "unknown type". Clefcatch therefore registers for unknown files. It is then offered under "Open with" when a music file is tapped in Downloads, and in the Share menu of other apps. The price is that it is also offered for other unknown files, and then says that they are not a score.
 - **Size.** Pieces are tiny. The six examples have 2 to 14 KB, and a typical scanned page about 3 KB. This makes QR codes possible, see step 5.
-- **Not tested:** anything on an iPhone.
+- **Not tested:** real tapping, which needs two phones with NFC, and anything on an iPhone.
 
 **How it would work for the user**
 

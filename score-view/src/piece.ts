@@ -2,10 +2,10 @@
 import type * as alphaTab from '@coderline/alphatab';
 import type { Piece } from './follower';
 
-/** "order" has the original bar for every bar shown, because repeats are written out. */
-export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: number): Piece {
+/** "order" has the original bar for every bar shown, because repeats are written out. Of a strummed piece, only the first part is played. */
+export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: number, isStrummed = false): Piece {
     const notes: Piece['notes'] = [];
-    const staves = score.tracks.flatMap(t => t.staves);
+    const staves = (isStrummed ? score.tracks.slice(0, 1) : score.tracks).flatMap(t => t.staves);
     for (const [i, staff] of staves.entries()) {
         const hand = i > 0 && i === staves.length - 1 ? 1 : 0;
         for (const note of staff.bars.flatMap(b => b.voices.flatMap(v => v.beats.flatMap(beat => beat.notes)))) {
