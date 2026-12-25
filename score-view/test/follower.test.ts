@@ -1,0 +1,108 @@
+import * as alphaTab from '@coderline/alphatab';
+import { describe, expect, it } from 'vitest';
+import { Follower, type Heard, type Piece } from '../src/follower';
+import { pieceOf } from '../src/piece';
+import { unfold } from '../src/unfold';
+
+const RATE = 24000;
+const melody = [60, 64, 67, 72, 71, 67, 62, 65, 69, 74, 72, 69, 64, 67, 71, 76, 74, 71, 65, 69, 72, 77, 76, 72, 67, 71, 74, 79, 77, 74, 72, 60];
+const bass = [48, 43, 50, 45, 52, 47, 53, 48];
+/** Eight bars of eight quarter notes each half as long, with a bass note per bar. */
+const piece: Piece = {
+    notes: [
+        ...melody.map((midi, i) => ({ midi, start: i * 960, end: (i + 1) * 960, hand: 0 as const })),
+        ...bass.map((midi, i) => ({ midi, start: i * 3840, end: (i + 1) * 3840, hand: 1 as const }))
+    ],
+    bars: bass.map((_, i) => i * 3840),
+    skips: [],
+    end: 32 * 960,
+    tempo: 100
+};
+
+interface Played {
+    midi: number;
+    at: number;
+    tick: number;
+}
+
+/** Plays the notes from one moment on, each at its place in time. */
+function play(from: number, to: number, start: number, tempo: number, hands = [0, 1]): Played[] {
+    return piece.notes
+        .filter(n => hands.includes(n.hand) && n.start >= from && n.start < to)
+        .map(n => ({ midi: n.midi, at: start + ((n.start - from) / 960) * (60 / tempo), tick: n.start }));
+}
+
+function soundOf(played: Played[], seconds: number): Float32Array {
+    const sound = new Float32Array(Math.round(seconds * RATE));
+    let seed = 1;
+    for (let i = 0; i < sound.length; i++) {
+        seed = (seed * 16807) % 2147483647;
+        sound[i] = (seed / 2147483647 - 0.5) * 0.0005;
+    }
+    for (const { midi, at } of played) {
+        const first = Math.round(at * RATE);
+        for (let i = 0; i < RATE && first + i < sound.length; i++) {
+            const t = i / RATE;
+            let wave = 0;
+            for (let h = 1; h <= 6; h++) wave += Math.sin(2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) * h * t) / h;
+            sound[first + i] += 0.05 * wave * Math.exp(-3 * t) * Math.min(1, t * 200);
+        }
+    }
+    return sound;
+}
+
+/** The place heard at each of these moments, in quarter notes. */
+function follow(played: Played[], moments: number[], from = 0): number[] {
+    const follower = new Follower(piece, RATE);
+    follower.goTo(from);
+    const sound = soundOf(played, Math.max(...moments) + 0.1);
+    const heard: { at: number; heard: Heard }[] = [];
+    for (let i = 0; i < sound.length; i += 500) {
+        const result = follower.push(sound.subarray(i, i + 500));
+        if (result) heard.push({ at: (i + 500) / RATE, heard: result });
+    }
+    return moments.map(m => heard.findLast(h => h.at <= m)!.heard.tick / 960);
+}
+
+const near = (found: number[], expected: number[]) => found.forEach((place, i) => expect(Math.abs(place - expected[i]), `${found} instead of ${expected}`).toBeLessThan(0.6));
+
+describe('following', () => {
+    it('waits for the first note', () => near(follow([], [1, 3]), [0, 0]));
+    it('keeps up at the expected tempo', () => near(follow(play(0, 1e9, 1, 100), [4, 7, 13]), [5, 10, 20]));
+    it('keeps up with slow playing', () => near(follow(play(0, 1e9, 1, 60), [5, 11, 21]), [4, 10, 20]));
+    it('waits during a pause and goes on', () => {
+        const played = [...play(0, 7680, 1, 100), ...play(7680, 1e9, 9, 100)];
+        const [paused, after] = follow(played, [8.5, 12]);
+        expect(paused).toBeGreaterThan(6.4);
+        expect(paused).toBeLessThan(8.4);
+        near([after], [13]);
+    });
+    it('finds the place after going back two bars', () => {
+        const played = [...play(0, 15360, 1, 100), ...play(7680, 1e9, 11.5, 100)];
+        near(follow(played, [10, 14.5]), [15, 13]);
+    });
+    it('follows one hand alone', () => near(follow(play(0, 1e9, 1, 100, [0]), [7, 13]), [10, 20]));
+    it('starts in the middle', () => near(follow(play(15360, 1e9, 1, 100), [4, 7], 15360), [21, 26]));
+});
+
+describe('notes to listen for', () => {
+    const note = (step: string, octave: number, staff: number, tie = '') =>
+        `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>4</duration>${tie && `<tie type="${tie}"/>`}<voice>${staff}</voice><type>whole</type><staff>${staff}</staff>${tie && `<notations><tied type="${tie}"/></notations>`}</note>`;
+    const back = '<backup><duration>4</duration></backup>';
+    const start = '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>';
+    const repeat = '<barline location="right"><repeat direction="backward"/></barline>';
+    const bars = [
+        start + note('C', 5, 1, 'start') + back + note('C', 3, 2),
+        note('C', 5, 1, 'stop') + back + note('G', 2, 2) + repeat,
+        note('E', 5, 1) + back + note('A', 2, 2)
+    ];
+    const xml = `<score-partwise><part-list><score-part id="P1"><part-name/></score-part></part-list><part id="P1">${bars.map((b, i) => `<measure number="${i + 1}">${b}</measure>`).join('')}</part></score-partwise>`;
+    const { xml: written, order } = unfold(xml);
+    const read = pieceOf(alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(written), new alphaTab.Settings()), order, 100);
+
+    it('joins tied notes and tells the hands apart', () => {
+        const notes = read.notes.map(n => [n.midi, n.start / 3840, n.end / 3840, n.hand]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+        expect(notes).toEqual([[48, 0, 1, 1], [72, 0, 2, 0], [43, 1, 2, 1], [48, 2, 3, 1], [72, 2, 4, 0], [43, 3, 4, 1], [45, 4, 5, 1], [76, 4, 5, 0]]);
+    });
+    it('knows where a repeat may be left out', () => expect(read.skips).toEqual([{ from: 2 * 3840, to: 4 * 3840 }]));
+});

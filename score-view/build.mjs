@@ -9,13 +9,12 @@ import { build } from 'esbuild';
 const here = dirname(fileURLToPath(import.meta.url));
 const alphaTab = dirname(createRequire(import.meta.url).resolve('@coderline/alphatab'));
 
+const options = { bundle: true, minify: true, write: false, format: 'iife', target: ['chrome100', 'safari16.4'] };
+// Listening runs in a worker, which needs a script of its own.
+const follower = await build({ ...options, entryPoints: [join(here, 'src/follow-worker.ts')] });
 const main = await build({
+    ...options,
     entryPoints: [join(here, 'src/main.ts')],
-    bundle: true,
-    minify: true,
-    write: false,
-    format: 'iife',
-    target: ['chrome100', 'safari16.4'],
     plugins: [
         {
             // alphaTab starts its workers from its own script, so it stays separate.
@@ -35,6 +34,7 @@ const parts = {
     ALPHATAB: inline(await readFile(join(alphaTab, 'alphaTab.min.js'), 'utf8')),
     SOUNDFONT: await base64('soundfont/sonivox.sf3'),
     FONT: await base64('font/Bravura.woff2'),
+    FOLLOWER: inline(follower.outputFiles[0].text),
     MAIN: inline(main.outputFiles[0].text)
 };
 let html = await readFile(join(here, 'src/index.html'), 'utf8');

@@ -1,4 +1,7 @@
 import * as alphaTab from '@coderline/alphatab';
+import { listen } from './listener';
+import { pieceOf } from './piece';
+import type { Heard } from './follower';
 import { makeSettings, soundFont } from './alphatab';
 import { $, send } from './page';
 import { defaultSettings, type PlaySettings } from './messages';
@@ -13,6 +16,8 @@ const controls = $('bar');
 const progress = $('progress').firstElementChild as HTMLElement;
 const playButton = $<HTMLButtonElement>('play');
 const layoutSelect = $<HTMLSelectElement>('layout');
+const followButton = $<HTMLButtonElement>('follow');
+const listening = $('listening');
 const seek = $<HTMLInputElement>('seek');
 const loopButton = $<HTMLButtonElement>('loop');
 const toggles = { sound: $<HTMLInputElement>('sound'), metronome: $<HTMLInputElement>('metronome'), countIn: $<HTMLInputElement>('countin') };
@@ -36,10 +41,13 @@ const state = {
     /** How many lines are on screen at once in lines layout. */
     slots: 2,
     /** For each bar shown, its number in the file, counted from 0. Repeats are written out, so these differ. */
-    order: [] as number[]
+    order: [] as number[],
+    /** Stops listening, while the score follows the player's own playing. */
+    stopListening: null as (() => void) | null
 };
 
 const settings = makeSettings();
+const audioSession = (navigator as { audioSession?: { type: string } }).audioSession;
 
 // ---------------------------------------------------------------- Clock
 
@@ -50,6 +58,11 @@ const clock = { tick: 0, at: 0, perMs: 0, running: false, shown: 0 };
 function currentTick(now: number): number {
     const target = clock.running ? clock.tick + (now - clock.at) * clock.perMs : clock.tick;
     const difference = target - clock.shown;
+    if (state.stopListening && Math.abs(difference) > 960) {
+        // The player went to another place: glide there, so that the eye can follow.
+        clock.shown += difference * Math.min(1, (now - lastFrame) / 120);
+        return clock.shown;
+    }
     // Large differences are real jumps (restart, new piece); small ones are drift.
     if (!clock.running || Math.abs(difference) > 960) clock.shown = target;
     else {
@@ -198,6 +211,7 @@ function showNumbers() {
 /** Shows a score, from the bar with the number "at" (counted from 0 as shown). */
 export function openScore(source: string, playSettings: PlaySettings, at = 0) {
     try {
+        stopFollowing();
         api.stop();
         const { xml, order } = unfold(source);
         state.order = order;
@@ -239,10 +253,71 @@ function applySound() {
 }
 
 function playPause() {
+    if (state.stopListening) return stopFollowing();
     if (!api.isReadyForPlayback || !state.timeline) return;
     if (clock.tick >= state.timeline.endTick - 1) api.tickPosition = 0;
     applySound();
     api.playPause();
+}
+
+// ------------------------------------------------------------- Following
+
+/** Sound takes about this long to reach the follower and to be recognised, in seconds. */
+const DELAY = 0.15;
+let followStart = 0;
+
+async function follow() {
+    if (!api.score || !state.timeline) return;
+    api.pause();
+    followButton.disabled = true;
+    // iPhones need to know that the page now also records.
+    if (audioSession) audioSession.type = 'play-and-record';
+    try {
+        followStart = clock.tick >= state.timeline.endTick - 960 ? 0 : (state.bars[barAt(clock.tick)]?.start ?? 0);
+        Object.assign(clock, { tick: followStart, running: false });
+        state.stopListening = await listen(pieceOf(api.score, state.order, tempo()), followStart, onHeard, stopFollowing);
+        // The user may have pressed Play while the phone asked for permission.
+        api.pause();
+        listening.textContent = 'Listening: start playing';
+        listening.classList.remove('unsure');
+        listening.hidden = false;
+        document.body.classList.add('playing');
+    } catch (error) {
+        stopFollowing();
+        const refused = error instanceof DOMException && error.name === 'NotAllowedError';
+        showHint(refused ? 'To follow you, the app needs the microphone. You can allow it in the phone’s settings.' : 'The microphone could not be started.');
+    }
+    followButton.disabled = false;
+}
+
+function onHeard({ tick, ticksPerSecond, certainty }: Heard) {
+    Object.assign(clock, { tick: tick + ticksPerSecond * DELAY, at: performance.now(), perMs: ticksPerSecond / 1000, running: true });
+    if (tick > followStart + 60) listening.textContent = 'Listening';
+    listening.classList.toggle('unsure', certainty < 0.3);
+}
+
+function stopFollowing() {
+    if (!state.stopListening) return;
+    state.stopListening();
+    state.stopListening = null;
+    if (audioSession) audioSession.type = 'playback';
+    listening.hidden = true;
+    document.body.classList.remove('playing');
+    // The next start, in either way, goes on from here.
+    clock.running = false;
+    clock.tick = Math.max(0, Math.min(clock.tick, state.bars.at(-1)?.start ?? 0));
+    api.tickPosition = clock.tick;
+}
+
+let hintTimer = 0;
+function showHint(text: string) {
+    listening.textContent = text;
+    listening.classList.add('unsure');
+    listening.hidden = false;
+    clearTimeout(hintTimer);
+    hintTimer = window.setTimeout(() => {
+        if (!state.stopListening) listening.hidden = true;
+    }, 6000);
 }
 
 function applyTempo() {
@@ -278,7 +353,7 @@ api.error.on(error => {
     message.textContent = `Something went wrong: ${error.message}`;
 });
 api.playerReady.on(() => {
-    playButton.disabled = seek.disabled = loopButton.disabled = false;
+    playButton.disabled = followButton.disabled = seek.disabled = loopButton.disabled = false;
     applySound();
 });
 api.midiLoaded.on(() => {
@@ -286,6 +361,7 @@ api.midiLoaded.on(() => {
     startAt = 0;
 });
 api.playerPositionChanged.on(e => {
+    if (state.stopListening) return;
     clock.tick = e.currentTick;
     clock.at = performance.now();
     clock.perMs = (e.modifiedTempo * 960) / 60000;
@@ -302,6 +378,11 @@ api.playerStateChanged.on(e => {
 
 stage.addEventListener('click', playPause);
 playButton.addEventListener('click', playPause);
+followButton.addEventListener('click', () => void follow());
+// Never listen while something else is on the screen.
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopFollowing();
+});
 $('restart').addEventListener('click', () => {
     api.stop();
     Object.assign(clock, { tick: 0, running: false });
@@ -365,7 +446,6 @@ window.addEventListener('resize', () => {
     }, 200);
 });
 // iPhones otherwise mute web audio when the silent switch is on.
-const audioSession = (navigator as { audioSession?: { type: string } }).audioSession;
 if (audioSession) audioSession.type = 'playback';
 
 Object.assign(window, { clefcatch: { api, state, clock } });

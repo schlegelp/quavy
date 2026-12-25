@@ -48,6 +48,8 @@ export function ScoreView({ onMessage }: ScoreViewProps) {
             originWhitelist={['*']}
             mediaPlaybackRequiresUserAction={false}
             allowsInlineMediaPlayback
+            // The page is our own, and iOS asks the user itself before the first use of the microphone.
+            mediaCapturePermissionGrantType="grant"
             scrollEnabled={false}
             overScrollMode="never"
             setSupportMultipleWindows={false}

@@ -14,7 +14,7 @@ Clefcatch is an open-source app for Android and iOS. You photograph your sheet m
 | Recognition on the phone, offline | Cloud recognition |
 | Check and correct the result | Full notation editor |
 | Library with search, tags and setlists | Sync between devices |
-| Scrolling at a set tempo, with optional sound | Following live playing by microphone |
+| Scrolling at a set tempo, with optional sound, or following a piano by microphone | Following other instruments |
 | Sharing files through the phone's share menu | Accounts, groups, public library |
 
 The app needs no account and no server.
@@ -83,7 +83,7 @@ Behaviour in both:
 
 **Photo mode** is the backup when recognition is poor. homr records roughly where each note sits on the photo, so the app can scroll the original image too, as long as the rhythm was read reasonably well.
 
-**Following live playing** comes after version 1. A melody instrument is a realistic first experiment; piano chords are much harder. Bluetooth page-turn pedals are a simpler hands-free option and should come first.
+**Following live playing** was planned for after version 1, but a first version for piano is built. See [below](#following-the-player-status-on-25-december-2026). Bluetooth page-turn pedals are a simpler hands-free option for noisy places.
 
 ## Sharing
 
@@ -186,6 +186,29 @@ The first version of the correction screen is built. It shows one bar at a time:
 - **Testing:** 81 automatic tests, and random button presses on nine scores in two browser engines. On a virtual Pixel, correcting, saving and going back were tried by hand.
 - **Still open:** this milestone is done when a typical page can be fixed faster than typing it in. That needs a trial by a real user.
 
+### Following the player: status on 25 December 2026
+
+"Follow me" in the player listens through the microphone and moves the score along with the playing. The sound is neither stored nor sent anywhere.
+
+**How it works.** The app knows which notes to expect. For every place in the piece and thirteen tempos it keeps a probability (a hidden Markov model). About 30 times per second it compares the new sound with what each place should sound like, and pays most attention to the start of notes. It allows for pauses, jumps to other bars, left-out repeats, and practising with one hand.
+
+**How well it works.** "Right" means that the marker is within one quarter note of the music.
+
+| Test recordings | Time in the right place |
+|---|---|
+| 88 real recordings: 22 pianists, four classical pieces ([Vienna 4x22](https://repo.mdw.ac.at/projects/IWK/the_vienna_4x22_piano_corpus/index.html)) | 98–100% |
+| Simulated: even playing | 99% |
+| Simulated: uneven tempo, some wrong notes, pauses | 99% |
+| Simulated: the same on a piano that is out of tune | 98% |
+| Simulated: many mistakes, pauses and restarts | 90%, back in place about 1.2 seconds after a restart |
+| Simulated: starting somewhere other than at the marked bar | 90% |
+| Simulated: one hand alone | 83% |
+
+- On the real recordings, 98.6–100% of the notes are followed to within two seconds. The best method in a [comparison from 2025](https://arxiv.org/abs/2510.10087) reached about 87% on the same collection. The two tests are not identical: ours adds a quiet second at the start and gives a rough tempo for each piece.
+- The simulated recordings use the example scores and scanned songs, played with samples of two pianos, with echo, noise and the uneven sound of a phone. The settings were chosen on about half of all recordings; the others gave similar results, except for one hand alone (71%).
+- **Weak point:** the left hand alone, when it keeps repeating the same few notes. The sound then fits several places.
+- **Still open:** a real phone on a real piano, singing or talking during playing, other instruments. Nothing of this has been tested on an iPhone.
+
 For test images that we may keep in the repository, [scan-bench](https://github.com/fermata-music/scan-bench) looks suitable: public-domain scans with checked transcriptions.
 
 ### Milestone 0: first recognition results
@@ -221,7 +244,7 @@ In rough order of priority:
 2. **F-Droid.** See below.
 3. **More instruments:** single-staff instruments first, then ensembles with a choice of which parts to show. Transposing instruments such as clarinet need separate handling of written and sounding pitch.
 4. **Lyrics and chord symbols.** These need text recognition, plus matching each word or chord to its note.
-5. **Following live playing** by microphone.
+5. **Following other instruments** by microphone. The first version is for piano.
 
 ### What F-Droid would take
 

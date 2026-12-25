@@ -20,6 +20,12 @@ body {
   position: absolute; z-index: 2; inset: 0; margin: 0; padding: 24px; display: grid; place-content: center;
   text-align: center; background: #fffdf8;
 }
+#listening {
+  position: absolute; z-index: 1; top: 8px; right: 8px; max-width: calc(100% - 16px); margin: 0; padding: 4px 10px; border-radius: 14px;
+  background: #f6f1e6; font-size: 13px; pointer-events: none;
+}
+#listening::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 4px; background: #d9480f; }
+#listening.unsure::before { background: #b9b09c; }
 #message:empty { display: none; }
 .at-surface > div { transition: opacity .25s; }
 #progress { height: 3px; background: #ece7db; }
@@ -41,12 +47,13 @@ button:disabled { opacity: .5; }
   .row { gap: 6px; }
   button.main { padding: 0 12px; }
   .stepper { gap: 0; }
-  select { flex: 1 1 40%; max-width: none; }
+  select { flex: 1 1 110px; max-width: none; }
+  #follow, #loop, #correct { flex: 1 1 28%; }
 }
 label { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
 #bar .wide { flex: 1 1 100%; flex-wrap: nowrap; }
 #seek { flex: 1; min-width: 0; margin: 0; height: 32px; accent-color: #d9480f; }
-#loop, #correct { padding: 0 12px; }
+#loop, #correct, #follow { padding: 0 12px; }
 #loop.on { border-color: #d9480f; color: #b03a0b; font-weight: 600; }
 
 body:not(.player) > :is(#stage, #progress, #bar), body:not(.correcting) > #editor { display: none; }

@@ -1,6 +1,6 @@
 # clefcatch
 
-An open-source app for Android and iOS that turns photos of sheet music into scores you can play from on a small screen. It is at an early stage: the player, the library and scanning work on Android. Mistakes in a scan can be corrected next to the photo. The iPhone version can't scan yet. See the [plan](PLAN.md).
+An open-source app for Android and iOS that turns photos of sheet music into scores you can play from on a small screen. It is at an early stage: the player, the library and scanning work on Android. The player can also listen to a piano and follow along. Mistakes in a scan can be corrected next to the photo. The iPhone version can't scan yet. See the [plan](PLAN.md).
 
 ## Try it without scanning
 
@@ -34,7 +34,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 The first build also compiles OpenCV, which takes several minutes. The app is about 200 MB, mostly models, and runs on phones with a 64-bit ARM processor. It is signed with a test key, which is fine for your own phone but not for a store.
 
-The app has no internet permission, so photos can't leave the phone unless you share them. For the same reason it takes no part in Android's own backup, so the library doesn't move to a new phone by itself.
+The app has no internet permission, so photos can't leave the phone unless you share them. The microphone is used only while the score follows your playing, and the sound is not stored. For the same reason it takes no part in Android's own backup, so the library doesn't move to a new phone by itself.
 
 ## Folders
 

@@ -11,6 +11,7 @@
 <main id="stage" aria-label="Score. Tap to play or pause.">
   <div id="score"></div>
   <div id="cursor" hidden></div>
+  <p id="listening" role="status" hidden></p>
 </main>
 <div id="progress"><div></div></div>
 <footer id="bar">
@@ -25,6 +26,7 @@
     <span class="stepper"><button id="smaller" aria-label="Smaller notes">−</button><output id="size">–</output><button id="larger" aria-label="Larger notes">+</button></span>
   </div>
   <div class="row">
+    <button id="follow" disabled>Follow me</button>
     <button id="loop" disabled>Loop</button>
     <button id="correct">Correct</button>
     <select id="layout" aria-label="Layout">
@@ -90,6 +92,7 @@
 <script id="alphatab">/*ALPHATAB*/</script>
 <script id="soundfont" type="text/plain">/*SOUNDFONT*/</script>
 <script id="font" type="text/plain">/*FONT*/</script>
+<script id="follower" type="text/plain">/*FOLLOWER*/</script>
 <script>/*MAIN*/</script>
 </body>
 </html>
