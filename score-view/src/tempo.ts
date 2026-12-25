@@ -10,12 +10,19 @@ import { all, textOf } from './xml';
  */
 export function suggestTempo(bars: Element[][], mark = ''): number | null {
     const first = bars.map(measures => measures[0]);
-    const has = (name: string, test: (el: Element) => boolean) => first.some(m => all(m, name).some(test));
-    if (has('sound', el => Number(el.getAttribute('tempo')) > 0) || has('metronome', el => Number.parseFloat(textOf(el, 'per-minute')) > 0)) return null;
-    const words = first.flatMap(m => all(m, 'words')).map(el => el.textContent);
-    // Such as "ca. 76", which alphaTab does not understand.
-    const numbers = first.flatMap(m => all(m, 'per-minute')).map(el => `= ${el.textContent}`);
-    return startTempo(mark || [...words, ...numbers].join(' '), readTime(stateAtStart(bars[0][0])), busyness(bars));
+    const find = (name: string) => first.flatMap(m => all(m, name));
+    const sounds = find('sound').filter(el => Number(el.getAttribute('tempo')) > 0);
+    const metronomes = find('metronome');
+    if (sounds.some(el => el.parentElement!.tagName === 'direction') || metronomes.some(el => Number.parseFloat(textOf(el, 'per-minute')) > 0)) return null;
+    // alphaTab only follows a tempo inside a direction, and does not understand "ca. 76".
+    if (sounds.length) return Number(sounds[0].getAttribute('tempo'));
+    for (const el of metronomes) {
+        const number = Number(/\d{2,3}/.exec(textOf(el, 'per-minute'))?.[0]);
+        const quarters = { whole: 4, half: 2, quarter: 1, eighth: 0.5 }[textOf(el, 'beat-unit')];
+        if (number && quarters) return Math.round(number * quarters * (2 - 0.5 ** all(el, 'beat-unit-dot').length));
+    }
+    const words = find('words').map(el => el.textContent).join(' ');
+    return startTempo(mark || words, readTime(stateAtStart(bars[0][0])), busyness(bars));
 }
 
 /** How many notes begin during a quarter note, in the busier bars. Notes at the same time count once. */

@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { engine, type Heading } from '../modules/clefcatch-engine';
 import { messageOf, tell } from './dialogs';
 import { namesIn, tempoMarkIn } from './heading';
-import { allPieces, changePiece, changeUntilClosed, changeScan, finishScan, nameScan, photosOf, type Piece } from './library';
+import { allPieces, changePiece, changeUntilClosed, changeScan, findPiece, finishScan, nameScan, photosOf, type Piece } from './library';
 
 /** The piece being read now, and how much of it is done, from 0 to 1. */
 let current: { id: string; share: number } | null = null;
@@ -94,19 +94,18 @@ let looking: string | null = null;
 
 /** Takes some seconds, because the reading is stopped after the text above the first staff. Returns false if the phone is full. */
 async function lookForMark({ id, title, instrument, scan }: Piece): Promise<boolean> {
-    const current = () => allPieces().find(p => p.id === id);
     looking = id;
     try {
         changeScan(id, { searches: (scan!.searches ?? 0) + 1 });
         if (!scan!.turns) {
             const turns: number[] = [];
-            for (const { uri } of photosOf(current()!)) turns.push((await engine!.isSideways(uri).catch(() => false)) ? 3 : 0);
+            for (const { uri } of photosOf(findPiece(id)!)) turns.push((await engine!.isSideways(uri).catch(() => false)) ? 3 : 0);
             changeScan(id, { turns });
         }
-        const piece = current();
+        const piece = findPiece(id);
         // It ends with an error when it is stopped, and also if there is something wrong with the photo.
         if (piece) await engine!.read(photosOf(piece).slice(0, 1), title, hasStrings(instrument)).catch(() => {});
-        if (current()?.scan?.mark === undefined) changeScan(id, { mark: '' });
+        if (findPiece(id)?.scan?.mark === undefined) changeScan(id, { mark: '' });
         return true;
     } catch {
         return false;
@@ -122,7 +121,7 @@ async function read(piece: Piece) {
     const strings = hasStrings(piece.instrument);
     /** The user can choose another instrument meanwhile. Then the photos are read once more. */
     const isOutdated = () => {
-        const now = allPieces().find(p => p.id === id);
+        const now = findPiece(id);
         return !!now && hasStrings(now.instrument) !== strings;
     };
     try {

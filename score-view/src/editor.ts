@@ -60,7 +60,8 @@ export function openEditor(message: Extract<ToView, { type: 'correct' }>) {
 export function changeLook({ shown }: LookState) {
     applyLook(settings, shown);
     api.updateSettings();
-    refresh();
+    // It may have failed to open.
+    if (score) refresh();
 }
 
 // ------------------------------------------------------------------- Showing

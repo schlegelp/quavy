@@ -101,5 +101,6 @@ describe('speed mark above the music', () => {
     });
     it('can be the title itself', () => {
         expect(mark(['Largo', 27, 9, 3])).toBe('Largo');
+        expect(mark(['Waltz', 27, 12, 3], ['of the Flowers', 20, 8, 3])).toBe('');
     });
 });

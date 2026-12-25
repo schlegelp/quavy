@@ -3,7 +3,7 @@
  * survive if the list of collections is lost. The list is for empty ones, and
  * for the order of the pieces.
  */
-import { allPieces, byTitle, changePiece, type Piece, plain, usePieces } from './library';
+import { allPieces, byTitle, changePiece, findPiece, type Piece, plain, usePieces } from './library';
 import { storage } from './storage';
 import { createStore } from './store';
 
@@ -93,7 +93,7 @@ export function addCollection(wanted: string): string {
 
 /** The order is left alone: a new piece comes last by itself, and one that comes back finds its old place. */
 export function putInCollection(id: string, name: string, isIn: boolean) {
-    const others = allPieces().find(p => p.id === id)?.collections.filter(n => n !== name) ?? [];
+    const others = findPiece(id)?.collections.filter(n => n !== name) ?? [];
     changePiece(id, { collections: isIn ? [...others, name] : others });
 }
 

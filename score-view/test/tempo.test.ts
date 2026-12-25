@@ -63,6 +63,10 @@ describe('the tempo of a score', () => {
         const number = (text: string) => unfold(score(`<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${text}</per-minute></metronome></direction-type></direction>`)).tempo;
         // alphaTab understands the first one itself.
         expect([number('76-80'), number('ca. 76')]).toEqual([null, 76]);
+        const half = '<direction><direction-type><metronome><beat-unit>half</beat-unit><per-minute>ca. 60</per-minute></metronome></direction-type></direction>';
+        expect(unfold(score(half)).tempo).toBe(120);
+        // Outside a direction, alphaTab does not see it.
+        expect(unfold(score('<sound tempo="72"/>')).tempo).toBe(72);
     });
     it('follows the page, or else the words in the score', () => {
         expect(unfold(score(words('Adagio')), 'Moderately').tempo).toBe(94);

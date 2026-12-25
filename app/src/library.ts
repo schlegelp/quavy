@@ -60,6 +60,8 @@ export const usePiece = (id: string) => usePieces()?.find(p => p.id === id);
 
 export const allPieces = (): readonly Piece[] => pieces.get() ?? [];
 
+export const findPiece = (id: string) => allPieces().find(p => p.id === id);
+
 const folder = (id: string) => `library/${id}`;
 const photoPath = (id: string, page: number) => `${folder(id)}/photo-${page}.jpg`;
 const text = (data: Uint8Array) => new TextDecoder().decode(data);
@@ -139,14 +141,14 @@ export async function addScan(photos: Photo[], details: Partial<Names> & Pick<De
 
 /** Fills in what was found on the page. What the user has typed always stays, also an empty composer. */
 export function nameScan(id: string, names: Names) {
-    const { automatic = [] } = allPieces().find(p => p.id === id) ?? {};
+    const { automatic = [] } = findPiece(id) ?? {};
     const found = automatic.filter(name => names[name]);
     if (found.length) changePiece(id, { ...Object.fromEntries(found.map(name => [name, names[name]])), automatic });
 }
 
 /** For what is found out about a scan after it was added. */
 export function changeScan(id: string, changes: Partial<NonNullable<Details['scan']>>) {
-    const scan = allPieces().find(p => p.id === id)?.scan;
+    const scan = findPiece(id)?.scan;
     if (scan) changePiece(id, { scan: { ...scan, ...changes } });
 }
 
@@ -159,7 +161,7 @@ export const lastInstrument = (): Instrument =>
 
 /** Adds the score to a scanned piece, unless the user has deleted the piece meanwhile. */
 export function finishScan(id: string, { musicXml, ...result }: Reading) {
-    const piece = allPieces().find(p => p.id === id);
+    const piece = findPiece(id);
     if (!piece?.scan) return;
     // From an earlier reading of the same photos.
     storage.removeFile(`${folder(id)}/original.mxl`);
@@ -168,7 +170,7 @@ export function finishScan(id: string, { musicXml, ...result }: Reading) {
 }
 
 export function changePiece(id: string, changes: Partial<Details>) {
-    const piece = allPieces().find(p => p.id === id);
+    const piece = findPiece(id);
     if (!piece) return;
     changes = { automatic: piece.automatic?.filter(name => !(name in changes)), ...changes };
     save({ ...piece, ...changes });
@@ -208,7 +210,7 @@ function inTurn<T>(action: () => Promise<T>): Promise<T> {
 /** Saves a corrected score. The first time, the uncorrected one is kept as original.mxl. */
 export const saveScore = (id: string, xml: string) =>
     inTurn(async () => {
-        const piece = allPieces().find(p => p.id === id);
+        const piece = findPiece(id);
         if (!piece) return;
         if (!piece.corrected) {
             const original = `${folder(id)}/original.mxl`;

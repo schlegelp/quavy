@@ -78,7 +78,8 @@ export function tempoMarkIn(heading: Heading): string {
     const isMark = (r: TextLine) => r.left < 0.35 * width && r.above < 0.13 * width && r.height < 0.052 * width && isTempoMark(r.text);
     const marks = rows.filter(r => r.confidence >= CERTAIN && !title.includes(r) && !creditsIn(r.text).length && isMark(r));
     // Some pieces have no other name than their speed.
-    return (marks.length ? marks : title.filter(r => isOnlyTempoMark(r.text))).map(r => r.text).join(' ');
+    const textOf = (some: TextLine[]) => some.map(r => r.text).join(' ');
+    return textOf(marks) || (isOnlyTempoMark(textOf(title)) ? textOf(title) : '');
 }
 
 export function namesIn(heading: Heading): Names {

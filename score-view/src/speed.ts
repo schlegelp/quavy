@@ -54,9 +54,11 @@ const wordsIn = (mark: string) => mark.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').ma
 /** Whether a text above the music says something about the speed. */
 export const isTempoMark = (text: string) => numberIn(text) !== null || wordsIn(text).length > 0;
 
-/** Whether there is nothing else in the text, as in the title "Allegro moderato, Op. 5 No. 2". */
-export const isOnlyTempoMark = (text: string) =>
-    wordsIn(text).length > 0 && !/\p{L}/u.test(text.replace(word, '').replace(VERY, '').replace(new RegExp(whole('non|ma|troppo|con|e|op|opus|no|nr|in|[a-h]|minor|major|dur|moll'), 'giu'), ''));
+/** What can stand beside a speed in a title, as in "Allegro moderato in C major, Op. 5 No. 2". */
+const BESIDE = new RegExp(whole('very|molto|sehr|très|tres|assai|muy|non|ma|troppo|con|e|op|opus|no|nr|in|[a-h]|minor|major|dur|moll'), 'giu');
+
+/** Whether the text says nothing but a speed. */
+export const isOnlyTempoMark = (text: string) => wordsIn(text).length > 0 && !/\p{L}/u.test(text.replace(word, '').replace(BESIDE, ''));
 
 /** How many quarter notes one beat lasts. */
 function beatOf({ beats, beatType }: Meter): number {
