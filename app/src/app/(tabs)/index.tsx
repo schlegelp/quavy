@@ -8,6 +8,7 @@ import { Button } from '../../Button';
 import { messageOf, tell } from '../../dialogs';
 import { addExamples } from '../../examples';
 import { instrumentNames, instruments } from '../../InstrumentField';
+import { FoldingBar, type FoldingHandle } from '../../FoldingBar';
 import { InstrumentFilter } from '../../InstrumentFilter';
 import { type Piece, recentlyPlayed, search, usePieces } from '../../library';
 import { PieceList } from '../../PieceList';
@@ -27,6 +28,9 @@ export default function Library() {
     const [query, setQuery] = useState('');
     const [wanted, setWanted] = useState<Instrument | null>(null);
     const list = useRef<FlatList<Piece>>(null);
+    const bar = useRef<FoldingHandle>(null);
+    // About right, until it is measured.
+    const [barHeight, setBarHeight] = useState(120);
 
     if (!pieces) return null;
     if (!pieces.length) {
@@ -57,19 +61,10 @@ export default function Library() {
     };
     return (
         <View style={styles.screen}>
-            <SearchField value={query} onChange={setQuery} placeholder="Search title, composer or collection" />
-            {known.length > 1 && (
-                <InstrumentFilter
-                    instruments={known}
-                    value={instrument}
-                    onChange={next => {
-                        setWanted(next);
-                        goToTop();
-                    }}
-                />
-            )}
             <PieceList
                 ref={list}
+                top={barHeight}
+                onScroll={event => bar.current?.onScroll(event)}
                 pieces={search(shown, query)}
                 empty={instrument ? `Nothing found for ${instrumentNames[instrument].toLowerCase()}.` : 'Nothing found.'}
                 header={
@@ -82,6 +77,19 @@ export default function Library() {
                     ) : undefined
                 }
             />
+            <FoldingBar ref={bar} height={barHeight} onHeight={setBarHeight}>
+                <SearchField value={query} onChange={setQuery} placeholder="Search title, composer or collection" />
+                {known.length > 1 && (
+                    <InstrumentFilter
+                        instruments={known}
+                        value={instrument}
+                        onChange={next => {
+                            setWanted(next);
+                            goToTop();
+                        }}
+                    />
+                )}
+            </FoldingBar>
             <AddMenu
                 label="Add sheet music"
                 choices={[
@@ -94,7 +102,7 @@ export default function Library() {
 }
 
 const useStyles = makeStyles(colours => ({
-    screen: { flex: 1 },
+    screen: { flex: 1, overflow: 'hidden' },
     empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 32 },
     hint: { fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center', maxWidth: 420 },
     heading: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, fontSize: 14, fontWeight: '600', color: colours.quiet }

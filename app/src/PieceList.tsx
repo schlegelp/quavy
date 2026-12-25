@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { memo, type ReactElement, type Ref, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, type FlatListProps, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ADD_BUTTON_SPACE } from './AddMenu';
 import { attempt } from './dialogs';
 import { Icon } from './Icon';
@@ -22,16 +22,21 @@ interface Props {
     isNumbered?: boolean;
     header?: ReactElement;
     footer?: ReactElement;
+    /** Room at the top, for something that lies above the list. */
+    top?: number;
+    onScroll?: FlatListProps<Piece>['onScroll'];
 }
 
-export function PieceList({ ref, pieces, empty, isNumbered, header, footer }: Props) {
+export function PieceList({ ref, pieces, empty, isNumbered, header, footer, top, onScroll }: Props) {
     const texts = useTexts();
     const [menu, setMenu] = useState<OpenMenu | null>(null);
     return (
         <>
             <FlatList
                 ref={ref}
-                contentContainerStyle={{ paddingBottom: ADD_BUTTON_SPACE }}
+                contentContainerStyle={{ paddingTop: top, paddingBottom: ADD_BUTTON_SPACE }}
+                onScroll={onScroll}
+                scrollEventThrottle={16}
                 data={pieces}
                 keyExtractor={piece => piece.id}
                 keyboardShouldPersistTaps="handled"
