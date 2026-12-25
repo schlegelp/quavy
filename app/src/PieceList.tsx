@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
-import { memo, type ReactElement, type Ref } from 'react';
+import { memo, type ReactElement, type Ref, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ADD_BUTTON_SPACE } from './AddMenu';
 import { attempt } from './dialogs';
 import { Icon } from './Icon';
 import { instrumentNames } from './InstrumentField';
 import { changePiece, isNew, type Piece } from './library';
+import { type OpenMenu, PieceMenu } from './PieceMenu';
 import { ReadingStatus } from './ReadingStatus';
 import { makeStyles, useColours, useTexts } from './theme';
 
@@ -25,23 +26,27 @@ interface Props {
 
 export function PieceList({ ref, pieces, empty, isNumbered, header, footer }: Props) {
     const texts = useTexts();
+    const [menu, setMenu] = useState<OpenMenu | null>(null);
     return (
-        <FlatList
-            ref={ref}
-            contentContainerStyle={{ paddingBottom: ADD_BUTTON_SPACE }}
-            data={pieces}
-            keyExtractor={piece => piece.id}
-            keyboardShouldPersistTaps="handled"
-            ListHeaderComponent={header}
-            ListFooterComponent={footer}
-            ListEmptyComponent={<Text style={texts.empty}>{empty}</Text>}
-            renderItem={({ item, index }) => <Row piece={item} number={isNumbered ? index + 1 : undefined} />}
-        />
+        <>
+            <FlatList
+                ref={ref}
+                contentContainerStyle={{ paddingBottom: ADD_BUTTON_SPACE }}
+                data={pieces}
+                keyExtractor={piece => piece.id}
+                keyboardShouldPersistTaps="handled"
+                ListHeaderComponent={header}
+                ListFooterComponent={footer}
+                ListEmptyComponent={<Text style={texts.empty}>{empty}</Text>}
+                renderItem={({ item, index }) => <Row piece={item} number={isNumbered ? index + 1 : undefined} onMenu={setMenu} />}
+            />
+            {menu && <PieceMenu {...menu} onClose={() => setMenu(null)} />}
+        </>
     );
 }
 
 /** Drawn again only when its own piece changes, not with every change in the library. */
-const Row = memo(function Row({ piece, number }: { piece: Piece; number?: number }) {
+const Row = memo(function Row({ piece, number, onMenu }: { piece: Piece; number?: number; onMenu(menu: OpenMenu): void }) {
     const styles = useStyles();
     const colours = useColours();
     const texts = useTexts();
@@ -74,9 +79,9 @@ const Row = memo(function Row({ piece, number }: { piece: Piece; number?: number
             </Pressable>
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Details of ${title}`}
+                accessibilityLabel={`More for ${title}`}
                 style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-                onPress={() => router.push({ pathname: '/details/[id]', params: { id } })}
+                onPress={({ nativeEvent }) => onMenu({ piece, y: nativeEvent.pageY })}
             >
                 <Text style={styles.dots}>⋯</Text>
             </Pressable>

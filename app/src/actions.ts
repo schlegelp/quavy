@@ -1,8 +1,9 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
-import { ask, messageOf, tell } from './dialogs';
-import { addScore, fileNameFor, type Piece, readScoreFile } from './library';
+import { ask, attempt, messageOf, tell } from './dialogs';
+import { addScore, fileNameFor, type Piece, readScoreFile, removePiece } from './library';
+import { stopReading } from './reader';
 import { openFiles } from './received';
 import { shareFile, storage } from './storage';
 
@@ -42,4 +43,9 @@ export async function sharePiece(piece: Piece): Promise<void> {
     } catch (error) {
         await tell('Could not share', messageOf(error));
     }
+}
+
+export async function deletePiece({ id, title }: Piece): Promise<void> {
+    if (!(await ask('Delete this piece?', `“${title}” will be removed from this phone.`, 'Delete', true))) return;
+    if (attempt('Could not delete the piece', () => removePiece(id))) stopReading(id);
 }

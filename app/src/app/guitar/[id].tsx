@@ -66,7 +66,7 @@ export default function ArrangeForGuitar() {
     const add = () =>
         attempt('Could not add the arrangement', () => {
             const { id } = addVersion(piece!, `${piece!.title} (guitar)`, 'guitar', arrangement!.xml, settings.current.tempo);
-            // The way back from the player leads to the details, not to this screen.
+            // The way back from the player leads to the list, not to this screen.
             router.replace({ pathname: '/piece/[id]', params: { id } });
         });
 

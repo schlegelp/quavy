@@ -210,7 +210,7 @@ Ten first pages of classical guitar music by different composers (Mutopia, clean
 
 ### Arranging piano music for guitar: status on 25 December 2026
 
-The button "Arrange for guitar" in the details of a piano piece opens a screen with a preview that can be played. The result is kept as a new piece, and the original stays as it is.
+"Arrange for guitar" in the menu of a piano piece opens a screen with a preview that can be played. The result is kept as a new piece, and the original stays as it is.
 
 - **Which notes:** the melody always stays. The bass comes next, moved up an octave where the guitar has no such low notes. A low left hand moves up bar by bar, so that broken chords keep their shape. Other notes fill the space only if one hand can hold them together with the long notes.
 - **Simple version:** the melody, and bass notes in place of chords and broken chords.
@@ -308,7 +308,7 @@ The receiver has to accept. None of the pages says that tapping needs the intern
 
 **How it would work for the user**
 
-1. **Give.** Tap Share in the player or in the details, then hold the phones together or choose the other phone. A short hint explains this the first time, next to the copyright reminder.
+1. **Give.** Tap Share in the menu of a piece, or later in the player, then hold the phones together or choose the other phone. A short hint explains this the first time, next to the copyright reminder.
 2. **Accept.** The other person accepts the file and taps it. On Android it is in Downloads, in the folder "Quick Share".
 3. **Add.** Clefcatch opens and shows title, composer and instrument, with the buttons "Add to library" and "Cancel". If the same piece is already there, it offers to open that one, or to keep both.
 

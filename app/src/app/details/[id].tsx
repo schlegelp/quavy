@@ -2,16 +2,16 @@ import { hasStrings } from '@clefcatch/score-view/messages';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { goBack, sharePiece } from '../../actions';
+import { goBack } from '../../actions';
 import { Button } from '../../Button';
 import { Chip, ChipField } from '../../Chip';
 import { addCollection, useCollections } from '../../collections';
 import { ask, attempt, messageOf, tell } from '../../dialogs';
 import { InstrumentField } from '../../InstrumentField';
-import { changePiece, type Piece, removePiece, restoreOriginal, usePiece } from '../../library';
+import { changePiece, type Piece, restoreOriginal, usePiece } from '../../library';
 import { NameDialog } from '../../NameDialog';
 import { PhotoPreview } from '../../PhotoPreview';
-import { readAgain, stopReading } from '../../reader';
+import { readAgain } from '../../reader';
 import { ReadingStatus } from '../../ReadingStatus';
 import { usePagePadding, useTexts } from '../../theme';
 
@@ -61,13 +61,6 @@ function Form({ piece }: { piece: Piece }) {
             await tell('Could not undo the corrections', messageOf(error));
         }
     };
-    const remove = async () => {
-        if (await ask('Delete this piece?', `“${piece.title}” will be removed from this phone.`, 'Delete', true)) {
-            removePiece(piece.id);
-            stopReading(piece.id);
-            goBack();
-        }
-    };
 
     return (
         <ScrollView
@@ -103,10 +96,7 @@ function Form({ piece }: { piece: Piece }) {
                 </>
             )}
             {!piece.unread && <Button label="Correct the notes" onPress={() => router.push({ pathname: '/correct/[id]', params: { id: piece.id } })} />}
-            {!piece.unread && instrument === 'piano' && <Button label="Arrange for guitar" onPress={() => saveAnd(() => router.push({ pathname: '/guitar/[id]', params: { id: piece.id } }))} />}
             {piece.corrected && <Button label="Undo all corrections" onPress={() => void restore()} />}
-            {!piece.unread && <Button label="Share as MusicXML" onPress={() => void sharePiece(piece)} />}
-            <Button kind="danger" label="Delete" onPress={() => void remove()} />
             {piece.scan?.seconds !== undefined && (
                 <Text style={texts.quiet}>
                     Read from {piece.scan.photos} {piece.scan.photos === 1 ? 'photo' : 'photos'} in {Math.round(piece.scan.seconds)} seconds, using up
