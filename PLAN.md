@@ -278,7 +278,7 @@ Step 4 comes before step 5 because even a good reader makes mistakes, and becaus
 
 ### Sharing from phone to phone: draft plan
 
-Status on 25 December 2026: the app can open received pieces on Android, which is the first half of step 1. It is tested on a virtual phone only. The other steps are a draft.
+Status on 25 December 2026: step 1 is done. The app can open received pieces on Android, and sharing works between two real Android phones. The other steps are a draft.
 
 **Goal.** Two people sit next to each other, and one gives the other a piece, without an account, a server or a cable. The piece arrives with its title, composer, instrument and speed, and is ready to play.
 
@@ -305,7 +305,7 @@ The receiver has to accept. None of the pages says that tapping needs the intern
 
 - **Receiving on Android 16 (virtual phone).** Android does not know music files and labels `.mxl` and `.musicxml` as "unknown type". Clefcatch therefore registers for unknown files. It is then offered under "Open with" when a music file is tapped in Downloads, and in the Share menu of other apps. The price is that it is also offered for other unknown files, and then says that they are not a score.
 - **Size.** Pieces are tiny. The six examples have 2 to 14 KB, and a typical scanned page about 3 KB. This makes QR codes possible, see step 5.
-- **Not tested:** real tapping, which needs two phones, and anything on an iPhone.
+- **Not tested:** anything on an iPhone.
 
 **How it would work for the user**
 
