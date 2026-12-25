@@ -1,3 +1,4 @@
+import { defaultSettings } from '@clefcatch/score-view/messages';
 import { writeMxl } from '@clefcatch/score-view/musicxml';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -58,13 +59,13 @@ describe('library', () => {
     });
     it('keeps an arrangement as a new piece, and leaves the original as it is', async () => {
         const original = library.addPiece(file('Aria', 'Bach'), 'x.mxl', ['Slow']);
-        const added = library.addVersion(original, 'Aria (guitar)', 'guitar', xml('Aria'), 70);
+        const added = library.addVersion(original, 'Aria (guitar)', 'guitar', xml('Aria'), { ...defaultSettings, tempo: 70, strings: 'steel' });
         await restart();
         await library.loadLibrary();
         expect(library.allPieces()).toHaveLength(2);
         expect(library.findPiece(original.id)).toEqual(original);
         expect(await library.readScore(original.id)).toBe(xml('Aria', 'Bach'));
-        expect(library.findPiece(added.id)).toMatchObject({ title: 'Aria (guitar)', composer: 'Bach', instrument: 'guitar', collections: ['Slow'], settings: { tempo: 70 } });
+        expect(library.findPiece(added.id)).toMatchObject({ title: 'Aria (guitar)', composer: 'Bach', instrument: 'guitar', collections: ['Slow'], settings: { tempo: 70, strings: 'steel' } });
     });
     it('uses the file name when the score has no title', async () => {
         const { addPiece } = library;

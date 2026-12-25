@@ -68,7 +68,7 @@ body {
 .choice { display: inline-flex; border-radius: 22px; background: var(--card); }
 #bar .choice button { min-height: 44px; padding: 0 14px; border-radius: 22px; }
 #bar .choice [aria-checked=true] { background: var(--tint); color: var(--onTint); font-weight: 600; }
-.chips { display: inline-flex; gap: 6px; }
+.chips { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .chips input { position: absolute; opacity: 0; }
 .chips label span { display: grid; place-content: center; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--card); }
 .chips input:checked + span { background: var(--tint); color: var(--onTint); font-weight: 600; }
@@ -104,8 +104,9 @@ body {
 .chording :is(.transport, .actions) { display: none; }
 body.playing #bar { display: none; }
 /* Before an arrangement is kept: only what is needed to listen to it. */
-.preview :is(#close, #favourite, #options), .preview:not(.strummed) .actions, .preview .actions button:not(#change-chords) { display: none; }
+.preview :is(#close, #favourite, #follow, #loop, #correct), .preview .option:not(#strings-option, #play-option), .preview:not(.strummed) #play-option, .preview .chips label:not(#melody-option) { display: none; }
 .preview .actions { grid-template-columns: 1fr; }
+.preview.strummed .actions { grid-template-columns: 2fr 1fr; }
 .preview #seek { margin-left: 4px; }
 button, select { font: inherit; color: inherit; min-height: 40px; min-width: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 select { max-width: 150px; }

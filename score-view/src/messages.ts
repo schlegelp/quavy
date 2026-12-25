@@ -6,12 +6,18 @@ export type StringInstrument = 'guitar' | 'ukulele';
 export type Instrument = 'piano' | StringInstrument;
 export const hasStrings = (instrument: Instrument): instrument is StringInstrument => instrument !== 'piano';
 
+export type Strings = 'nylon' | 'steel';
+
 export interface PlaySettings {
     /** Quarter notes per minute, or null as long as the user has not chosen one. */
     tempo: number | null;
     layout: 'auto' | 'ribbon' | 'lines';
     /** Only for instruments with strings. Missing in settings from before there were any. */
     staves?: 'both' | 'notes' | 'tablature';
+    /** The sound of guitar and ukulele, or missing as long as the user has not chosen one. */
+    strings?: Strings;
+    /** False if only the chords are heard in a piece to strum. */
+    melody?: boolean;
     /** Note size for each layout; 1 is alphaTab's normal size. */
     zoom: { ribbon: number; lines: number };
     sound: boolean;

@@ -197,7 +197,7 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 
 | Step | State |
 |---|---|
-| Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. The lists show an icon for it. There is no ukulele sound, so it uses the nylon guitar |
+| Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. The lists show an icon for it. The user can choose nylon or steel strings. There is no ukulele sound, so it uses those of a guitar |
 | Tablature worked out from the notes, shown below them or alone | Built. Positions printed in an imported file are kept |
 | Arranging piano music for guitar or ukulele, as a new piece | First version built: melody and bass, as full as one hand can hold, or chords to strum, in the original or an easier key. See [below](#arranging-piano-music-for-guitar-and-ukulele-status-on-25-december-2026) |
 | Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on 60 clean or drawn pages, some altered to look like photos |
@@ -228,6 +228,7 @@ The third version of an arrangement has two parts: chords to strum, with their n
 - **How to hold them:** a table of the usual shapes. Some can move up the neck as barre chords, and the easiest one is taken. Tests check that each has only notes of its chord.
 - **Patterns:** once per chord, every beat, a light one, and a folk pattern (a waltz in 3/4). They adapt to the time signature. A new chord always gets a stroke down.
 - **Changing chords:** a tap on a chord opens buttons for its root and kind, for any beat, both in the preview and in the saved piece. The pattern can be changed there too.
+- **Sound:** steel strings for the chords and a piano for the melody, about equally loud, so that they can be told apart. The melody can be switched off, and nylon strings can be chosen.
 - **In the file:** plain MusicXML with chord names, diagrams and strokes, so that other programs can read it. A field with the name of the pattern tells Clefcatch how to write the strummed part again after a change.
 - **Not yet:** reading printed chord names from photos, lyrics, patterns of one's own, a capo, and other shapes for a chord. No guitarist has judged the results yet, and "Follow me" has not been tried with strumming.
 

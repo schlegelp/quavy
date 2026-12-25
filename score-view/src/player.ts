@@ -7,8 +7,8 @@ import { pieceOf } from './piece';
 import type { Heard } from './follower';
 import { applyLook, makeSettings, setStartTempo, soundFont } from './alphatab';
 import { $, audioSession, send } from './page';
-import { type Arrangement, defaultSettings, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strumming, type ToView } from './messages';
-import { addStrings, setInstrument, setStrumming } from './strings';
+import { type Arrangement, defaultSettings, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
+import { addStrings, setInstrument, setStringSound, setStrumming } from './strings';
 import { readStrumming, strumAgain } from './strum';
 import { Timeline } from './timeline';
 import { unfold } from './unfold';
@@ -26,7 +26,7 @@ const favouriteButton = $('favourite');
 const seek = $<HTMLInputElement>('seek');
 const loopButton = $<HTMLButtonElement>('loop');
 const settingsButton = $('settings');
-const toggles = { sound: $<HTMLInputElement>('sound'), metronome: $<HTMLInputElement>('metronome'), countIn: $<HTMLInputElement>('countin') };
+const toggles = { sound: $<HTMLInputElement>('sound'), metronome: $<HTMLInputElement>('metronome'), countIn: $<HTMLInputElement>('countin'), melody: $<HTMLInputElement>('melody') };
 
 /** A row of buttons of which one is chosen. Returns a function that shows the choice. */
 function makeChoice<T extends string>(id: string, onChange: (value: T) => void) {
@@ -306,6 +306,12 @@ function show(what: typeof opened, tick?: number) {
         state.instrument = instrument;
         state.strumming = hasStrings(instrument) ? readStrumming(source) : null;
         if (state.strumming) setStrumming(score);
+        // Strummed on steel, the chords stand out from the piano.
+        const strings = playSettings.strings ?? (state.strumming ? 'steel' : 'nylon');
+        if (hasStrings(instrument)) setStringSound(score, strings, !!state.strumming);
+        showStrings(strings);
+        $('strings-option').hidden = !hasStrings(instrument);
+        $('melody-option').hidden = !state.strumming;
         document.body.classList.toggle('strummed', !!state.strumming);
         $('change-chords').hidden = !state.strumming;
         // The preview has more room for it, and the user does not know it yet.
@@ -326,7 +332,7 @@ function show(what: typeof opened, tick?: number) {
         showLayout(playSettings.layout);
         showOptions(false);
         if (tick === undefined) openPanel(false);
-        for (const key of toggleNames) toggles[key].checked = playSettings[key];
+        for (const key of toggleNames) toggles[key].checked = playSettings[key] ?? true;
         applyTempo();
         const start = tick ?? state.bars[at]?.start ?? 0;
         Object.assign(clock, { tick: start, shown: start, running: false });
@@ -404,11 +410,12 @@ function tappedBeat({ target, clientX, clientY }: MouseEvent): number | null {
 
 // ---------------------------------------------------------------- Player
 
-const toggleNames = ['sound', 'metronome', 'countIn'] as const;
+const toggleNames = ['sound', 'metronome', 'countIn', 'melody'] as const;
 
 function applySound() {
     if (!api.score) return;
     api.changeTrackVolume(api.score.tracks, state.settings.sound ? 1 : 0);
+    if (state.strumming && state.settings.melody === false) api.changeTrackVolume(api.score.tracks.slice(1), 0);
     api.metronomeVolume = state.settings.metronome ? 1 : 0;
     api.countInVolume = state.settings.countIn ? 1 : 0;
 }
@@ -525,6 +532,8 @@ api.playerReady.on(() => {
 api.midiLoaded.on(() => {
     const start = startAt;
     startAt = 0;
+    // The player forgets it when it loads the notes again. This goes to the start of the loop.
+    if (state.loop && state.loop.to !== null) api.playbackRange = { startTick: state.bars[state.loop.from].start, endTick: state.bars[state.loop.to].end };
     if (start) api.tickPosition = start;
 });
 api.playerPositionChanged.on(e => {
@@ -600,6 +609,15 @@ const showStaves = makeChoice<NonNullable<PlaySettings['staves']>>('staves', sta
     state.settings.staves = staves;
     setInstrument(api.score, state.instrument, staves);
     redraw();
+    remember();
+});
+const showStrings = makeChoice<Strings>('strings', strings => {
+    if (!api.score) return;
+    state.settings.strings = strings;
+    setStringSound(api.score, strings, !!state.strumming);
+    // Loading the notes again must not change the place.
+    startAt = clock.tick;
+    api.loadMidiForScore();
     remember();
 });
 const showLookChoice = makeChoice<LookState['chosen']>('look', look => send({ type: 'look', look }));

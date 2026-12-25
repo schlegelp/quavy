@@ -76,7 +76,12 @@ export default function ArrangementScreen() {
     const add = () => {
         if (isAdded.current) return;
         isAdded.current = attempt('Could not add the arrangement', () => {
-            const { id } = addVersion(piece!, `${piece!.title} (${name}${version === 'strum' ? ' chords' : ''})`, instrument, arrangement!.xml, settings.current.tempo ?? arrangement!.tempo);
+            const { id } = addVersion(piece!, `${piece!.title} (${name}${version === 'strum' ? ' chords' : ''})`, instrument, arrangement!.xml, {
+                // The preview has no count-in, but the piece does.
+                ...settings.current,
+                tempo: settings.current.tempo ?? arrangement!.tempo,
+                countIn: defaultSettings.countIn
+            });
             // The way back from the player leads to the list, not to this screen.
             router.replace({ pathname: '/piece/[id]', params: { id } });
         });

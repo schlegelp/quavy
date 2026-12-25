@@ -4,7 +4,7 @@ import { barLength, isRest, midiOf, readBar, remove, staffOf, writeBar } from '.
 import { isStrummed } from './score';
 import { clefStaff, semitonesIn } from './signs';
 import { findPositions, LAST_FRET, type Position, type Times } from './fingering';
-import { hasStrings, type Instrument, type PlaySettings, type StringInstrument } from './messages';
+import { hasStrings, type Instrument, type PlaySettings, type StringInstrument, type Strings } from './messages';
 import { all, child, children, make, textOf } from './xml';
 
 interface Properties {
@@ -325,6 +325,21 @@ export function setInstrument(score: alphaTab.model.Score, instrument: Instrumen
     }
 }
 
+/** General MIDI programs, counted from 0. */
+const programs: Record<Strings, number> = { nylon: 24, steel: 25 };
+
+function setSound(track: alphaTab.model.Track, program: number) {
+    track.playbackInfo.program = program;
+    // The importer writes it into the first beat as well, and that one counts.
+    const beats = track.staves.flatMap(s => s.bars.flatMap(b => b.voices.flatMap(v => v.beats)));
+    for (const automation of beats.flatMap(b => b.automations)) if (automation.type === alphaTab.model.AutomationType.Instrument) automation.value = program;
+}
+
+/** The sound of a guitar or ukulele. In a piece to strum, the melody keeps its own. */
+export function setStringSound(score: alphaTab.model.Score, strings: Strings, isStrummed: boolean) {
+    for (const track of isStrummed ? score.tracks.slice(0, 1) : score.tracks) if (track.staves.every(s => !s.isPercussion)) setSound(track, programs[strings]);
+}
+
 /** Shows chords to strum as slashes with arrows, below their names and diagrams. The melody has a normal staff. */
 export function setStrumming(score: alphaTab.model.Score) {
     const { None, BrushDown, BrushUp } = alphaTab.model.BrushType;
@@ -332,10 +347,11 @@ export function setStrumming(score: alphaTab.model.Score) {
     score.stylesheet.globalDisplayChordDiagramsInScore = true;
     score.stylesheet.globalDisplayChordDiagramsOnTop = false;
     const [strummed, melody] = score.tracks;
-    // Many strings at once would drown the melody.
-    strummed.playbackInfo.volume = 9;
+    // From 0 to 16. Measured on three songs: this way, both are about equally loud.
+    strummed.playbackInfo.volume = 13;
+    melody.playbackInfo.volume = 15;
     // A piano, so that the two can be told apart.
-    Object.assign(melody.playbackInfo, { volume: 15, program: 0 });
+    setSound(melody, 0);
     const [staff] = strummed.staves;
     Object.assign(staff, { showSlash: true, showStandardNotation: false, showTablature: false });
     for (const beat of staff.bars.flatMap(bar => bar.voices.flatMap(v => v.beats))) {

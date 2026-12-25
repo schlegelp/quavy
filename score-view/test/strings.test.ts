@@ -1,7 +1,8 @@
 import * as alphaTab from '@coderline/alphatab';
 import { describe, expect, it } from 'vitest';
 import { findPositions } from '../src/fingering';
-import { addStrings, setInstrument } from '../src/strings';
+import { arrange } from '../src/arrange';
+import { addStrings, setInstrument, setStringSound, setStrumming } from '../src/strings';
 import { unfold } from '../src/unfold';
 
 const guitar = [64, 59, 55, 50, 45, 40];
@@ -156,5 +157,27 @@ describe('preparing a score for strings', () => {
     });
     it('keeps notes that are too low for the instrument', () => {
         expect(load(score(clef('G'), note('C', 3) + scale)).notes.map(n => n.realValue)).toEqual([36, 48, 52, 55, 60]);
+    });
+});
+
+describe('sounds', () => {
+    const source =
+        '<score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1"><measure number="1">' +
+        '<note><pitch><step>E</step><octave>5</octave></pitch><duration>4</duration></note></measure></part></score-partwise>';
+    /** What is played: the program of each track, also as written into its first beat. */
+    const programsOf = (score: alphaTab.model.Score) =>
+        score.tracks.map(t => [t.playbackInfo.program, ...t.staves[0].bars[0].voices[0].beats[0].automations.filter(a => a.type === alphaTab.model.AutomationType.Instrument).map(a => a.value)]);
+    const load = (version: 'simple' | 'strum') => alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(addStrings(arrange(source, 'guitar', version, 0).xml, 'guitar')));
+    it('changes the strings, but not the piano of the melody next to them', () => {
+        const strummed = load('strum');
+        setInstrument(strummed, 'guitar');
+        setStrumming(strummed);
+        setStringSound(strummed, 'steel', true);
+        expect(programsOf(strummed)).toEqual([[25, 25], [0, 0]]);
+        const picked = load('simple');
+        setStringSound(picked, 'steel', false);
+        expect(programsOf(picked)).toEqual([[25, 25]]);
+        setStringSound(picked, 'nylon', false);
+        expect(programsOf(picked)).toEqual([[24, 24]]);
     });
 });
