@@ -31,7 +31,7 @@ async function restart() {
 const settle = () => new Promise(done => setTimeout(done, 5));
 const find = (id: string) => library.allPieces().find(p => p.id === id);
 const add = async (title: string) => {
-    const piece = await library.addScan([{ uri: 'data:,photo', turns: 3 }], { title, composer: '', tags: [] });
+    const piece = await library.addScan([{ uri: 'data:,photo', turns: 3 }], { title, composer: '', collections: [] });
     void reader.readWaiting();
     await settle();
     return piece.id;
@@ -47,10 +47,10 @@ describe('reading scans in the background', () => {
     it('keeps changes to the details that are made meanwhile', async () => {
         const id = await add('Scan');
         expect(started[0].photos).toEqual([{ uri: `library/${id}/photo-1.jpg`, turns: 3 }]);
-        library.changePiece(id, { title: 'Aria', tags: ['slow'] });
+        library.changePiece(id, { title: 'Aria', collections: ['Slow'] });
         started[0].done();
         await settle();
-        expect(find(id)).toMatchObject({ title: 'Aria', tags: ['slow'], scan: { photos: 1, turns: [3], seconds: 30 }, unread: undefined });
+        expect(find(id)).toMatchObject({ title: 'Aria', collections: ['Slow'], scan: { photos: 1, turns: [3], seconds: 30 }, unread: undefined });
         expect(await library.readScore(id)).toBe(xml);
     });
     it('reads one piece at a time, the oldest first', async () => {

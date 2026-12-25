@@ -6,14 +6,16 @@
  */
 import type { PlaySettings } from '@clefcatch/score-view/messages';
 import { readHeader, readMusicXml, writeMxl } from '@clefcatch/score-view/musicxml';
-import { useSyncExternalStore } from 'react';
 import type { Photo, Reading } from '../modules/clefcatch-engine';
 import { storage } from './storage';
+import { createStore } from './store';
 
 export interface Details {
     title: string;
     composer: string;
-    tags: string[];
+    /** Names of the collections that this piece is in. */
+    collections: string[];
+    favourite?: boolean;
     added: string;
     lastOpened?: string;
     settings?: PlaySettings;
@@ -42,28 +44,13 @@ export interface Piece extends Details {
 }
 
 /** Null until the library has been read. */
-let pieces: Piece[] | null = null;
-const listeners = new Set<() => void>();
+const pieces = createStore<Piece[] | null>(null);
 
-function set(next: Piece[]) {
-    pieces = next;
-    for (const listener of listeners) listener();
-}
-
-export function usePieces(): Piece[] | null {
-    return useSyncExternalStore(
-        listener => {
-            listeners.add(listener);
-            return () => listeners.delete(listener);
-        },
-        () => pieces,
-        () => pieces
-    );
-}
+export const usePieces = pieces.use;
 
 export const usePiece = (id: string) => usePieces()?.find(p => p.id === id);
 
-export const allPieces = (): readonly Piece[] => pieces ?? [];
+export const allPieces = (): readonly Piece[] => pieces.get() ?? [];
 
 const folder = (id: string) => `library/${id}`;
 const photoPath = (id: string, page: number) => `${folder(id)}/photo-${page}.jpg`;
@@ -79,7 +66,7 @@ let loading: Promise<void> | null = null;
 
 export function loadLibrary(): Promise<void> {
     loading ??= Promise.all(storage.folders('library').map(readPiece)).then(found => {
-        set([...(pieces ?? []), ...found.filter(p => p !== null)]);
+        pieces.set([...allPieces(), ...found.filter(p => p !== null)]);
     });
     return loading;
 }
@@ -87,14 +74,15 @@ export function loadLibrary(): Promise<void> {
 async function readPiece(id: string): Promise<Piece | null> {
     try {
         const data = await storage.read(`${folder(id)}/details.json`);
-        const details = data && JSON.parse(text(data));
-        if (typeof details?.title === 'string') return { composer: '', tags: [], added: '', ...details, id };
+        // Before there were collections, pieces had tags.
+        const { tags = [], ...details } = data ? JSON.parse(text(data)) : {};
+        if (typeof details.title === 'string') return { composer: '', collections: tags, added: '', ...details, id };
     } catch {
         // Fall through: the score itself still has the title and composer.
     }
     try {
         const corrected = !!(await storage.read(`${folder(id)}/original.mxl`));
-        const piece: Piece = { id, ...describe(await readScore(id), 'Untitled'), tags: [], added: new Date().toISOString(), corrected };
+        const piece: Piece = { id, ...describe(await readScore(id), 'Untitled'), collections: [], added: new Date().toISOString(), corrected };
         save(piece);
         return piece;
     } catch {
@@ -112,21 +100,21 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 function create(id: string, details: Omit<Details, 'added'>): Piece {
     const piece: Piece = { id, ...details, added: new Date().toISOString() };
     save(piece);
-    set([...(pieces ?? []), piece]);
+    pieces.set([...allPieces(), piece]);
     return piece;
 }
 
 /** Adds a MusicXML file of any kind. Throws a readable error if it is not a score. */
-export function addPiece(data: Uint8Array, fileName: string, tags: string[] = []): Piece {
+export function addPiece(data: Uint8Array, fileName: string, collections: string[] = []): Piece {
     const xml = readMusicXml(data);
     const name = fileName.replace(/\.(mxl|musicxml|xml)$/i, '').replace(/_+/g, ' ').trim();
     const id = newId();
     writeScore(id, xml);
-    return create(id, { ...describe(xml, name || 'Untitled'), tags });
+    return create(id, { ...describe(xml, name || 'Untitled'), collections });
 }
 
 /** Adds a piece that is still to be read from these photos, and keeps the photos with it. */
-export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 'composer' | 'tags'>): Promise<Piece> {
+export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 'composer' | 'collections'>): Promise<Piece> {
     const id = newId();
     try {
         for (const [i, { uri }] of photos.entries()) await storage.copyIn(uri, photoPath(id, i + 1));
@@ -141,14 +129,14 @@ export async function addScan(photos: Photo[], details: Pick<Details, 'title' | 
 
 /** Adds the score to a scanned piece, unless the user has deleted the piece meanwhile. */
 export function finishScan(id: string, { musicXml, ...result }: Reading) {
-    const piece = pieces?.find(p => p.id === id);
+    const piece = allPieces().find(p => p.id === id);
     if (!piece?.scan) return;
     writeScore(id, musicXml);
     changePiece(id, { scan: { ...piece.scan, ...result }, unread: undefined });
 }
 
 export function changePiece(id: string, changes: Partial<Details>) {
-    const piece = pieces?.find(p => p.id === id);
+    const piece = allPieces().find(p => p.id === id);
     if (!piece) return;
     save({ ...piece, ...changes });
     changeUntilClosed(id, changes);
@@ -156,12 +144,12 @@ export function changePiece(id: string, changes: Partial<Details>) {
 
 /** Changes what the app shows without saving it, for when the phone is full. */
 export function changeUntilClosed(id: string, changes: Partial<Details>) {
-    set((pieces ?? []).map(p => (p.id === id ? { ...p, ...changes } : p)));
+    pieces.set(allPieces().map(p => (p.id === id ? { ...p, ...changes } : p)));
 }
 
 export function removePiece(id: string) {
     storage.removeFolder(folder(id));
-    set((pieces ?? []).filter(p => p.id !== id));
+    pieces.set(allPieces().filter(p => p.id !== id));
 }
 
 async function readFile(id: string): Promise<Uint8Array> {
@@ -187,7 +175,7 @@ function inTurn<T>(action: () => Promise<T>): Promise<T> {
 /** Saves a corrected score. The first time, the uncorrected one is kept as original.mxl. */
 export const saveScore = (id: string, xml: string) =>
     inTurn(async () => {
-        const piece = pieces?.find(p => p.id === id);
+        const piece = allPieces().find(p => p.id === id);
         if (!piece) return;
         if (!piece.corrected) {
             const original = `${folder(id)}/original.mxl`;
@@ -216,19 +204,38 @@ export async function readPhoto(id: string, page: number): Promise<string | null
     return data && `data:image/jpeg;base64,${data}`;
 }
 
-const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** For comparing: without accents and capitals. */
+export const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** Pieces that contain every word of the search, most recently used first. */
-export function search(all: Piece[], query: string): Piece[] {
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Added in the last days and not opened yet. */
+export const isNew = (piece: Piece) => !piece.unread && !piece.lastOpened && Date.now() - Date.parse(piece.added) < 3 * DAY;
+
+/** From A to Z, but first the scans without a score and then new pieces, the newest first, so that they are easy to find. */
+export function inOrder(some: readonly Piece[]): Piece[] {
+    const group = (p: Piece) => (p.unread ? 0 : isNew(p) ? 1 : 2);
+    return [...some].sort(
+        (a, b) => group(a) - group(b) || (group(a) < 2 ? b.added.localeCompare(a.added) : 0) || a.title.localeCompare(b.title, undefined, { numeric: true })
+    );
+}
+
+/** Pieces that contain every word of the search, in their title, composer or collections. */
+export function search(all: readonly Piece[], query: string): Piece[] {
     const words = plain(query).split(/\s+/).filter(Boolean);
-    const recent = (p: Piece) => p.lastOpened ?? p.added;
-    return all
-        .filter(p => {
-            const content = plain([p.title, p.composer, ...p.tags].join(' '));
+    return inOrder(
+        all.filter(p => {
+            const content = plain([p.title, p.composer, ...p.collections].join(' '));
             return words.every(word => content.includes(word));
         })
-        .sort((a, b) => recent(b).localeCompare(recent(a)) || a.title.localeCompare(b.title));
+    );
 }
+
+export const recentlyPlayed = (all: readonly Piece[]): Piece[] =>
+    all
+        .filter(p => p.lastOpened)
+        .sort((a, b) => b.lastOpened!.localeCompare(a.lastOpened!))
+        .slice(0, 10);
 
 /** A file name that every system accepts. */
 export function fileNameFor(title: string): string {

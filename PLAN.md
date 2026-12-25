@@ -13,7 +13,7 @@ Clefcatch is an open-source app for Android and iOS. You photograph your sheet m
 | Scan from camera, photos or PDF | Handwritten music, lyrics, chord symbols |
 | Recognition on the phone, offline | Cloud recognition |
 | Check and correct the result | Full notation editor |
-| Library with search, tags and setlists | Sync between devices |
+| Library with search, favourites, collections and setlists | Sync between devices |
 | Scrolling at a set tempo, with optional sound, or following a piano by microphone | Following other instruments |
 | Sharing files through the phone's share menu | Accounts, groups, public library |
 
@@ -65,7 +65,7 @@ alphaTab saves us building a player. It runs inside a web view in the app. Miles
 
 ### Storage: plain files
 
-Each piece is a folder with the original photos, a MusicXML file and a small details file (title, composer, tags, playback settings). The app reads all the details files when it starts and searches them in memory. An earlier draft added a SQLite database for search, but a personal library is too small to need one. It can be added later without changing the folders. MusicXML is the master copy: corrections change it, and the display is redrawn from it. This is necessary because alphaTab cannot save MusicXML.
+Each piece is a folder with the original photos, a MusicXML file and a small details file (title, composer, collections, playback settings). The app reads all the details files when it starts and searches them in memory. An earlier draft added a SQLite database for search, but a personal library is too small to need one. It can be added later without changing the folders. MusicXML is the master copy: corrections change it, and the display is redrawn from it. This is necessary because alphaTab cannot save MusicXML.
 
 ## Playback mode
 
@@ -122,7 +122,8 @@ A test page for the two playback layouts is in [prototypes/playback](prototypes/
 | Part | State |
 |---|---|
 | Import of `.mxl`, `.musicxml` and `.xml` files | Built |
-| Library with search, tags, renaming and deleting | Built |
+| Library with search, renaming and deleting | Built |
+| Home page with three tabs: library with recently played pieces, favourites, collections | Built. Collections replace the earlier tags. Setlists could become collections with an order of their own |
 | Four example scores for new users, free of copyright | Built |
 | Ribbon and lines playback, sound, tempo and note size remembered for each piece | Built |
 | Jumping to a bar, repeating a section | Built |
@@ -154,7 +155,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 | Keeping the photos with the piece | Built. They are not shown yet |
 | Finding the page edges, flattening the whole page, blur and light warnings | Not yet |
 | Cropping away the table around a page | Not active in the app. The engine finds the paper by its colour, but show-through is removed first, which turns the photo grey. All test results so far are without cropping. Doing it first may help and needs a test |
-| Reading in the background | Built. The piece is in the library at once, and its title, composer and tags can be edited while it is read. Several scans wait in line. Reading goes on when the user leaves the app or the screen turns off, with a notification that shows the progress. If Android ends the app anyway, reading starts again next time |
+| Reading in the background | Built. The piece is in the library at once, and its title, composer and collections can be edited while it is read. Several scans wait in line. Reading goes on when the user leaves the app or the screen turns off, with a notification that shows the progress. If Android ends the app anyway, reading starts again next time |
 | PDF import | Not yet |
 | iPhone | Not yet |
 

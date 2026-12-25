@@ -24,7 +24,7 @@ beforeEach(async () => {
 describe('library', () => {
     it('keeps pieces and changes after a restart', async () => {
         const piece = library.addPiece(file('Aria', 'Bach'), 'x.mxl');
-        library.changePiece(piece.id, { tags: ['slow'] });
+        library.changePiece(piece.id, { collections: ['Slow'] });
         await restart();
         await library.loadLibrary();
         expect(storage.folders('library')).toEqual([piece.id]);
@@ -65,13 +65,21 @@ describe('library', () => {
         expect(() => addPiece(new TextEncoder().encode('hello'), 'a.txt')).toThrow('not a MusicXML');
         expect(storage.folders('library')).toEqual([]);
     });
-    it('searches all words, ignoring accents and case, most recent first', async () => {
+    it('searches all words, ignoring accents and case', async () => {
         const { search } = library;
-        const piece = (id: string, title: string, added: string, tags: string[] = []) => ({ id, title, composer: 'Fauré', tags, added });
-        const all = [piece('1', 'Élégie', '2026-01-01', ['cello']), piece('2', 'Pavane', '2026-02-01')];
+        const piece = (id: string, title: string, collections: string[] = []) => ({ id, title, composer: 'Fauré', collections, added: '2026-01-01' });
+        const all = [piece('1', 'Pavane'), piece('2', 'Élégie', ['Cello'])];
         expect(search(all, '').map(p => p.id)).toEqual(['2', '1']);
-        expect(search(all, 'elegie FAURE').map(p => p.id)).toEqual(['1']);
+        expect(search(all, 'elegie FAURE').map(p => p.id)).toEqual(['2']);
         expect(search(all, 'cello pavane')).toEqual([]);
+    });
+    it('puts scans without a score and new pieces first, then goes from A to Z', async () => {
+        const { inOrder, recentlyPlayed } = library;
+        const now = new Date().toISOString();
+        const piece = (title: string, more: object) => ({ id: title, title, composer: '', collections: [], added: '2026-01-01', ...more });
+        const all = [piece('No. 10', {}), piece('No. 9', { lastOpened: '2026-02-01' }), piece('Aria', { added: now, lastOpened: now }), piece('New', { added: now }), piece('Scan', { unread: { tries: 0 } })];
+        expect(inOrder(all).map(p => p.title)).toEqual(['Scan', 'New', 'Aria', 'No. 9', 'No. 10']);
+        expect(recentlyPlayed(all).map(p => p.title)).toEqual(['Aria', 'No. 9']);
     });
     it('makes safe file names', async () => {
         const { fileNameFor } = library;

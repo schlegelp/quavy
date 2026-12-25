@@ -1,11 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack, sharePiece } from '../../actions';
 import { Button } from '../../Button';
-import { ask, messageOf, tell } from '../../dialogs';
+import { addCollection, useCollections } from '../../collections';
+import { ask, attempt, messageOf, tell } from '../../dialogs';
 import { changePiece, type Piece, removePiece, restoreOriginal, usePiece } from '../../library';
+import { NameDialog } from '../../NameDialog';
 import { readAgain, stopReading } from '../../reader';
 import { ReadingStatus } from '../../ReadingStatus';
 import { colours, inputStyle } from '../../theme';
@@ -20,20 +22,20 @@ function Form({ piece }: { piece: Piece }) {
     const insets = useSafeAreaInsets();
     const [title, setTitle] = useState(piece.title);
     const [composer, setComposer] = useState(piece.composer);
-    const [tags, setTags] = useState(piece.tags.join(', '));
+    const [collections, setCollections] = useState(piece.collections);
+    const [isNaming, setNaming] = useState(false);
+    const known = useCollections();
 
     const saveAnd = (next: () => void) => {
-        try {
-            changePiece(piece.id, {
-                title: title.trim() || piece.title,
-                composer: composer.trim(),
-                tags: [...new Set(tags.split(',').map(tag => tag.trim().replace(/^#/, '')).filter(Boolean))]
-            });
-        } catch (error) {
-            void tell('Could not save the details', messageOf(error));
-            return;
-        }
-        next();
+        const details = { title: title.trim() || piece.title, composer: composer.trim(), collections };
+        if (attempt('Could not save the details', () => changePiece(piece.id, details))) next();
+    };
+    const create = (wanted: string) => {
+        setNaming(false);
+        attempt('Could not add the collection', () => {
+            const name = addCollection(wanted);
+            setCollections(all => (all.includes(name) ? all : [...all, name]));
+        });
     };
     const restore = async () => {
         if (!(await ask('Undo all corrections?', 'The score goes back to how it was first read or imported.', 'Undo all', true))) return;
@@ -70,7 +72,28 @@ function Form({ piece }: { piece: Piece }) {
             )}
             <Field label="Title" value={title} onChange={setTitle} />
             <Field label="Composer" value={composer} onChange={setComposer} />
-            <Field label="Tags, separated by commas" value={tags} onChange={setTags} />
+            <View style={styles.field}>
+                <Text style={styles.label}>Collections</Text>
+                <View style={styles.chips}>
+                    {known.map(({ name }) => {
+                        const isIn = collections.includes(name);
+                        return (
+                            <Pressable
+                                key={name}
+                                accessibilityRole="checkbox"
+                                accessibilityState={{ checked: isIn }}
+                                style={[styles.chip, isIn && styles.chosen]}
+                                onPress={() => setCollections(all => (isIn ? all.filter(n => n !== name) : [...all, name]))}
+                            >
+                                <Text style={[styles.chipText, isIn && styles.chosenText]}>{name}</Text>
+                            </Pressable>
+                        );
+                    })}
+                    <Pressable accessibilityRole="button" style={[styles.chip, styles.newChip]} onPress={() => setNaming(true)}>
+                        <Text style={styles.chipText}>+ New collection</Text>
+                    </Pressable>
+                </View>
+            </View>
             <Button kind="main" label="Save" onPress={() => saveAnd(goBack)} />
             <View style={styles.gap} />
             {piece.unread?.problem && (
@@ -89,6 +112,7 @@ function Form({ piece }: { piece: Piece }) {
                     to {piece.scan.peakMemoryMb} MB of memory.
                 </Text>
             )}
+            {isNaming && <NameDialog title="New collection" action="Create" onDone={create} onCancel={() => setNaming(false)} />}
         </ScrollView>
     );
 }
@@ -106,5 +130,11 @@ const styles = StyleSheet.create({
     form: { paddingTop: 16, gap: 14 },
     field: { gap: 6 },
     label: { fontSize: 14, color: colours.quiet },
-    gap: { height: 12 }
+    gap: { height: 12 },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 21, borderWidth: 1, borderColor: colours.line, backgroundColor: '#fff' },
+    chosen: { borderColor: colours.accent, backgroundColor: colours.accent },
+    chipText: { fontSize: 15, color: colours.text },
+    chosenText: { color: '#fff', fontWeight: '600' },
+    newChip: { borderStyle: 'dashed', backgroundColor: 'transparent' }
 });

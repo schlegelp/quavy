@@ -1,0 +1,23 @@
+import { Tabs } from 'expo-router';
+import { Icon } from '../../Icon';
+import { colours } from '../../theme';
+
+export default function TabsLayout() {
+    return (
+        <Tabs
+            screenOptions={{
+                headerStyle: { backgroundColor: colours.panel },
+                headerTitleStyle: { color: colours.text },
+                headerTitleAlign: 'left',
+                sceneStyle: { backgroundColor: colours.paper },
+                tabBarStyle: { backgroundColor: colours.panel, borderTopColor: colours.line },
+                tabBarActiveTintColor: colours.accent,
+                tabBarInactiveTintColor: colours.quiet
+            }}
+        >
+            <Tabs.Screen name="index" options={{ title: 'Clefcatch', tabBarLabel: 'Library', tabBarIcon: ({ color }) => <Icon name="library" colour={color} /> }} />
+            <Tabs.Screen name="favourites" options={{ title: 'Favourites', tabBarIcon: ({ color, focused }) => <Icon name={focused ? 'starFull' : 'star'} colour={color} /> }} />
+            <Tabs.Screen name="collections" options={{ title: 'Collections', tabBarIcon: ({ color }) => <Icon name="folder" colour={color} /> }} />
+        </Tabs>
+    );
+}

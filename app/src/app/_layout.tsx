@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { messageOf, tell } from '../dialogs';
+import { loadCollections } from '../collections';
 import { addExamplesOnce } from '../examples';
 import { loadLibrary } from '../library';
 import { readWaiting } from '../reader';
@@ -10,6 +11,7 @@ import { colours } from '../theme';
 
 export default function Layout() {
     useEffect(() => {
+        void loadCollections();
         loadLibrary()
             .then(addExamplesOnce)
             .catch(error => tell('Could not read the library', messageOf(error)))
@@ -30,7 +32,9 @@ export default function Layout() {
                     contentStyle: { backgroundColor: colours.paper }
                 }}
             >
-                <Stack.Screen name="index" options={{ title: 'Clefcatch' }} />
+                <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Clefcatch' }} />
+                <Stack.Screen name="choose" />
+                <Stack.Screen name="collection" />
                 <Stack.Screen name="piece/[id]" options={{ headerShown: false }} />
                 <Stack.Screen name="correct/[id]" options={{ headerShown: false, gestureEnabled: false }} />
                 <Stack.Screen name="scan" options={{ title: 'Scan sheet music' }} />

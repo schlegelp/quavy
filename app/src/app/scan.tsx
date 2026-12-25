@@ -65,7 +65,7 @@ export default function Scan() {
         setBusy('saving');
         try {
             const now = new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-            await addScan(photos, { title: title.trim() || `Scan of ${now}`, composer: old?.composer ?? '', tags: old?.tags ?? [] });
+            await addScan(photos, { title: title.trim() || `Scan of ${now}`, composer: old?.composer ?? '', collections: old?.collections ?? [] });
         } catch (error) {
             setBusy(null);
             await tell('Could not keep the photos', messageOf(error));

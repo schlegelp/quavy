@@ -13,7 +13,7 @@ const examples = [april, furElise, prelude, minuet];
 export async function addExamples(): Promise<void> {
     for (const example of examples) {
         const asset = await Asset.fromModule(example).downloadAsync();
-        addPiece(await readPicked(asset.localUri ?? asset.uri), asset.name, ['example']);
+        addPiece(await readPicked(asset.localUri ?? asset.uri), asset.name, ['Examples']);
     }
 }
 

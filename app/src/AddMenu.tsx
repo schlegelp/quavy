@@ -1,9 +1,11 @@
+import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colours } from './theme';
 
 interface Props {
+    /** What the button is for, for screen readers. */
+    label: string;
     /** With a single choice, the button does it at once. */
     choices: { label: string; onPress(): void }[];
 }
@@ -12,10 +14,12 @@ interface Props {
 export const ADD_BUTTON_SPACE = 92;
 
 /** The round "+" button in the corner, with a small menu above it. */
-export function AddMenu({ choices }: Props) {
-    const insets = useSafeAreaInsets();
+export function AddMenu({ label, choices }: Props) {
     const [isOpen, setOpen] = useState(false);
     const close = () => setOpen(false);
+    // The tabs stay reachable while the menu is open.
+    const isFocused = useIsFocused();
+    if (isOpen && !isFocused) close();
 
     useEffect(() => {
         if (!isOpen) return;
@@ -26,24 +30,24 @@ export function AddMenu({ choices }: Props) {
         return () => back.remove();
     }, [isOpen]);
 
-    const place = { right: 20 + insets.right, bottom: 20 + insets.bottom };
+    const place = { right: 20, bottom: 20 };
     return (
         <>
             {isOpen && (
                 <>
                     <Pressable accessibilityLabel="Close the menu" style={styles.behind} onPress={close} />
                     <View style={[styles.menu, { right: place.right, bottom: place.bottom + 72 }]}>
-                        {choices.map(({ label, onPress }, i) => (
+                        {choices.map((choice, i) => (
                             <Pressable
-                                key={label}
+                                key={choice.label}
                                 accessibilityRole="menuitem"
                                 style={({ pressed }) => [styles.choice, i > 0 && styles.next, pressed && styles.pressed]}
                                 onPress={() => {
                                     close();
-                                    onPress();
+                                    choice.onPress();
                                 }}
                             >
-                                <Text style={styles.label}>{label}</Text>
+                                <Text style={styles.label}>{choice.label}</Text>
                             </Pressable>
                         ))}
                     </View>
@@ -51,7 +55,7 @@ export function AddMenu({ choices }: Props) {
             )}
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={choices.length === 1 ? choices[0].label : 'Add sheet music'}
+                accessibilityLabel={label}
                 accessibilityState={{ expanded: isOpen }}
                 style={({ pressed }) => [styles.button, place, pressed && styles.buttonPressed]}
                 onPress={() => (choices.length === 1 ? choices[0].onPress() : setOpen(!isOpen))}

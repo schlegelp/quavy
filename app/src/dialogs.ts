@@ -26,3 +26,14 @@ export function ask(title: string, message: string, action: string, destructive 
         )
     );
 }
+
+/** Does something that may fail, for example on a full phone, and tells the user if it did. Returns whether it worked. */
+export function attempt(problem: string, action: () => void): boolean {
+    try {
+        action();
+        return true;
+    } catch (error) {
+        void tell(problem, messageOf(error));
+        return false;
+    }
+}

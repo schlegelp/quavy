@@ -1,0 +1,49 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { goBack } from '../actions';
+import { AddMenu } from '../AddMenu';
+import { Button } from '../Button';
+import { removeCollection, renameCollection } from '../collections';
+import { ask, attempt } from '../dialogs';
+import { inOrder, usePieces } from '../library';
+import { NameDialog } from '../NameDialog';
+import { PieceList } from '../PieceList';
+
+export default function Collection() {
+    const { name } = useLocalSearchParams<{ name: string }>();
+    const pieces = usePieces();
+    const { bottom, left, right } = useSafeAreaInsets();
+    const [isNaming, setNaming] = useState(false);
+
+    const rename = (wanted: string) => {
+        setNaming(false);
+        attempt('Could not rename the collection', () => router.setParams({ name: renameCollection(name, wanted) }));
+    };
+    const remove = async () => {
+        if (!(await ask('Delete this collection?', `“${name}” will be deleted. Its pieces stay in the library.`, 'Delete', true))) return;
+        if (attempt('Could not delete the collection', () => removeCollection(name))) goBack();
+    };
+    return (
+        <View style={{ flex: 1, paddingBottom: bottom, paddingLeft: left, paddingRight: right }}>
+            <Stack.Screen options={{ title: name }} />
+            <PieceList
+                pieces={inOrder((pieces ?? []).filter(p => p.collections.includes(name)))}
+                empty="This collection is empty. Tap + to choose pieces for it."
+                footer={
+                    <View style={styles.actions}>
+                        <Button label="Rename" onPress={() => setNaming(true)} />
+                        <Button kind="danger" label="Delete collection" onPress={() => void remove()} />
+                    </View>
+                }
+            />
+            <AddMenu label="Choose pieces" choices={[{ label: 'Choose pieces', onPress: () => router.push({ pathname: '/choose', params: { name } }) }]} />
+            {isNaming && <NameDialog title="Rename the collection" name={name} action="Rename" onDone={rename} onCancel={() => setNaming(false)} />}
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, padding: 24 }
+});
