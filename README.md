@@ -46,7 +46,7 @@ The app has no internet permission, so photos can't leave the phone unless you s
 | [app/modules/clefcatch-engine](app/modules/clefcatch-engine/) | Connects the engine to the app on Android |
 | [prototypes](prototypes/) | Early experiments, not part of the app |
 
-`npm test` runs the tests and `npm run check` checks the types. After changing `score-view`, run `npm run build -w score-view` and reload the app.
+`npm test` runs the tests and `npm run check` checks the types. After changing `score-view`, run `npm run build -w score-view` and reload the app. After adding or updating a library, make a release build and run `npm run licences -w app`, which [collects the licences](app/licences/README.md) for the "About" screen.
 
 ## Licence
 

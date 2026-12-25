@@ -1,0 +1,65 @@
+/** Who made what Clefcatch is built on. The complete list of libraries is in assets/licences.json. */
+export interface Credit {
+    name: string;
+    text: string;
+    url: string;
+    /** The name of the entry in assets/licences.json. */
+    licence?: string;
+}
+
+/** homr asks for exactly these words. Our engine and its models come from there. */
+export const HOMR = 'Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0';
+export const HOMR_MODELS = 'homr model weights by the homr contributors, https://github.com/liebharc/homr, licensed under CC BY-SA 4.0';
+
+export const credits: { title: string; items: Credit[] }[] = [
+    {
+        title: 'Reading sheet music',
+        items: [
+            { name: 'homr', text: `${HOMR}. The engine in this app is a version of it in another programming language.`, url: 'https://github.com/liebharc/homr', licence: 'homr' },
+            { name: 'homr models', text: `${HOMR_MODELS}. They are unchanged.`, url: 'https://creativecommons.org/licenses/by-sa/4.0/', licence: 'homr model weights' },
+            {
+                name: 'PaddleOCR and RapidOCR',
+                text: 'The models that read titles and composers are by the PaddleOCR project. RapidOCR converted them to the format that this app uses. Licensed under Apache 2.0.',
+                url: 'https://github.com/RapidAI/RapidOCR',
+                licence: 'PaddleOCR models and RapidOCR'
+            }
+        ]
+    },
+    {
+        title: 'Showing and playing scores',
+        items: [
+            { name: 'alphaTab', text: 'Draws and plays the scores. By Daniel Kuschny and contributors, licensed under MPL-2.0.', url: 'https://alphatab.net', licence: 'alphaTab' },
+            { name: 'Bravura', text: 'The music font, by Steinberg, licensed under the SIL Open Font License.', url: 'https://github.com/steinbergmedia/bravura', licence: 'Bravura' },
+            { name: 'Sonivox', text: 'The sounds, by Sonic Network, licensed under Apache 2.0.', url: 'https://android.googlesource.com/platform/external/sonivox', licence: 'Sonivox' }
+        ]
+    },
+    {
+        title: 'Example scores',
+        items: [
+            { name: 'Minuet in G major', text: 'Christian Petzold. Typed in by Forsythe9891, free for any use (CC0).', url: 'https://musescore.com/forsythe/scores/6180412' },
+            { name: 'Prelude in C major', text: 'J. S. Bach. Typed in by Abelio, free for any use (CC0).', url: 'https://musescore.com/user/19750301/scores/3872551' },
+            { name: 'Für Elise', text: 'Ludwig van Beethoven. Typed in by Conservatorio Almendralejo, free for any use (CC0).', url: 'https://musescore.com/user/25833366/scores/5938638' },
+            { name: 'April', text: 'Pyotr Ilyich Tchaikovsky. From the Public-Domain Scores collection, free for any use (CC0).', url: 'https://github.com/learno/public-domain-scores' }
+        ]
+    }
+];
+
+/**
+ * Licences are often broken into short lines, which look ragged on a phone.
+ * This joins the lines of running text and keeps lists, headings and tables.
+ */
+export function paragraphs(text: string): string[] {
+    const result: string[] = [];
+    let previous = '';
+    for (const line of text.split('\n')) {
+        const content = line.trim();
+        const goesOn = previous.length > 50 && /^["“(]?[\p{L}\d]/u.test(content) && !/^(\(?\w{1,3}[.)]|copyright)\s/i.test(content);
+        if (!content) previous = '';
+        else {
+            if (goesOn) result[result.length - 1] += ` ${content}`;
+            else result.push(content);
+            previous = content;
+        }
+    }
+    return result;
+}

@@ -1,5 +1,5 @@
-import { Tabs } from 'expo-router';
-import { View } from 'react-native';
+import { router, Tabs } from 'expo-router';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../Icon';
 import { colours } from '../../theme';
@@ -20,9 +20,26 @@ export default function TabsLayout() {
                 tabBarInactiveTintColor: colours.quiet
             }}
         >
-            <Tabs.Screen name="index" options={{ title: 'Clefcatch', tabBarLabel: 'Library', tabBarIcon: ({ color }) => <Icon name="library" colour={color} /> }} />
+            <Tabs.Screen
+                name="index"
+                options={{
+                    title: 'Clefcatch',
+                    tabBarLabel: 'Library',
+                    tabBarIcon: ({ color }) => <Icon name="library" colour={color} />,
+                    headerRight: () => (
+                        <Pressable accessibilityRole="button" accessibilityLabel="About Clefcatch" onPress={() => router.push('/about')} style={[styles.about, { marginRight: right }]}>
+                            <Text style={styles.aboutText}>About</Text>
+                        </Pressable>
+                    )
+                }}
+            />
             <Tabs.Screen name="favourites" options={{ title: 'Favourites', tabBarIcon: ({ color, focused }) => <Icon name={focused ? 'starFull' : 'star'} colour={color} /> }} />
             <Tabs.Screen name="collections" options={{ title: 'Collections', tabBarIcon: ({ color }) => <Icon name="folder" colour={color} /> }} />
         </Tabs>
     );
 }
+
+const styles = StyleSheet.create({
+    about: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 16 },
+    aboutText: { fontSize: 16, color: colours.accent }
+});
