@@ -92,7 +92,7 @@ Heading readHeading(const ModelLoader& load, const Page& page) {
 }
 
 std::string toJson(const Heading& heading) {
-    // Fixed notation, so that the numbers don't depend on the language of the phone.
+    // Whole thousandths, such as 1500e-3: a decimal point could become a comma in some languages.
     const auto number = [](double v) { return std::to_string(std::lround(v * 1000)) + "e-3"; };
     std::string json = "{\"width\":" + number(heading.width) + ",\"lines\":[";
     for (const auto& l : heading.lines) {

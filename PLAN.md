@@ -98,7 +98,7 @@ Photos are left out unless the user adds them. Much sheet music is under copyrig
 - **The whole project uses AGPL-3.0**, the same licence as homr. One licence for everything is simpler, and code can move freely between the app and the engine. homr must be credited.
 - **App Store risk:** the Free Software Foundation considers Apple's store terms incompatible with the GPL, and the AGPL has the same conflict, so changing licence does not solve this. We can add a store permission for our own code. For homr's code, only its copyright holders can. homr already has an exception for closed-source apps, but it does not mention app stores.
 - **Actions:** open a GitHub issue with homr (they ask not to be emailed about licences), and add our own store permission before accepting outside contributions.
-- homr's model files use CC BY-SA 4.0 and need a credit in the app. homr's licence notes also say that some of the training data terms leave open questions.
+- homr's model files use CC BY-SA 4.0 and need a credit in the app. The two text models from PaddleOCR (Apache 2.0) should be named there too. homr's licence notes also say that some of the training data terms leave open questions.
 
 This is a reading of the published terms, not legal advice.
 

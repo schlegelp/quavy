@@ -1,5 +1,6 @@
 // Clefcatch engine: turns a photo of sheet music into MusicXML.
-// The method and the models come from homr (https://github.com/liebharc/homr, AGPL-3.0).
+// The method and most models come from homr (https://github.com/liebharc/homr, AGPL-3.0).
+// Reading text follows RapidOCR; see src/text.cpp.
 #pragma once
 
 #include <functional>
