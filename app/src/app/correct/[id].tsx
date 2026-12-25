@@ -5,10 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { goBack } from '../../actions';
 import { ask, messageOf, tell } from '../../dialogs';
 import { loadLibrary, readPhoto, readScore, saveScore, usePiece } from '../../library';
-import { useLookMessages } from '../../lookMessages';
 import { ScoreScreen } from '../../ScoreScreen';
 import { ScoreView } from '../../ScoreView';
-import { useColours } from '../../theme';
+import { useColours, useLook } from '../../theme';
 
 /** Corrections are saved by themselves, this long after the last one. */
 const SAVE_AFTER = 800;
@@ -17,7 +16,7 @@ export default function CorrectScreen() {
     const colours = useColours();
     const { id, bar } = useLocalSearchParams<{ id: string; bar?: string }>();
     const piece = usePiece(id);
-    const { look, listenTo } = useLookMessages();
+    const look = useLook();
     const [isLoaded, setLoaded] = useState(false);
     const [problem, setProblem] = useState('');
     // What to show if the phone shuts down the page and it starts again.
@@ -58,7 +57,6 @@ export default function CorrectScreen() {
     }, [id]);
 
     const onMessage = async (message: FromView, reply: (message: ToView) => void) => {
-        listenTo(reply);
         if (message.type === 'ready') {
             const scan = piece?.scan;
             const turns = Array.from({ length: scan?.photos ?? 0 }, (_, i) => scan?.turns?.[i] ?? null);

@@ -2,7 +2,7 @@ import * as alphaTab from '@coderline/alphatab';
 import { listen } from './listener';
 import { pieceOf } from './piece';
 import type { Heard } from './follower';
-import { applyLook, makeSettings, soundFont } from './alphatab';
+import { applyLook, makeSettings, setStartTempo, soundFont } from './alphatab';
 import { $, audioSession, send } from './page';
 import { defaultSettings, hasStrings, type Instrument, type LookState, type PlaySettings, type ToView } from './messages';
 import { addStrings, setInstrument } from './strings';
@@ -47,11 +47,10 @@ const MARKER = 1 / 3;
 const state = {
     layout: 'ribbon' as 'ribbon' | 'lines',
     instrument: 'piano' as Instrument,
+    look: 'light' as LookState['shown'],
     settings: structuredClone(defaultSettings) as PlaySettings,
-    /** What alphaTab takes for the tempo, in quarter notes per minute. */
+    /** From the file or the printed page, or our own guess. In quarter notes per minute. */
     baseTempo: 120,
-    /** The tempo until the user chooses one: from the file or the printed page, or our own guess. */
-    startTempo: 120,
     /** Where each bar starts and ends, in ticks. */
     bars: [] as { start: number; end: number }[],
     /** Section to repeat, as bar numbers from 0. "to" is null while the user picks the end. */
@@ -225,7 +224,7 @@ function afterRender() {
     showNumbers();
 }
 
-const tempo = () => state.settings.tempo ?? Math.round(state.startTempo);
+const tempo = () => state.settings.tempo ?? Math.round(state.baseTempo);
 
 function showNumbers() {
     $('tempo').textContent = `♩ ${tempo()}`;
@@ -234,10 +233,17 @@ function showNumbers() {
 
 // ---------------------------------------------------------------- Loading
 
-export function changeLook({ chosen, shown }: LookState) {
+function showLook({ chosen, shown }: LookState) {
     applyLook(settings, shown);
     showLookChoice(chosen);
-    redraw();
+    state.look = shown;
+}
+
+export function changeLook(look: LookState) {
+    // "Auto" often means the same colours as before, and drawing takes a while.
+    const isSame = look.shown === state.look;
+    showLook(look);
+    if (!isSame) redraw();
 }
 
 export function showFavourite(favourite: boolean) {
@@ -247,8 +253,7 @@ export function showFavourite(favourite: boolean) {
 /** Shows a score, from the bar with the number "at" (counted from 0 as shown). */
 export function openScore({ xml: source, mark, settings: playSettings, at = 0, favourite = false, instrument, look }: Extract<ToView, { type: 'open' }>) {
     showFavourite(favourite);
-    applyLook(settings, look.shown);
-    showLookChoice(look.chosen);
+    showLook(look);
     try {
         stopFollowing();
         api.stop();
@@ -262,8 +267,8 @@ export function openScore({ xml: source, mark, settings: playSettings, at = 0, f
         showStaves(playSettings.staves ?? 'both');
         const bar = score.masterBars[Math.min(1, score.masterBars.length - 1)];
         state.barTicks = bar.calculateDuration();
+        setStartTempo(score, suggested);
         state.baseTempo = score.tempo;
-        state.startTempo = suggested ?? score.tempo;
         state.timeline = null;
         state.fit = 1;
         state.settings = playSettings;

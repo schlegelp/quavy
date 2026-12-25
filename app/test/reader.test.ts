@@ -23,7 +23,7 @@ async function restart() {
     const read = (photos: Photo[], _title: string, strings: boolean) =>
         new Promise((done, fail) => started.push({ photos, strings, done: () => done(result), fail: message => fail(new Error(message)) }));
     vi.doMock('../src/storage', () => ({ storage }));
-    vi.doMock('../modules/clefcatch-engine', () => ({ engine: { addListener: (name: string, listener: (event: unknown) => void) => void (listeners[name] = listener), read, stop, startWork, endWork } }));
+    vi.doMock('../modules/clefcatch-engine', () => ({ engine: { addListener: (name: string, listener: (event: unknown) => void) => void (listeners[name] = listener), read, stop, isSideways: async () => true, startWork, endWork } }));
     vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message, tell: vi.fn() }));
     library = await import('../src/library');
     reader = await import('../src/reader');
@@ -176,6 +176,35 @@ describe('reading scans in the background', () => {
         void reader.readWaiting();
         await settle();
         expect(started).toHaveLength(2);
+    });
+    it('finds out first which way up the photos of the oldest scans are', async () => {
+        const id = await add('Scan');
+        started[0].done();
+        await settle();
+        const { turns: _, ...scan } = find(id)!.scan!;
+        library.changePiece(id, { scan });
+        void reader.readWaiting();
+        await settle();
+        expect(started[1].photos[0].turns).toBe(3);
+        started[1].fail('Reading was stopped.');
+        await settle();
+        expect(find(id)?.scan).toMatchObject({ turns: [3], mark: '' });
+        void reader.readWaiting();
+        await settle();
+        expect(started).toHaveLength(2);
+    });
+    it('looks for a speed mark again if the app was closed, but not for ever', async () => {
+        const id = await add('Scan');
+        started[0].done();
+        await settle();
+        const { mark: _, ...scan } = find(id)!.scan!;
+        library.changePiece(id, { scan });
+        for (const expected of [1, 1, 0]) {
+            await restart();
+            void reader.readWaiting();
+            await settle();
+            expect(started).toHaveLength(expected);
+        }
     });
     it('reads one piece at a time, the oldest first', async () => {
         const first = await add('One');

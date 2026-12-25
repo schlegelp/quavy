@@ -28,6 +28,12 @@ export function applyLook(settings: alphaTab.Settings, look: Look) {
     resources.barNumberColor = colour(barNumber);
 }
 
+/** alphaTab takes 120 for a score that begins without a tempo. Later changes in the score stay as they are. */
+export function setStartTempo(score: alphaTab.model.Score, tempo: number | null) {
+    const [first] = score.masterBars[0].tempoAutomations;
+    if (tempo && first && !first.isVisible) first.value = tempo;
+}
+
 export function makeSettings(): alphaTab.Settings {
     const settings = new alphaTab.Settings();
     settings.core.enableLazyLoading = false;

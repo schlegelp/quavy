@@ -28,16 +28,27 @@ function loadPage(): Promise<string> {
 export function ScoreView({ onMessage }: ScoreViewProps) {
     const styles = useStyles();
     const view = useRef<WebView<object>>(null);
-    const { shown } = useLook();
+    const look = useLook();
+    const isReady = useRef(false);
     const [content, setContent] = useState<string | null>(null);
     const [failure, setFailure] = useState<Error | null>(null);
     // A new key starts the page again if the phone shut it down to save memory.
     const [run, setRun] = useState(0);
+    const restart = () => {
+        isReady.current = false;
+        setRun(n => n + 1);
+    };
 
     useEffect(() => {
         // The page starts in the right colours. Later changes come as messages.
-        loadPage().then(html => setContent(html.replace('<html ', `<html style="${variablesOf(shown)}" `)), setFailure);
+        loadPage().then(html => setContent(html.replace('<html ', `<html style="${variablesOf(look.shown)}" `)), setFailure);
     }, []);
+
+    const send = (message: ToView) => view.current?.injectJavaScript(`receive(${JSON.stringify(message)});true;`);
+    // Before the page is ready, it gets the look together with the score.
+    useEffect(() => {
+        if (isReady.current) send({ type: 'look', look });
+    }, [look]);
 
     if (failure) throw failure;
     if (content === null) return null;
@@ -59,11 +70,11 @@ export function ScoreView({ onMessage }: ScoreViewProps) {
             textZoom={100}
             webviewDebuggingEnabled={__DEV__}
             onMessage={event => {
-                const received = JSON.parse(event.nativeEvent.data) as FromView;
-                onMessage(received, message => view.current?.injectJavaScript(`receive(${JSON.stringify(message)});true;`));
+                isReady.current = true;
+                onMessage(JSON.parse(event.nativeEvent.data) as FromView, send);
             }}
-            onRenderProcessGone={() => setRun(n => n + 1)}
-            onContentProcessDidTerminate={() => setRun(n => n + 1)}
+            onRenderProcessGone={restart}
+            onContentProcessDidTerminate={restart}
         />
     );
 }

@@ -36,4 +36,18 @@ describe('example scores', () => {
         expect((await start()).titles).toEqual(['Greensleeves (guitar)', 'Study in A major, Op. 60 No. 3 (guitar)']);
         expect((await start()).titles).toHaveLength(2);
     });
+    it('do not come twice when something goes wrong', async () => {
+        storage.write('examples-added', '["april","fur');
+        expect((await start()).titles).toEqual([]);
+        storage.write('examples-added', 'yes');
+        const { write } = storage;
+        const full = vi.spyOn(storage, 'write').mockImplementation((path, data) => {
+            if (path.endsWith('.mxl')) throw new Error('No space left.');
+            write(path, data);
+        });
+        await expect(start()).rejects.toThrow('No space left.');
+        full.mockRestore();
+        // The one that failed is lost, the other one still comes.
+        expect((await start()).titles).toEqual(['Greensleeves (guitar)']);
+    });
 });

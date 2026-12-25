@@ -11,9 +11,11 @@ import { all, textOf } from './xml';
 export function suggestTempo(bars: Element[][], mark = ''): number | null {
     const first = bars.map(measures => measures[0]);
     const has = (name: string, test: (el: Element) => boolean) => first.some(m => all(m, name).some(test));
-    if (has('sound', el => Number(el.getAttribute('tempo')) > 0) || has('metronome', el => Number(textOf(el, 'per-minute')) > 0)) return null;
-    const words = first.flatMap(m => all(m, 'words')).map(el => el.textContent).join(' ');
-    return startTempo(mark || words, readTime(stateAtStart(bars[0][0])), busyness(bars));
+    if (has('sound', el => Number(el.getAttribute('tempo')) > 0) || has('metronome', el => Number.parseFloat(textOf(el, 'per-minute')) > 0)) return null;
+    const words = first.flatMap(m => all(m, 'words')).map(el => el.textContent);
+    // Such as "ca. 76", which alphaTab does not understand.
+    const numbers = first.flatMap(m => all(m, 'per-minute')).map(el => `= ${el.textContent}`);
+    return startTempo(mark || [...words, ...numbers].join(' '), readTime(stateAtStart(bars[0][0])), busyness(bars));
 }
 
 /** How many notes begin during a quarter note, in the busier bars. Notes at the same time count once. */

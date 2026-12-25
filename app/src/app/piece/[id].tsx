@@ -5,10 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { goBack } from '../../actions';
 import { attempt, messageOf } from '../../dialogs';
 import { changePiece, loadLibrary, readScore, usePiece } from '../../library';
-import { useLookMessages } from '../../lookMessages';
 import { ScoreScreen } from '../../ScoreScreen';
 import { ScoreView } from '../../ScoreView';
-import { chooseLook, useColours } from '../../theme';
+import { chooseLook, useColours, useLook } from '../../theme';
 
 export default function Player() {
     const colours = useColours();
@@ -19,7 +18,7 @@ export default function Player() {
     // While another screen is on top, the score view is closed. It opens again with any corrections.
     const isFocused = useIsFocused();
     const startAt = useRef(0);
-    const { look, listenTo } = useLookMessages();
+    const look = useLook();
 
     useEffect(() => {
         if (!isFocused) return;
@@ -41,7 +40,6 @@ export default function Player() {
     }, [id, isFocused]);
 
     const onMessage = (message: FromView, reply: (message: ToView) => void) => {
-        listenTo(reply);
         if (message.type === 'ready') reply({ type: 'open', xml: xml!, mark: piece?.scan?.mark, settings: piece?.settings ?? defaultSettings, at: startAt.current, favourite: piece?.favourite, instrument: piece?.instrument ?? 'piano', look });
         else if (message.type === 'settings') attempt('Could not save the settings', () => changePiece(id, { settings: message.settings }));
         else if (message.type === 'look') {

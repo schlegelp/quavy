@@ -12,7 +12,8 @@ export function PhotoPreview({ piece, onPress }: { piece: Piece; onPress(): void
     const [size, setSize] = useState({ width: 3, height: 4 });
     const [isMissing, setMissing] = useState(false);
     const [photo] = photosOf(piece);
-    if (!photo || isMissing) return null;
+    // The others can still be there.
+    if (!photo || (isMissing && piece.scan!.photos === 1)) return null;
     const turns = turnsOf(piece.scan?.turns?.[0], size.width, size.height);
     const { tall, ...place } = placeUpright(size, turns, wide);
     const count = piece.scan!.photos;
@@ -24,7 +25,7 @@ export function PhotoPreview({ piece, onPress }: { piece: Piece; onPress(): void
             onLayout={event => setWide(event.nativeEvent.layout.width)}
             style={styles.frame}
         >
-            {wide > 0 && (
+            {wide > 0 && !isMissing && (
                 <Image
                     source={{ uri: photo.uri }}
                     // Photos have far more pixels than the screen.

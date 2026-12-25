@@ -87,13 +87,13 @@ body {
 }
 body.playing #bar { display: none; }
 button, select { font: inherit; color: inherit; min-height: 40px; min-width: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
-select { max-width: 150px; padding: 0 6px; }
+select { max-width: 150px; }
 button:disabled { opacity: .5; }
 .stepper { display: inline-flex; align-items: center; gap: 4px; }
 .stepper output { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
 @media (max-width: 500px) {
   .stepper { gap: 0; }
-  select { flex: 1 1 110px; max-width: none; }
+  select { max-width: none; }
 }
 label { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
 
@@ -120,7 +120,7 @@ body:not(.player) > :is(#stage, #progress, #bar), body:not(.correcting) > #edito
 #e-sheet { position: relative; margin: auto; }
 /* alphaTab draws only into something with a width; the real one is set after drawing. */
 #e-score { position: absolute; top: 0; left: 0; width: 300px; transform-origin: 0 0; }
-#e-mark { position: absolute; border-radius: 8px; border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); pointer-events: none; }
+#e-mark { position: absolute; border-radius: 8px; border: 2px solid var(--accent); background: rgba(217, 72, 15, .16); background: color-mix(in srgb, var(--accent) 16%, transparent); pointer-events: none; }
 #e-tools { grid-area: tools; display: grid; gap: 6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: var(--panel); }
 .tools { display: grid; gap: 6px; }
 .keys { display: flex; align-items: center; gap: 5px; }

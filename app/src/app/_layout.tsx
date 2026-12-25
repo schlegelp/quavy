@@ -19,7 +19,8 @@ export default function Layout() {
         loadLibrary()
             .then(() => collections)
             .then(listAll)
-            .then(addNewExamples)
+            // They are only an extra, for example when the phone is full.
+            .then(() => addNewExamples().catch(() => {}))
             .catch(error => tell('Could not read the library', messageOf(error)))
             // Scans that were not finished when the app was closed.
             .then(readWaiting);

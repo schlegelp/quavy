@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTempoMark, startTempo, tempoOf } from '../src/speed';
+import { isOnlyTempoMark, isTempoMark, startTempo, tempoOf } from '../src/speed';
 import { unfold } from '../src/unfold';
 
 const four = { beats: 4, beatType: 4 };
@@ -15,6 +15,9 @@ describe('speed marks', () => {
         expect(tempoOf('=138', cut)).toBe(138);
         expect(tempoOf('= ca. 60', six)).toBe(90);
         expect(tempoOf('=132', six)).toBe(66);
+        expect(tempoOf('=144', { beats: 6, beatType: 4 })).toBe(144);
+        expect(tempoOf('=80', { beats: 6, beatType: 4 })).toBe(80);
+        expect(tempoOf('Moderately, in 2 (d = 72)', four)).toBe(144);
         expect(tempoOf('Moderato. M.M. 108.', four)).toBe(108);
     });
     it('puts words in the usual order', () => {
@@ -25,6 +28,17 @@ describe('speed marks', () => {
     it('takes longer beats into account', () => {
         expect(tempoOf('Moderately, in 2 (d = 1 beat)', four)).toBeGreaterThan(1.3 * tempoOf('Moderately', four)!);
         expect(tempoOf('Andante', six)).toBeGreaterThan(tempoOf('Andante', four)!);
+    });
+    it('is not slower in short beats than without a mark', () => {
+        const seven = { beats: 7, beatType: 8 };
+        expect(tempoOf('Allegro', seven)).toBeGreaterThan(startTempo('', seven, 1));
+    });
+    it('understands "not"', () => {
+        for (const mark of ['Nicht schnell', 'Not too fast', 'Allegro ma non presto']) expect(tempoOf(mark, four)).toBeLessThan(tempoOf('Allegro', four)!);
+    });
+    it('knows titles that are nothing but a speed', () => {
+        for (const text of ['Largo', 'Allegro moderato', 'Andante con moto', 'Allegro, Op. 5 No. 2']) expect(isOnlyTempoMark(text)).toBe(true);
+        for (const text of ['The Slow Train', 'Waltz of the Flowers', 'Study']) expect(isOnlyTempoMark(text)).toBe(false);
     });
     it('leaves other texts alone', () => {
         for (const text of ['Words and Music by JOHN LENNON', 'Op. 25, Nr. 1', 'Gm', '4', 'Slowdown', '(1781-1858)', '= 1 beat']) expect(isTempoMark(text)).toBe(false);
@@ -46,6 +60,9 @@ describe('the tempo of a score', () => {
         expect(unfold(score(words('Adagio', '<sound tempo="50"/>')), 'Presto').tempo).toBeNull();
         expect(unfold(score('<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>70</per-minute></metronome></direction-type></direction>')).tempo).toBeNull();
         expect(unfold(score()).tempo).toBe(84);
+        const number = (text: string) => unfold(score(`<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${text}</per-minute></metronome></direction-type></direction>`)).tempo;
+        // alphaTab understands the first one itself.
+        expect([number('76-80'), number('ca. 76')]).toEqual([null, 76]);
     });
     it('follows the page, or else the words in the score', () => {
         expect(unfold(score(words('Adagio')), 'Moderately').tempo).toBe(94);

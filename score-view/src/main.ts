@@ -9,7 +9,7 @@ async function receive(message: ToView) {
             (await import('./player')).openScore(message);
         } else if (message?.type === 'favourite') (await import('./player')).showFavourite(message.favourite);
         else if (message?.type === 'look') {
-            if (document.body.className === 'player') (await import('./player')).changeLook(message.look);
+            if (document.body.classList.contains('player')) (await import('./player')).changeLook(message.look);
             else (await import('./editor')).changeLook(message.look);
         } else if (message?.type === 'correct') {
             document.body.className = 'correcting';

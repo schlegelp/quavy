@@ -1,5 +1,5 @@
 /** Finds the title, the composer and the speed mark among the lines of text above the music. */
-import { isTempoMark } from '@clefcatch/score-view/speed';
+import { isOnlyTempoMark, isTempoMark, whole } from '@clefcatch/score-view/speed';
 import type { Heading, TextLine } from '../modules/clefcatch-engine';
 
 /** Either can be empty: a gap is easier to notice than a wrong name. */
@@ -30,8 +30,6 @@ const COMMON = new Set(
 );
 const PARTICLES = new Set('van von de der den del della di da das do dos du la le ten ter te af av v and und et y e zu zur zum'.split(' '));
 
-/** Whole words only. \b does not work here, because it takes letters such as ü for the end of a word. */
-const whole = (words: string) => `(?<!\\p{L})(?:${words})(?!\\p{L})`;
 const DONE = whole(`${COMPOSING}|${OTHER}`);
 /** What someone did, such as "Words and Music". */
 const WORK = `${DONE}(?:[\\s,&/+.]*(?:(?:and|und|et|y|e)\\s+|u\\.\\s*)?${DONE})*`;
@@ -76,8 +74,11 @@ export function tempoMarkIn(heading: Heading): string {
     const { width } = heading;
     const rows = rowsOf(heading);
     const title = findTitle(rows, width);
-    const marks = rows.filter(r => r.confidence >= CERTAIN && r.left < 0.35 * width && r.above < 0.25 * width && !title.includes(r) && !creditsIn(r.text).length && isTempoMark(r.text));
-    return marks.map(r => r.text).join(' ');
+    // Titles such as "The Slow Train" are larger, and the names of books stand further up.
+    const isMark = (r: TextLine) => r.left < 0.35 * width && r.above < 0.13 * width && r.height < 0.052 * width && isTempoMark(r.text);
+    const marks = rows.filter(r => r.confidence >= CERTAIN && !title.includes(r) && !creditsIn(r.text).length && isMark(r));
+    // Some pieces have no other name than their speed.
+    return (marks.length ? marks : title.filter(r => isOnlyTempoMark(r.text))).map(r => r.text).join(' ');
 }
 
 export function namesIn(heading: Heading): Names {

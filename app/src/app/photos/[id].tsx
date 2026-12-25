@@ -1,3 +1,4 @@
+import type { Colours } from '@clefcatch/score-view/looks';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -35,10 +36,10 @@ export default function PhotosScreen() {
 }
 
 /** A web page, because it brings zooming with two fingers on both kinds of phone. "show" gets the photo as a data URL. */
-const pageWith = (background: string) => `<!DOCTYPE html>
+const pageWith = ({ panel: paper, text }: Colours) => `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=8">
 <style>
-body { margin: 0; background: ${background}; }
+body { margin: 0; background: ${paper}; color: ${text}; font: 16px system-ui; text-align: center; }
 div { position: relative; width: 100vw; overflow: hidden; }
 img { position: absolute; left: 50%; top: 50%; }
 </style>
@@ -56,6 +57,7 @@ function show(data, stored) {
         image.style.transform = 'translate(-50%, -50%) rotate(' + turns * 90 + 'deg)';
         box.replaceChildren(image);
     };
+    image.onerror = () => document.querySelector('div').replaceWith('This photo cannot be opened.');
     image.src = data;
 }
 </script>`;
@@ -72,7 +74,8 @@ function Photo({ id, page, turns }: { id: string; page: number; turns: number | 
 
     useEffect(() => {
         let isOpen = true;
-        const got = (found: string | null) => isOpen && setData(found);
+        // A photo can also be empty, for example if the phone went off while it was saved.
+        const got = (found: string | null) => isOpen && setData(found || null);
         readPhoto(id, page).then(got, () => got(null));
         return () => void (isOpen = false);
     }, [id, page]);
@@ -84,7 +87,7 @@ function Photo({ id, page, turns }: { id: string; page: number; turns: number | 
             key={run}
             ref={view}
             style={styles.view}
-            source={{ html: pageWith(colours.panel) }}
+            source={{ html: pageWith(colours) }}
             originWhitelist={['*']}
             setDisplayZoomControls={false}
             onLoadEnd={() => view.current?.injectJavaScript(`show(${JSON.stringify(data)}, ${turns ?? null});true;`)}

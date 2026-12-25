@@ -28,14 +28,26 @@ const seen = 'examples-added';
 /** Until there were pieces for guitar, it only said "yes". */
 const first: readonly Name[] = ['april', 'furElise', 'prelude', 'minuet'];
 
+function readSeen(text: string | null): readonly string[] {
+    if (text === null) return [];
+    if (text === 'yes') return first;
+    try {
+        const names: unknown = JSON.parse(text);
+        if (Array.isArray(names)) return names;
+    } catch {
+        // See below.
+    }
+    // The list is damaged. Better none than all of them twice.
+    return all;
+}
+
 /** Adds each example only once, so that deleted ones stay deleted. */
 export async function addNewExamples(): Promise<void> {
-    const data = await storage.read(seen);
-    const text = data && new TextDecoder().decode(data);
-    const known: readonly string[] = !text ? [] : text === 'yes' ? first : JSON.parse(text);
-    const fresh = all.filter(name => !known.includes(name));
-    if (!fresh.length) return;
-    // Before adding them: if something goes wrong, they are missing, but they never come twice.
-    storage.write(seen, JSON.stringify(all));
-    await addExamples(fresh);
+    const names = [...readSeen(storage.readTextNow(seen))];
+    for (const name of all.filter(n => !names.includes(n))) {
+        // Before adding it: if something goes wrong, one is missing, but none comes twice.
+        names.push(name);
+        storage.write(seen, JSON.stringify(names));
+        await addExamples([name]);
+    }
 }

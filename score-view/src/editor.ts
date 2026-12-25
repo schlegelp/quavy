@@ -1,6 +1,6 @@
 /** The screen for correcting a score: one bar at a time, next to its photo. */
 import * as alphaTab from '@coderline/alphatab';
-import { applyLook, loadButtonFont, makeSettings, soundFont } from './alphatab';
+import { applyLook, loadButtonFont, makeSettings, setStartTempo, soundFont } from './alphatab';
 import { type Length, QUARTER } from './bar';
 import { handName } from './check';
 import { Correction, isSame, type NoteInfo, type Place } from './correct';
@@ -31,6 +31,8 @@ let photo: { page: number; picture: Picture | null } | null = null;
 /** Where each note was drawn, before shrinking. */
 let drawn: { place: Place; x: number; y: number; w: number; h: number }[] = [];
 let scale = 1;
+/** For scores that do not say how fast to play them. */
+let suggested: number | null = null;
 
 const photoView = new PhotoView(canvas);
 const settings = makeSettings();
@@ -48,8 +50,8 @@ export function openEditor(message: Extract<ToView, { type: 'correct' }>) {
     score = new Correction(message.xml);
     turns = message.turns;
     // As in the player, the chosen tempo is for the start of the piece, and later changes follow it.
-    const tempo = message.tempo ?? score.suggestedTempo(message.mark);
-    if (tempo) api.playbackSpeed = tempo / loadBar(0).tempo;
+    suggested = score.suggestedTempo(message.mark);
+    if (message.tempo) api.playbackSpeed = message.tempo / loadBar(0).tempo;
     problems = score.problems();
     showBar(Math.max(0, Math.min(score.count - 1, message.bar)));
     $('message').textContent = '';
@@ -70,7 +72,11 @@ function showBar(index: number, select: Place | null = null) {
     refresh();
 }
 
-const loadBar = (index: number) => alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(score.barXml(index)), settings);
+const loadBar = (index: number) => {
+    const model = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(score.barXml(index)), settings);
+    setStartTempo(model, suggested);
+    return model;
+};
 
 /** Draws everything again after moving to another bar or changing something. */
 function refresh() {

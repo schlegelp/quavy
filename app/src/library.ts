@@ -33,6 +33,8 @@ export interface Details {
         turns?: number[];
         /** How fast to play it, as printed above the first staff: "Andante". Empty if there is nothing, and missing in scans from before this was read. */
         mark?: string;
+        /** How often an older scan was searched for it. */
+        searches?: number;
     };
     /** Only while the music has not been read from the photos yet. There is no score then. */
     unread?: {
@@ -142,10 +144,10 @@ export function nameScan(id: string, names: Names) {
     if (found.length) changePiece(id, { ...Object.fromEntries(found.map(name => [name, names[name]])), automatic });
 }
 
-/** Keeps the speed mark that was found on the page. */
-export function markScan(id: string, mark: string) {
+/** For what is found out about a scan after it was added. */
+export function changeScan(id: string, changes: Partial<NonNullable<Details['scan']>>) {
     const scan = allPieces().find(p => p.id === id)?.scan;
-    if (scan) changePiece(id, { scan: { ...scan, mark } });
+    if (scan) changePiece(id, { scan: { ...scan, ...changes } });
 }
 
 /** Most people play the same instrument as last time. */

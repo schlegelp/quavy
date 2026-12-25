@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TextLine } from '../modules/clefcatch-engine';
-import { namesIn } from '../src/heading';
+import { namesIn, tempoMarkIn } from '../src/heading';
 
 /** A line on a staff that is 60 long, placed by its middle. */
 const line = (text: string, middle: number, above: number, height = 1.5, more: Partial<TextLine> = {}): TextLine => {
@@ -83,5 +83,23 @@ describe('title and composer above the music', () => {
         expect(names(right('17', 6), line('Am', 28, 3, 2), line('8va', 33, 3, 2), line('Op. 16 No. 2', 30, 8, 2), line('cantabile', 30, 4, 1.5), line('TAYLOR', -12, 9, 5))).toEqual(nothing);
         expect(names(line('Home', 30, 16, 3.4, { confidence: 0.55 }))).toEqual(nothing);
         expect(namesIn({ width: 4, lines: [line('PIANO', 2, 9, 8)] })).toEqual(nothing);
+    });
+});
+
+describe('speed mark above the music', () => {
+    /** The staff is 60 wide. */
+    const mark = (...lines: [text: string, left: number, above: number, height: number][]) =>
+        tempoMarkIn({ width: 60, lines: lines.map(([text, left, above, height]) => ({ text, confidence: 1, left, right: left + text.length * height * 0.5, above, height, slope: 0 })) });
+    it('stands above the beginning of the staff', () => {
+        expect(mark(['Let It Be', 25, 11, 3], ['Slowly, in 2', 3, 4, 1.4], ['Words by A. Slow', 40, 5, 1.2])).toBe('Slowly, in 2');
+        expect(mark(['Andante', 45, 4, 1.4])).toBe('');
+    });
+    it('is not a title or the name of a book', () => {
+        expect(mark(['The Slow Train', 1, 9, 3.4])).toBe('');
+        expect(mark(['Fast Car', 1, 7, 3.4], ['Slowly', 3, 3, 1.6])).toBe('Slowly');
+        expect(mark(['Easy Pieces for March', 1, 14, 1.4])).toBe('');
+    });
+    it('can be the title itself', () => {
+        expect(mark(['Largo', 27, 9, 3])).toBe('Largo');
     });
 });

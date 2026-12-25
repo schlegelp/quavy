@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { engine, type Heading } from '../modules/clefcatch-engine';
 import { messageOf, tell } from './dialogs';
 import { namesIn, tempoMarkIn } from './heading';
-import { allPieces, changePiece, changeUntilClosed, finishScan, markScan, nameScan, photosOf, type Piece } from './library';
+import { allPieces, changePiece, changeUntilClosed, changeScan, finishScan, nameScan, photosOf, type Piece } from './library';
 
 /** The piece being read now, and how much of it is done, from 0 to 1. */
 let current: { id: string; share: number } | null = null;
@@ -34,7 +34,7 @@ engine?.addListener('heading', ({ json }) => {
     try {
         const heading = JSON.parse(json) as Heading;
         const id = current?.id ?? looking;
-        if (id) markScan(id, tempoMarkIn(heading));
+        if (id) changeScan(id, { mark: tempoMarkIn(heading) });
         if (current) nameScan(current.id, namesIn(heading));
     } catch {
         // These are only a help. Reading goes on without them, and reports a full phone itself.
@@ -86,25 +86,33 @@ export async function readWaiting(): Promise<void> {
     }
 }
 
-/** Scans from before speed marks were read. */
-const isUnmarked = ({ scan, unread }: Piece) => !unread && scan?.seconds !== undefined && scan.mark === undefined;
+/** Scans from before speed marks were read. The oldest also do not know which way up their photos are, so nothing was found on them. */
+const isUnmarked = ({ scan, unread }: Piece) => !unread && scan?.seconds !== undefined && (scan.mark === undefined || !scan.turns) && (scan.searches ?? 0) < MOST_TRIES;
 
 /** The piece whose first photo is read once more, only for its speed mark. */
 let looking: string | null = null;
 
 /** Takes some seconds, because the reading is stopped after the text above the first staff. Returns false if the phone is full. */
-async function lookForMark(piece: Piece): Promise<boolean> {
-    const { id, title, instrument } = piece;
+async function lookForMark({ id, title, instrument, scan }: Piece): Promise<boolean> {
+    const current = () => allPieces().find(p => p.id === id);
+    looking = id;
     try {
-        // First, so that it happens only once, even if the app is closed meanwhile.
-        markScan(id, '');
+        changeScan(id, { searches: (scan!.searches ?? 0) + 1 });
+        if (!scan!.turns) {
+            const turns: number[] = [];
+            for (const { uri } of photosOf(current()!)) turns.push((await engine!.isSideways(uri).catch(() => false)) ? 3 : 0);
+            changeScan(id, { turns });
+        }
+        const piece = current();
+        // It ends with an error when it is stopped, and also if there is something wrong with the photo.
+        if (piece) await engine!.read(photosOf(piece).slice(0, 1), title, hasStrings(instrument)).catch(() => {});
+        if (current()?.scan?.mark === undefined) changeScan(id, { mark: '' });
+        return true;
     } catch {
         return false;
+    } finally {
+        looking = null;
     }
-    looking = id;
-    await engine!.read(photosOf(piece).slice(0, 1), title, hasStrings(instrument)).catch(() => {});
-    looking = null;
-    return true;
 }
 
 /** Never fails, so that the next piece gets its turn. */

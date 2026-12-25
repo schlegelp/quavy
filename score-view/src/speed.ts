@@ -32,10 +32,11 @@ const speeds: [number, string][] = [
 const MIDDLE = 94;
 
 /** Whole words only. \b does not work here, because it takes letters such as ü for the end of a word. */
-const whole = (words: string) => `(?<!\\p{L})(?:${words})(?!\\p{L})`;
+export const whole = (words: string) => `(?<!\\p{L})(?:${words})(?!\\p{L})`;
 const word = new RegExp(whole(speeds.map(([, words]) => words).join('|')), 'giu');
 const VERY = new RegExp(whole('very|molto|sehr|très|tres|assai|muy'), 'iu');
-const NOT_TOO = new RegExp(`${whole('non|nicht|not|pas')}.*${whole('troppo|tanto|zu|too|trop')}`, 'iu');
+/** Such as "non troppo" or "Nicht schnell". */
+const NOT = new RegExp(whole('non|nicht|not|pas'), 'iu');
 /** Such as "= 80" or "= ca. 80". */
 const NUMBER = /[=≈]\s*(?:c(?:a|irc)?a?\.?\s*)?(\d{2,3})(?!\d)/i;
 /** Old prints have "M.M." and a note, which is seldom read as "=". */
@@ -53,6 +54,10 @@ const wordsIn = (mark: string) => mark.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').ma
 /** Whether a text above the music says something about the speed. */
 export const isTempoMark = (text: string) => numberIn(text) !== null || wordsIn(text).length > 0;
 
+/** Whether there is nothing else in the text, as in the title "Allegro moderato, Op. 5 No. 2". */
+export const isOnlyTempoMark = (text: string) =>
+    wordsIn(text).length > 0 && !/\p{L}/u.test(text.replace(word, '').replace(VERY, '').replace(new RegExp(whole('non|ma|troppo|con|e|op|opus|no|nr|in|[a-h]|minor|major|dur|moll'), 'giu'), ''));
+
 /** How many quarter notes one beat lasts. */
 function beatOf({ beats, beatType }: Meter): number {
     const isCompound = beats % 3 === 0 && beats > 3;
@@ -62,12 +67,15 @@ function beatOf({ beats, beatType }: Meter): number {
 
 /** Quarter notes per minute, or null if the text says nothing about the speed. */
 export function tempoOf(mark: string, meter: Meter): number | null {
-    const beat = beatOf(meter);
+    const count = Number(COUNT.exec(mark)?.[1]);
+    const length = (4 * meter.beats) / meter.beatType;
+    const beat = count ? length / count : beatOf(meter);
     const number = numberIn(mark);
     if (number !== null) {
         // The text model does not recognise the note before the "=", so the time signature has to tell.
         // Nobody counts that many half notes or dotted quarters, so it must mean the shorter note.
-        if (beat > 1 && number > (beat === 2 ? 108 : 126)) return beat === 2 ? number : number / 2;
+        const most = beat === 3 ? 72 : beat === 2 ? 108 : 126;
+        if (beat > 1 && number > most) return beat === 2 ? number : (number * 4) / meter.beatType;
         return number * beat;
     }
     const words = wordsIn(mark);
@@ -75,16 +83,14 @@ export function tempoOf(mark: string, meter: Meter): number | null {
     // "Allegro moderato" and "Moderately slow" are something in between.
     const each = words.map(w => speeds.find(([, all]) => new RegExp(`^(?:${all})$`, 'iu').test(w))![0]);
     let speed = each.reduce((a, b) => a + b) / each.length;
-    if (NOT_TOO.test(mark)) speed = (speed + MIDDLE) / 2;
+    if (NOT.test(mark)) speed = (speed + MIDDLE) / 2;
     else if (VERY.test(mark)) speed *= speed < MIDDLE ? 0.88 : 1.1;
-    const count = Number(COUNT.exec(mark)?.[1]);
-    const length = (4 * meter.beats) / meter.beatType;
     // Words mean something between one and three beats for a bar of 3/8.
-    return perQuarter(speed, count ? length / count : length === 1.5 ? 0.75 : beat);
+    return perQuarter(speed, !count && length === 1.5 ? 0.75 : beat);
 }
 
-/** Longer beats go by more slowly, but not in proportion. */
-const perQuarter = (speed: number, beat: number) => speed * (beat > 1 ? beat ** 0.5 : beat);
+/** Longer beats go by more slowly and eighths more quickly, but not in proportion. */
+const perQuarter = (speed: number, beat: number) => speed * (beat > 1 || beat === 0.5 ? beat ** 0.5 : beat);
 
 /** Notes that begin per second, in the busier bars. More than this is hard to follow, whatever the words say. */
 const MOST = 8;
