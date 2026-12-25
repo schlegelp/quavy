@@ -52,6 +52,41 @@ describe('playing order', () => {
         ).toEqual([1, 2, 3, 4, 2, 3, 5]));
 });
 
+describe('the shortest way through', () => {
+    const shortest = (...bars: string[]) => {
+        const { order, hasRepeats } = unfold(score(...bars), undefined, false);
+        return [order.map(i => i + 1), hasRepeats];
+    };
+    it('plays each section once', () => expect(shortest('', back, forward, back)).toEqual([[1, 2, 3, 4], true]));
+    it('takes the last ending', () => expect(shortest('', start('1') + stop('1'), start('2') + stop('2', false), '')).toEqual([[1, 3, 4], true]));
+    it('takes the last of several endings', () => expect(shortest('', start('1, 2'), stop('1, 2'), start('3') + stop('3', false))).toEqual([[1, 4], true]));
+    it('still goes back to where the piece ends', () => {
+        expect(shortest('', back, '<sound fine="yes"/>', '<sound dacapo="yes"/>')).toEqual([[1, 2, 3, 4, 1, 2, 3], true]);
+        expect(shortest('', '<sound segno="s"/>', '<sound tocoda="c"/>', '<sound dalsegno="s"/>', '<sound coda="c"/>')).toEqual([[1, 2, 3, 4, 2, 3, 5], false]);
+    });
+    it('leaves out a D.C. that only plays everything again', () => expect(shortest('', '', '<sound dacapo="yes"/>')).toEqual([[1, 2, 3], true]));
+    it('changes nothing without repeats', () => expect(shortest('', '')).toEqual([[1, 2], false]));
+});
+
+describe('bar numbers', () => {
+    const signs = '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>';
+    const rest = (length: number) => `<note><rest/><duration>${length}</duration></note>`;
+    const numbers = (names: (string | null)[], first: number) =>
+        unfold(`<score-partwise><part id="P1">${names.map((n, i) => `<measure${n === null ? '' : ` number="${n}"`}>${i ? rest(4) : signs + rest(first)}</measure>`).join('')}</part></score-partwise>`).numbers;
+    it('takes those in the file', () => expect(numbers(['5', '6', '7'], 4)).toEqual([5, 6, 7]));
+    it('does not count an upbeat', () => {
+        expect(numbers(['0', '1', '2'], 1)).toEqual([0, 1, 2]);
+        expect(numbers(['1', '2', '3'], 1)).toEqual([0, 1, 2]);
+        expect(numbers(['X1', '1', '2'], 1)).toEqual([0, 1, 2]);
+        expect(numbers([null, null, null], 1)).toEqual([0, 1, 2]);
+    });
+    it('counts both halves of a divided bar as one', () => expect(numbers(['1', '2', 'X1', '3'], 4)).toEqual([1, 2, 2, 3]));
+    it('shows them again in a repeat', () => {
+        const { xml } = unfold(score('', back, ''));
+        expect([...xml.matchAll(/<measure number="(\d+)"/g)].map(m => Number(m[1]))).toEqual([1, 2, 1, 2, 3]);
+    });
+});
+
 describe('incomplete scores', () => {
     it('plays the second ending when the repeat sign of the first is missing', () =>
         expect(order('', start('1') + stop('1', false), start('2') + stop('2', false), '')).toEqual([1, 2, 1, 3, 4]));

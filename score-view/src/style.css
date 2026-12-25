@@ -45,7 +45,8 @@ body {
 #favourite { margin-right: -10px; }
 #favourite[aria-pressed=true] { color: var(--accent); }
 #favourite[aria-pressed=true] path { fill: currentColor; }
-#place { min-width: 50px; padding-left: 10px; text-align: right; white-space: nowrap; font-size: 13px; color: var(--quiet); font-variant-numeric: tabular-nums; }
+#place { min-width: 50px; padding-left: 10px; text-align: right; white-space: nowrap; font-size: 13px; line-height: 1.25; color: var(--quiet); font-variant-numeric: tabular-nums; }
+#place small { display: block; font-size: 11px; }
 #seek { --share: 0%; flex: 1; min-width: 0; height: 48px; margin: 0; appearance: none; background: none; }
 #seek::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--share), var(--line) var(--share)); }
 #seek::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 9px; background: var(--accent); }

@@ -9,6 +9,7 @@ import { Chip, ChipField } from '../../Chip';
 import { attempt, messageOf } from '../../dialogs';
 import { instrumentNames } from '../../InstrumentField';
 import { addVersion, loadScore, usePiece } from '../../library';
+import { usePlaysRepeats } from '../../repeats';
 import { ScoreView } from '../../ScoreView';
 import { makeStyles, useLook, useTexts } from '../../theme';
 
@@ -19,6 +20,7 @@ export default function ArrangementScreen() {
     const styles = useStyles();
     const texts = useTexts();
     const look = useLook();
+    const playsRepeats = usePlaysRepeats();
     useKeepAwake();
     const { bottom, left, right } = useSafeAreaInsets();
     const { id, instrument } = useLocalSearchParams<{ id: string; instrument: StringInstrument }>();
@@ -50,7 +52,7 @@ export default function ArrangementScreen() {
     }, [id]);
 
     const start = (version: Version, semitones: number | null) => {
-        reply.current?.({ type: 'arrange', xml: xml!, mark: piece?.scan?.mark, instrument, version, semitones, strumming: strumming.current, settings: settings.current, look });
+        reply.current?.({ type: 'arrange', xml: xml!, mark: piece?.scan?.mark, instrument, version, semitones, strumming: strumming.current, settings: settings.current, playsRepeats, look });
     };
     const onMessage = (message: FromView, answer: (message: ToView) => void) => {
         if (message.type === 'ready') {

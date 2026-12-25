@@ -77,7 +77,7 @@ Two layouts, both redrawn to fit the screen:
 Behaviour in both:
 
 - Scrolling follows the audio clock, so sight and sound stay together.
-- Repeats are written out in playing order, so the view never jumps back.
+- Repeats are written out in playing order, so the view never jumps back. They can also be skipped, for one piece or as the default for all: then each passage comes once, with its last ending. A D.C. or D.S. that leads to a Fine or Coda is still followed. The bars have their printed numbers, with "2nd time" in a repeat.
 - Controls: tempo, note size, count-in, metronome, sound on or off, looping a section. A tap pauses. The screen stays on.
 - homr does not read tempo markings, so the user sets the tempo once and the app remembers it.
 

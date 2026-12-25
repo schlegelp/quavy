@@ -67,6 +67,8 @@ const state = {
     slots: 2,
     /** For each bar shown, its number in the file, counted from 0. Repeats are written out, so these differ. */
     order: [] as number[],
+    /** For each bar of the file, its printed number. */
+    numbers: [] as number[],
     /** For pieces with chords to strum. */
     strumming: null as Strumming | null,
     /** Stops listening, while the score follows the player's own playing. */
@@ -269,7 +271,7 @@ let semitonesNow = 0;
 
 /** Shows a piece as it would be on another instrument, and tells the app. */
 export function openArrangement(message: Extract<ToView, { type: 'arrange' }>, tick?: number) {
-    const { xml, mark, instrument, version, semitones, strumming, settings, look } = message;
+    const { xml, mark, instrument, version, semitones, strumming, settings, playsRepeats, look } = message;
     let arrangement: Arrangement;
     try {
         if (made.xml !== xml) made = { xml, results: new Map() };
@@ -282,7 +284,7 @@ export function openArrangement(message: Extract<ToView, { type: 'arrange' }>, t
         return;
     }
     semitonesNow = arrangement.semitones;
-    show({ score: { type: 'open', xml: arrangement.xml, settings: { ...settings, tempo: settings.tempo ?? arrangement.tempo }, instrument, look }, asked: message }, tick);
+    show({ score: { type: 'open', xml: arrangement.xml, settings: { ...settings, tempo: settings.tempo ?? arrangement.tempo }, playsRepeats, instrument, look }, asked: message }, tick);
     send({ type: 'arranged', asked: { version, semitones }, ...arrangement });
 }
 
@@ -292,14 +294,17 @@ export const openScore = (score: Extract<ToView, { type: 'open' }>) => show({ sc
 /** With "tick", this is the same piece after a change of its chords, and the place stays. */
 function show(what: typeof opened, tick?: number) {
     opened = what;
-    const { xml: source, mark, settings: playSettings, at = 0, favourite = false, instrument, look } = what.score;
+    const { xml: source, mark, settings: playSettings, playsRepeats = true, at = 0, favourite = false, instrument, look } = what.score;
     showFavourite(favourite);
     showLook(look);
     try {
         stopFollowing();
         api.stop();
-        const { xml, order, tempo: suggested } = unfold(source, mark);
-        state.order = order;
+        const withRepeats = playSettings.repeats ?? playsRepeats;
+        const { xml, order, numbers, hasRepeats, tempo: suggested } = unfold(source, mark, withRepeats);
+        Object.assign(state, { order, numbers });
+        showRepeats(withRepeats ? 'play' : 'skip');
+        $('repeats-option').hidden = !hasRepeats;
         const prepared = hasStrings(instrument) ? addStrings(xml, instrument) : xml;
         const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(prepared), settings);
         setInstrument(score, instrument, playSettings.staves);
@@ -495,8 +500,15 @@ function applyTempo() {
 function showPlace(bar: number) {
     seek.value = String(bar);
     seek.style.setProperty('--share', `${(100 * bar) / Math.max(1, state.bars.length - 1)}%`);
-    $('place').textContent = `${bar + 1} / ${state.bars.length}`;
+    const number = state.numbers[state.order[bar]];
+    const time = timeOf(bar);
+    const again = time > 1 ? `${time}${{ 2: 'nd', 3: 'rd' }[time] ?? 'th'} time` : '';
+    $('place').replaceChildren(`${number || '–'} / ${Math.max(...state.numbers)}`, ...(again ? [Object.assign(document.createElement('small'), { textContent: again })] : []));
+    seek.setAttribute('aria-valuetext', `${number ? `Bar ${number}` : 'Upbeat'}${again && `, ${again}`}`);
 }
+
+/** How many times a bar has been played by then, with this one. */
+const timeOf = (bar: number) => state.order.slice(0, bar + 1).filter(b => b === state.order[bar]).length;
 
 function barAt(tick: number) {
     // The player rounds its position, which may land just before the bar.
@@ -517,7 +529,8 @@ function setLoop(loop: typeof state.loop) {
     api.playbackRange = complete ? { startTick: state.bars[loop.from].start, endTick: state.bars[loop.to!].end } : null;
     api.isLooping = !!complete;
     if (complete) api.tickPosition = state.bars[loop.from].start;
-    loopButton.querySelector('span')!.textContent = !loop ? 'Loop' : complete ? `Bars ${loop.from + 1}–${loop.to! + 1} ✕` : `From ${loop.from + 1} to…`;
+    const numberOf = (bar: number) => state.numbers[state.order[bar]];
+    loopButton.querySelector('span')!.textContent = !loop ? 'Loop' : complete ? `Bars ${numberOf(loop.from)}–${numberOf(loop.to!)} ✕` : `From ${numberOf(loop.from)} to…`;
     loopButton.classList.toggle('on', !!loop);
 }
 
@@ -610,6 +623,17 @@ const showStaves = makeChoice<NonNullable<PlaySettings['staves']>>('staves', sta
     state.settings.staves = staves;
     setInstrument(api.score, state.instrument, staves);
     redraw();
+    remember();
+});
+const showRepeats = makeChoice<'play' | 'skip'>('repeats', choice => {
+    const repeats = choice === 'play';
+    const { score } = opened;
+    const here = state.order[barAt(clock.tick)] ?? 0;
+    // A first ending is left out, so go on after it.
+    const at = unfold(score.xml, score.mark, repeats).order.findIndex(bar => bar >= here);
+    state.settings.repeats = repeats;
+    show({ ...opened, score: { ...score, at: Math.max(0, at), settings: state.settings, favourite: favouriteButton.ariaPressed === 'true' } });
+    showOptions(true);
     remember();
 });
 const showStrings = makeChoice<Strings>('strings', strings => {

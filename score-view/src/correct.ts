@@ -14,6 +14,7 @@ import {
     removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, writeSign, beamBeatIn
 } from './signs';
 import { suggestTempo } from './tempo';
+import { barNumbers } from './unfold';
 import { all, child, children, make, textOf } from './xml';
 
 /** Points at a note within a bar. */
@@ -85,6 +86,8 @@ export class Correction {
 
     /** Quarter notes per minute, if the score does not say how fast to play it. */
     suggestedTempo = (mark?: string) => suggestTempo(this.bars, mark);
+    /** The numbers of the bars as they are usually printed. */
+    numbers = () => barNumbers(this.bars, this.count !== this.countAtStart);
 
     get count() {
         return this.bars[0].length;

@@ -109,10 +109,16 @@ function select(place: Place | null) {
     drawPhoto();
 }
 
+/** With the same numbers as in the player. */
+function nameOf(bar: number): string {
+    const numbers = score.numbers();
+    return numbers[bar] ? `Bar ${numbers[bar]} of ${Math.max(...numbers)}` : 'Upbeat';
+}
+
 function showTools() {
     const problem = problems.get(bar);
     const info = selected && score.describe(bar, selected);
-    $('e-title').textContent = `Bar ${bar + 1} of ${score.count}`;
+    $('e-title').textContent = nameOf(bar);
     $('e-problems').hidden = !problems.size;
     $('e-problems').textContent = `${problems.size} to check ›`;
     $('e-problem').hidden = !problem;
@@ -378,7 +384,7 @@ $('e-back').addEventListener('click', () => showBar(bar - 1));
 $('e-forward').addEventListener('click', () => showBar(bar + 1));
 seek.addEventListener('change', () => showBar(Number(seek.value)));
 seek.addEventListener('input', () => {
-    $('e-title').textContent = `Bar ${Number(seek.value) + 1} of ${score.count}`;
+    $('e-title').textContent = nameOf(Number(seek.value));
 });
 $('e-problems').addEventListener('click', () => {
     const all = [...problems.keys()];
