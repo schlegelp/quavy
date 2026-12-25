@@ -98,6 +98,7 @@ export default function Scan() {
                             key={photo.uri}
                             number={i + 1}
                             photo={photo}
+                            disabled={isSaving}
                             onTurn={() => setPhotos(all => all.map(p => (p === photo ? { ...p, turns: (p.turns + 1) % 4 } : p)))}
                             onRemove={() => setPhotos(all => all.filter(p => p !== photo))}
                         />
@@ -112,6 +113,7 @@ export default function Scan() {
                         accessibilityLabel="Title"
                         style={inputStyle}
                         value={title}
+                        editable={!isSaving}
                         onChangeText={setTitle}
                         placeholder="Title of the piece"
                         placeholderTextColor={colours.quiet}
@@ -126,21 +128,22 @@ export default function Scan() {
 interface PageProps {
     number: number;
     photo: Photo;
+    disabled: boolean;
     onTurn(): void;
     onRemove(): void;
 }
 
-function Page({ number, photo, onTurn, onRemove }: PageProps) {
+function Page({ number, photo, disabled, onTurn, onRemove }: PageProps) {
     return (
         <View style={styles.page}>
             <View style={styles.frame}>
                 <Image source={{ uri: photo.uri }} resizeMode="contain" style={[styles.photo, { transform: [{ rotate: `${photo.turns * 90}deg` }] }]} />
             </View>
             <View style={styles.actions}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Turn page ${number}`} onPress={onTurn} style={styles.action}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Turn page ${number}`} disabled={disabled} onPress={onTurn} style={styles.action}>
                     <Text style={styles.actionText}>Turn</Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Remove page ${number}`} onPress={onRemove} style={styles.action}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Remove page ${number}`} disabled={disabled} onPress={onRemove} style={styles.action}>
                     <Text style={styles.actionText}>Remove</Text>
                 </Pressable>
             </View>

@@ -41,15 +41,24 @@ class ReadingService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
-    running = this
-    stayAwake()
-    // Android crashes the app if a service is stopped before it has shown its notification, so stop() leaves it to us.
-    if (!isWanted) stopSelf()
+    if (isWanted) {
+      running = this
+      stayAwake()
+    } else {
+      // Android crashes the app if a service is stopped before it has shown its notification, so stop() leaves it to us.
+      stopSelf()
+    }
     return START_NOT_STICKY
   }
 
   /** Newer versions of Android allow this only for some hours a day. Reading then goes on while the app is open. */
-  override fun onTimeout(startId: Int, fgsType: Int) = stopSelf()
+  override fun onTimeout(startId: Int, fgsType: Int) = end()
+
+  /** From here on show() must do nothing, or its notification would stay for ever. */
+  private fun end() {
+    running = null
+    stopSelf()
+  }
 
   override fun onDestroy() {
     running = null
@@ -104,7 +113,7 @@ class ReadingService : Service() {
     fun stop() {
       main.post {
         isWanted = false
-        running?.stopSelf()
+        running?.end()
       }
     }
 

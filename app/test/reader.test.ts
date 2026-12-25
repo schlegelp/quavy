@@ -64,8 +64,9 @@ describe('reading scans in the background', () => {
         started[1].done();
         await settle();
         expect(find(second)?.unread).toBeUndefined();
-        // One notification for both, also when the app is no longer on the screen.
-        expect([startWork.mock.calls.length, endWork.mock.calls.length]).toEqual([1, 1]);
+        // The notification stays until both are done.
+        expect(startWork).toHaveBeenCalled();
+        expect(endWork).toHaveBeenCalledTimes(1);
         void reader.readAgain(first);
         await settle();
         expect(find(first)?.unread?.problem).toBeUndefined();

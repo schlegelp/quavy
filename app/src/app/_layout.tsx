@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { messageOf, tell } from '../dialogs';
 import { addExamplesOnce } from '../examples';
 import { loadLibrary } from '../library';
@@ -14,6 +15,9 @@ export default function Layout() {
             .catch(error => tell('Could not read the library', messageOf(error)))
             // Scans that were not finished when the app was closed.
             .then(readWaiting);
+        // Android may have stopped the reading while the app was away.
+        const watch = AppState.addEventListener('change', state => state === 'active' && void readWaiting());
+        return () => watch.remove();
     }, []);
     return (
         <>

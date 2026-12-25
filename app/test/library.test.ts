@@ -40,6 +40,22 @@ describe('library', () => {
         const details = JSON.parse(new TextDecoder().decode((await storage.read(`library/${piece.id}/details.json`))!));
         expect(details).toMatchObject({ title: 'Aria', composer: 'Bach' });
     });
+    it('still knows that a piece was corrected when the phone was full at first', async () => {
+        const piece = library.addPiece(file('Aria'), 'x.mxl');
+        const write = storage.write;
+        const full = vi.spyOn(storage, 'write').mockImplementation((path, data) => {
+            if (path.endsWith('details.json')) throw new Error('No space left.');
+            write(path, data);
+        });
+        await expect(library.saveScore(piece.id, xml('Aria', 'Bach'))).rejects.toThrow('No space');
+        full.mockRestore();
+        await library.saveScore(piece.id, xml('Aria', 'Bach'));
+        await restart();
+        await library.loadLibrary();
+        expect(library.allPieces()[0].corrected).toBe(true);
+        await library.restoreOriginal(piece.id);
+        expect(await library.readScore(piece.id)).toBe(xml('Aria'));
+    });
     it('uses the file name when the score has no title', async () => {
         const { addPiece } = library;
         expect(addPiece(file(''), 'My_Little_Tune.musicxml').title).toBe('My Little Tune');

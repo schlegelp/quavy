@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { engine } from '../modules/clefcatch-engine';
 import { messageOf, tell } from './dialogs';
-import { allPieces, changePiece, finishScan, photosOf, type Piece } from './library';
+import { allPieces, changePiece, changeUntilClosed, finishScan, photosOf, type Piece } from './library';
 
 /** The piece being read now, and how much of it is done, from 0 to 1. */
 let current: { id: string; share: number } | null = null;
@@ -40,13 +40,18 @@ const nextWaiting = () =>
         .sort((a, b) => a.added.localeCompare(b.added))
         .at(0);
 
-/** Reads all pieces that are waiting. This goes on after the screen that started it is closed, so it reports problems itself. */
+/**
+ * Reads all pieces that are waiting. This goes on after the screen that started
+ * it is closed, so it reports problems itself. It may be called at any time.
+ */
 export async function readWaiting(): Promise<void> {
-    if (isRunning || !engine || !nextWaiting()) return;
+    if (!engine || (!isRunning && !nextWaiting())) return;
+    // For the whole queue, because it cannot start after the user has left the app.
+    // Android may have ended it since the queue began, so ask again each time.
+    engine.startWork();
+    if (isRunning) return;
     isRunning = true;
     try {
-        // Once for the whole queue, because it cannot start again after the user has left the app.
-        engine.startWork();
         for (let next = nextWaiting(); next; next = nextWaiting()) await read(next);
     } catch (error) {
         void tell('Could not read the music', messageOf(error));
@@ -67,21 +72,22 @@ async function read(piece: Piece) {
         show({ id, share: 0 });
         finishScan(id, await engine!.read(photosOf(piece), title));
     } catch (error) {
-        try {
-            changePiece(id, { unread: { tries, problem: messageOf(error) } });
-        } catch {
-            // The phone is full. The problem is shown anyway, and after a restart the piece is read again.
-        }
+        mark(id, { tries, problem: messageOf(error) });
     }
 }
 
-export async function readAgain(id: string): Promise<void> {
+/** Works on a full phone too. Then the piece is simply read again after a restart. */
+function mark(id: string, unread: Piece['unread']) {
     try {
-        changePiece(id, { unread: { tries: 0 } });
+        changePiece(id, { unread });
     } catch {
-        // The phone is full. Reading reports it if that is still so at the end.
+        changeUntilClosed(id, { unread });
     }
-    await readWaiting();
+}
+
+export function readAgain(id: string): Promise<void> {
+    mark(id, { tries: 0 });
+    return readWaiting();
 }
 
 /** Call this when a piece is deleted, so that the next one need not wait. */

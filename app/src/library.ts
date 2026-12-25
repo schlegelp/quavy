@@ -147,13 +147,16 @@ export function finishScan(id: string, { musicXml, ...result }: Reading) {
     changePiece(id, { scan: { ...piece.scan, ...result }, unread: undefined });
 }
 
-/** If the phone is full, this throws, but the change still holds until the app is closed. */
 export function changePiece(id: string, changes: Partial<Details>) {
     const piece = pieces?.find(p => p.id === id);
     if (!piece) return;
-    const changed = { ...piece, ...changes };
-    set(pieces!.map(p => (p.id === id ? changed : p)));
-    save(changed);
+    save({ ...piece, ...changes });
+    changeUntilClosed(id, changes);
+}
+
+/** Changes what the app shows without saving it, for when the phone is full. */
+export function changeUntilClosed(id: string, changes: Partial<Details>) {
+    set((pieces ?? []).map(p => (p.id === id ? { ...p, ...changes } : p)));
 }
 
 export function removePiece(id: string) {
