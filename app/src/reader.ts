@@ -79,7 +79,7 @@ async function read(piece: Piece) {
         if (tries > MOST_TRIES) throw new Error('The app was closed before it had read all of the music.');
         changePiece(id, { unread: { tries } });
         show({ id, share: 0 });
-        finishScan(id, await engine!.read(photosOf(piece), title));
+        finishScan(id, await engine!.read(photosOf(piece), title, (piece.instrument ?? 'piano') !== 'piano'));
     } catch (error) {
         mark(id, { tries, problem: messageOf(error) });
     }

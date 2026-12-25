@@ -31,7 +31,7 @@ export function makeSettings(): alphaTab.Settings {
     settings.player.enableUserInteraction = false;
     settings.player.scrollMode = alphaTab.ScrollMode.Off;
     if (!window.isSecureContext) settings.player.outputMode = alphaTab.PlayerOutputMode.WebAudioScriptProcessor;
-    for (const element of ['ScoreTitle', 'ScoreSubTitle', 'ScoreArtist', 'ScoreAlbum', 'ScoreWords', 'ScoreMusic', 'ScoreWordsAndMusic', 'ScoreCopyright', 'TrackNames'] as const) {
+    for (const element of ['ScoreTitle', 'ScoreSubTitle', 'ScoreArtist', 'ScoreAlbum', 'ScoreWords', 'ScoreMusic', 'ScoreWordsAndMusic', 'ScoreCopyright', 'TrackNames', 'GuitarTuning'] as const) {
         settings.notation.elements.set(alphaTab.NotationElement[element], false);
     }
     return settings;

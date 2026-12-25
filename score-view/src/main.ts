@@ -6,7 +6,7 @@ async function receive(message: ToView) {
     try {
         if (message?.type === 'open') {
             document.body.className = 'player';
-            (await import('./player')).openScore(message.xml, message.settings, message.at, message.favourite);
+            (await import('./player')).openScore(message.xml, message.settings, message.at, message.favourite, message.instrument);
         } else if (message?.type === 'favourite') (await import('./player')).showFavourite(message.favourite);
         else if (message?.type === 'correct') {
             document.body.className = 'correcting';

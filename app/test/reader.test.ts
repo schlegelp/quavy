@@ -8,7 +8,7 @@ let storage: typeof import('../src/storage.web').storage;
 let library: typeof import('../src/library');
 let reader: typeof import('../src/reader');
 /** The readings that were started, each with its end in the hands of the test. */
-let started: { photos: Photo[]; done(): void; fail(message: string): void }[];
+let started: { photos: Photo[]; strings: boolean; done(): void; fail(message: string): void }[];
 /** What the app does when the engine reports something. */
 const listeners: Record<string, (event: unknown) => void> = {};
 const startWork = vi.fn();
@@ -20,8 +20,8 @@ async function restart() {
     started = [];
     startWork.mockClear();
     endWork.mockClear();
-    const read = (photos: Photo[]) =>
-        new Promise((done, fail) => started.push({ photos, done: () => done(result), fail: message => fail(new Error(message)) }));
+    const read = (photos: Photo[], _title: string, strings: boolean) =>
+        new Promise((done, fail) => started.push({ photos, strings, done: () => done(result), fail: message => fail(new Error(message)) }));
     vi.doMock('../src/storage', () => ({ storage }));
     vi.doMock('../modules/clefcatch-engine', () => ({ engine: { addListener: (name: string, listener: (event: unknown) => void) => void (listeners[name] = listener), read, stop, startWork, endWork } }));
     vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message, tell: vi.fn() }));
@@ -101,6 +101,16 @@ describe('reading scans in the background', () => {
         await settle();
         found('Les Matelots', 'Somebody Else');
         expect(find(piece.id)).toMatchObject({ title: 'Les Matelots', composer: '', automatic: ['title'] });
+    });
+    it('tells the engine about instruments with strings', async () => {
+        const photos = [{ uri: 'data:,photo', turns: 0 }];
+        for (const instrument of ['ukulele', 'piano', undefined] as const) await library.addScan(photos, { instrument, collections: [] });
+        void reader.readWaiting();
+        for (const i of [0, 1, 2]) {
+            await settle();
+            started[i].done();
+        }
+        expect(started.map(s => s.strings).sort()).toEqual([false, false, true]);
     });
     it('reads one piece at a time, the oldest first', async () => {
         const first = await add('One');

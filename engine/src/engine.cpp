@@ -17,6 +17,7 @@
 #include "score.h"
 #include "segment.h"
 #include "staves.h"
+#include "strings.h"
 #include "systems.h"
 
 namespace clefcatch {
@@ -63,7 +64,7 @@ private:
 Engine::Engine(const std::string& modelFolder) : models(std::make_unique<Models>(modelFolder)) {}
 Engine::~Engine() = default;
 
-Page Engine::findStaves(cv::Mat photo) {
+Page Engine::findStaves(cv::Mat photo, bool strings) {
     if (photo.empty() || (photo.type() != CV_8UC3 && photo.type() != CV_8U)) throw std::invalid_argument("Expected a grey or colour photo with 8 bits per channel.");
     Page page;
     photo = cropToPaper(photo, page.cropOrigin);
@@ -98,6 +99,7 @@ Page Engine::findStaves(cv::Mat photo) {
     addBarLines(staves, barLines);
     Model pieces = models->load("staff_pieces"), relations = models->load("staff_relations");
     page.systems = groupStaves(relations, joinPieces(pieces, staves, masks, page.image), masks, page.image);
+    if (strings) removeTablature(page);
     return page;
 }
 

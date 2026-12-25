@@ -1,6 +1,6 @@
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { readHeader, readMusicXml, writeMxl } from '../src/musicxml';
+import { readHeader, readInstrument, readMusicXml, writeMxl } from '../src/musicxml';
 
 const score = (head: string) => `<?xml version="1.0"?><score-partwise>${head}<part id="P1"><measure number="1"/></part></score-partwise>`;
 
@@ -45,4 +45,20 @@ describe('title and composer', () => {
         ).toEqual({ title: 'Rock & Roll é', composer: 'J. S. Bach' }));
     it('falls back to the movement title', () =>
         expect(readHeader(score('<work><work-title/></work><movement-title>Aria</movement-title>'))).toEqual({ title: 'Aria', composer: '' }));
+});
+
+describe('instrument', () => {
+    const part = (name: string, program = '') => `<score-part id="P1"><part-name>${name}</part-name>${program && `<midi-instrument id="I1"><midi-program>${program}</midi-program></midi-instrument>`}</score-part>`;
+    const of = (...parts: string[]) => readInstrument(score(`<part-list>${parts.join('')}</part-list>`));
+    it('is found by name or sound', () => {
+        for (const name of ['Classical Guitar', 'Guitarra', 'Gitarre', 'Chitarra', 'Guitare']) expect(of(part(name)), name).toBe('guitar');
+        expect(of(part('Voice', '25'))).toBe('guitar');
+        expect(of(part('Soprano Ukulele', '25'))).toBe('ukulele');
+    });
+    it('is left open for others, and for several at once', () => {
+        expect(of(part('Piano', '1'))).toBeUndefined();
+        expect(of(part('Bass Guitar', '34'))).toBeUndefined();
+        expect(of(part('Guitar'), part('Voice'))).toBeUndefined();
+        expect(readInstrument('<score-partwise/>')).toBeUndefined();
+    });
 });

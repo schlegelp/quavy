@@ -1,14 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack, sharePiece } from '../../actions';
 import { Button } from '../../Button';
+import { Chip } from '../../Chip';
 import { addCollection, useCollections } from '../../collections';
 import { ask, attempt, messageOf, tell } from '../../dialogs';
 import { changePiece, type Piece, removePiece, restoreOriginal, usePiece } from '../../library';
 import { NameDialog } from '../../NameDialog';
 import { readAgain, stopReading } from '../../reader';
+import { InstrumentField } from '../../InstrumentField';
 import { ReadingStatus } from '../../ReadingStatus';
 import { colours, inputStyle } from '../../theme';
 
@@ -22,6 +24,7 @@ function Form({ piece }: { piece: Piece }) {
     const insets = useSafeAreaInsets();
     const title = useField(piece.title);
     const composer = useField(piece.composer);
+    const [instrument, setInstrument] = useState(piece.instrument);
     const [collections, setCollections] = useState(piece.collections);
     const [isNaming, setNaming] = useState(false);
     const known = useCollections();
@@ -30,6 +33,7 @@ function Form({ piece }: { piece: Piece }) {
         const details = {
             ...(title.typed?.trim() && { title: title.typed.trim() }),
             ...(composer.typed !== null && { composer: composer.typed.trim() }),
+            instrument,
             collections
         };
         if (attempt('Could not save the details', () => changePiece(piece.id, details))) next();
@@ -76,26 +80,17 @@ function Form({ piece }: { piece: Piece }) {
             )}
             <Field label="Title" {...title.input} />
             <Field label="Composer" {...composer.input} />
+            <InstrumentField value={instrument} onChange={setInstrument} />
             <View style={styles.field}>
                 <Text style={styles.label}>Collections</Text>
                 <View style={styles.chips}>
                     {known.map(({ name }) => {
                         const isIn = collections.includes(name);
                         return (
-                            <Pressable
-                                key={name}
-                                accessibilityRole="checkbox"
-                                accessibilityState={{ checked: isIn }}
-                                style={[styles.chip, isIn && styles.chosen]}
-                                onPress={() => setCollections(all => (isIn ? all.filter(n => n !== name) : [...all, name]))}
-                            >
-                                <Text style={[styles.chipText, isIn && styles.chosenText]}>{name}</Text>
-                            </Pressable>
+                            <Chip key={name} role="checkbox" label={name} isChosen={isIn} onPress={() => setCollections(all => (isIn ? all.filter(n => n !== name) : [...all, name]))} />
                         );
                     })}
-                    <Pressable accessibilityRole="button" style={[styles.chip, styles.newChip]} onPress={() => setNaming(true)}>
-                        <Text style={styles.chipText}>+ New collection</Text>
-                    </Pressable>
+                    <Chip role="button" label="+ New collection" onPress={() => setNaming(true)} />
                 </View>
             </View>
             <Button kind="main" label="Save" onPress={() => saveAnd(goBack)} />
@@ -146,10 +141,5 @@ const styles = StyleSheet.create({
     field: { gap: 6 },
     label: { fontSize: 14, color: colours.quiet },
     gap: { height: 12 },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    chip: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 21, borderWidth: 1, borderColor: colours.line, backgroundColor: '#fff' },
-    chosen: { borderColor: colours.accent, backgroundColor: colours.accent },
-    chipText: { fontSize: 15, color: colours.text },
-    chosenText: { color: '#fff', fontWeight: '600' },
-    newChip: { borderStyle: 'dashed', backgroundColor: 'transparent' }
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }
 });

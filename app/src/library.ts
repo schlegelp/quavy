@@ -4,8 +4,8 @@
  * been read. All details are kept in memory, which is fast enough for a
  * personal library, so there is no database to keep in step with the folders.
  */
-import type { PlaySettings } from '@clefcatch/score-view/messages';
-import { readHeader, readMusicXml, writeMxl } from '@clefcatch/score-view/musicxml';
+import type { Instrument, PlaySettings } from '@clefcatch/score-view/messages';
+import { readHeader, readInstrument, readMusicXml, writeMxl } from '@clefcatch/score-view/musicxml';
 import type { Photo, Reading } from '../modules/clefcatch-engine';
 import type { Names } from './heading';
 import { storage } from './storage';
@@ -16,6 +16,8 @@ export interface Details {
     composer: string;
     /** Those of the two that the app chose for a scan. Reading the photos again may change them, but never what the user has typed. */
     automatic?: (keyof Names)[];
+    /** Piano if it is missing. Only guitar and ukulele make a difference for now. */
+    instrument?: Instrument;
     /** Names of the collections that this piece is in. */
     collections: string[];
     favourite?: boolean;
@@ -95,7 +97,7 @@ async function readPiece(id: string): Promise<Piece | null> {
 
 function describe(xml: string, fallback: string) {
     const { title, composer } = readHeader(xml);
-    return { title: title || fallback, composer };
+    return { title: title || fallback, composer, instrument: readInstrument(xml) };
 }
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -117,7 +119,7 @@ export function addPiece(data: Uint8Array, fileName: string, collections: string
 }
 
 /** Adds a piece that is still to be read from these photos, and keeps the photos with it. Title and composer are read too if they are missing. */
-export async function addScan(photos: Photo[], details: Partial<Names> & Pick<Details, 'collections' | 'favourite'>): Promise<Piece> {
+export async function addScan(photos: Photo[], details: Partial<Names> & Pick<Details, 'collections' | 'favourite' | 'instrument'>): Promise<Piece> {
     const id = newId();
     try {
         for (const [i, { uri }] of photos.entries()) await storage.copyIn(uri, photoPath(id, i + 1));

@@ -40,7 +40,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_app_clefcatch_engine_Native_isSideway
     return guarded(env, [&]() -> jboolean { return clefcatch::isSideways(load(toString(env, path), mode)); });
 }
 
-extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEnv* env, jobject, jstring models, jobjectArray paths, jintArray turns,
+extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEnv* env, jobject, jstring models, jobjectArray paths, jintArray turns, jboolean strings,
                                                                            jobject listener) {
     return guarded(env, [&]() -> jstring {
         const jmethodID report = env->GetMethodID(env->GetObjectClass(listener), "onProgress", "(D)V");
@@ -63,7 +63,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEn
             const int turn = quarterTurns[static_cast<size_t>(i)] % 4;
             if (turn) cv::rotate(photo, photo, turn == 1 ? cv::ROTATE_90_CLOCKWISE : turn == 2 ? cv::ROTATE_180 : cv::ROTATE_90_COUNTERCLOCKWISE);
             photo = clefcatch::removeFaintMarks(photo);
-            pages.push_back(engine.findStaves(std::move(photo)));
+            pages.push_back(engine.findStaves(std::move(photo), strings));
             if (i == 0) {
                 clefcatch::Heading heading;
                 try {
@@ -82,7 +82,10 @@ extern "C" JNIEXPORT jstring JNICALL Java_app_clefcatch_engine_Native_read(JNIEn
             progress(finding * (i + 1) / count);
         }
         const std::string score = engine.read(pages, [&](double share) { progress(finding + (1 - finding) * share); });
-        if (score.empty()) throw std::runtime_error("No staves were found. Is the page upright, sharp and well lit?");
+        if (score.empty()) {
+            throw std::runtime_error(strings ? "No notes were found. Tablature alone cannot be read yet. If there are notes, is the page upright, sharp and well lit?"
+                                             : "No staves were found. Is the page upright, sharp and well lit?");
+        }
         return env->NewStringUTF(score.c_str());
     });
 }

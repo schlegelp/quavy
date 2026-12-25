@@ -34,7 +34,7 @@ internal object Native {
 
   /** "shrink" is 1, 2, 4 or 8, to open large photos at a part of their size. */
   external fun isSideways(path: String, shrink: Int): Boolean
-  external fun read(models: String, paths: Array<String>, turns: IntArray, listener: ReadingListener): String
+  external fun read(models: String, paths: Array<String>, turns: IntArray, strings: Boolean, listener: ReadingListener): String
 }
 
 class Photo : Record {
@@ -65,7 +65,7 @@ class EngineModule : Module() {
       withContext(Dispatchers.Default) { isSideways(pathOf(uri)) }
     }
 
-    AsyncFunction("read") Coroutine { photos: List<Photo>, title: String ->
+    AsyncFunction("read") Coroutine { photos: List<Photo>, title: String, strings: Boolean ->
       withContext(Dispatchers.Default) {
         reading.withLock {
           isStopped = false
@@ -75,6 +75,7 @@ class EngineModule : Module() {
             models().path,
             photos.map { pathOf(it.uri) }.toTypedArray(),
             photos.map { it.turns }.toIntArray(),
+            strings,
             object : ReadingListener {
               override fun onProgress(share: Double) {
                 // The engine passes this on, and gives up.

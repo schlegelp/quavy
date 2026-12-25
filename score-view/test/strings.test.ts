@@ -1,0 +1,89 @@
+import * as alphaTab from '@coderline/alphatab';
+import { describe, expect, it } from 'vitest';
+import { findPositions } from '../src/fingering';
+import { addStrings, setInstrument } from '../src/strings';
+import { unfold } from '../src/unfold';
+
+const guitar = [64, 59, 55, 50, 45, 40];
+const ukulele = [69, 64, 60, 67];
+/** Written as string/fret, such as 5/3. */
+const played = (groups: number[][], tuning = guitar) => findPositions(groups, tuning).map(g => g.map(p => (p ? `${p.string}/${p.fret}` : '-')).join(' '));
+
+describe('finding strings and frets', () => {
+    it('plays a scale in the first position', () => {
+        expect(played([48, 50, 52, 53, 55, 57, 59, 60].map(n => [n]))).toEqual(['5/3', '4/0', '4/2', '4/3', '3/0', '3/2', '2/0', '2/1']);
+        expect(played([60, 62, 64, 65, 67, 69, 71, 72].map(n => [n]), ukulele)).toEqual(['3/0', '3/2', '2/0', '2/1', expect.stringMatching('2/3|4/0'), '1/0', '1/2', '1/3']);
+    });
+    it('finds the usual shapes of open chords', () => {
+        expect(played([[48, 52, 55, 60, 64]])).toEqual(['5/3 4/2 3/0 2/1 1/0']); // C
+        expect(played([[40, 47, 52, 56, 59, 64]])).toEqual(['6/0 5/2 4/2 3/1 2/0 1/0']); // E
+        expect(played([[67, 60, 64, 72]], ukulele)).toEqual(['4/0 3/0 2/0 1/3']); // C
+    });
+    it('stays in a high position instead of jumping back', () => {
+        const high = played([[76], [74], [72], [71], [72], [74], [76]]);
+        const frets = high.map(p => Number(p.split('/')[1]));
+        expect(Math.max(...frets) - Math.min(...frets)).toBeLessThanOrEqual(5);
+    });
+    it('never uses a string twice, and leaves out what cannot be played', () => {
+        expect(played([[36]])).toEqual(['-']);
+        expect(played([[40, 41]])).toEqual([expect.stringContaining('-')]);
+        expect(played([])).toEqual([]);
+        const [chord] = played([[45, 52, 57, 60, 64]]);
+        expect(new Set(chord.split(' ').map(p => p[0])).size).toBe(5);
+    });
+});
+
+const note = (step: string, octave: number, more = '', staff = 1) => `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>1</duration><voice>${staff}</voice>${more}<staff>${staff}</staff></note>`;
+const tab = (string: number, fret: number) => `<notations><technical><string>${string}</string><fret>${fret}</fret></technical></notations>`;
+const score = (attributes: string, notes: string) =>
+    `<score-partwise><part-list><score-part id="P1"><part-name>G</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>${attributes}</attributes>${notes}</measure></part></score-partwise>`;
+const clef = (sign: string, more = '', number = 1) => `<clef number="${number}"><sign>${sign}</sign><line>2</line>${more}</clef>`;
+
+function load(xml: string, instrument: 'guitar' | 'ukulele' = 'guitar', staves?: 'both' | 'notes' | 'tablature') {
+    const loaded = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(addStrings(unfold(xml).xml, instrument)), new alphaTab.Settings());
+    setInstrument(loaded, instrument, staves);
+    return { loaded, staff: loaded.tracks[0].staves[0], notes: loaded.tracks[0].staves.flatMap(s => s.bars.flatMap(b => b.voices.flatMap(v => v.beats.flatMap(beat => beat.notes)))) };
+}
+const scale = note('C', 4) + note('E', 4) + note('G', 4) + note('C', 5);
+
+describe('preparing a score for strings', () => {
+    it('sounds an octave lower on the guitar, but looks the same', () => {
+        const { notes, staff } = load(score(clef('G'), scale));
+        expect(notes.map(n => n.realValue)).toEqual([48, 52, 55, 60]);
+        expect(notes.map(n => n.displayValue)).toEqual([60, 64, 67, 72]);
+        // alphaTab counts strings from the lowest one.
+        expect(notes.map(n => [7 - n.string, n.fret])).toEqual([[5, 3], [4, 2], [3, 0], [2, 1]]);
+        expect(staff).toMatchObject({ showTablature: true, showStandardNotation: true, standardNotationLineCount: 5 });
+        expect(staff.tuning).toEqual(guitar);
+    });
+    it('does not shift twice when the clef or the file says so already', () => {
+        const low = note('C', 3) + note('E', 3) + note('G', 3) + note('C', 4);
+        expect(load(score(clef('G', '<clef-octave-change>-1</clef-octave-change>'), low)).notes.map(n => n.realValue)).toEqual([48, 52, 55, 60]);
+        const said = score(clef('G') + '<transpose><chromatic>0</chromatic><octave-change>-1</octave-change></transpose>', scale);
+        expect(load(said).notes.map(n => n.realValue)).toEqual([48, 52, 55, 60]);
+    });
+    it('knows the ukulele', () => {
+        const { notes, staff } = load(score(clef('G'), scale), 'ukulele', 'tablature');
+        expect(notes.map(n => n.realValue)).toEqual([60, 64, 67, 72]);
+        expect(staff).toMatchObject({ showTablature: true, showStandardNotation: false });
+        expect(staff.tuning).toEqual(ukulele);
+    });
+    it('takes the positions of a tablature staff, which then does not sound a second time', () => {
+        const both = score(
+            `<staves>2</staves>${clef('G')}${clef('TAB', '', 2)}`,
+            `${scale}<backup><duration>4</duration></backup>${note('C', 4, tab(6, 8), 2)}${note('E', 4, tab(5, 7), 2)}${note('G', 4, tab(4, 5), 2)}${note('C', 5, tab(3, 5), 2)}`
+        );
+        const { notes, loaded } = load(both);
+        expect(loaded.tracks[0].staves).toHaveLength(1);
+        expect(notes.map(n => [7 - n.string, n.fret])).toEqual([[6, 8], [5, 7], [4, 5], [3, 5]]);
+        expect(notes.map(n => n.realValue)).toEqual([48, 52, 55, 60]);
+    });
+    it('plays a note once that two voices share', () => {
+        const melody = `<note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><voice>1</voice></note>`;
+        const { notes } = load(score(clef('G'), `${melody}<backup><duration>4</duration></backup>${melody.replaceAll('<voice>1', '<voice>2')}`));
+        expect(notes.map(n => [7 - n.string, n.fret])).toEqual([[4, 2], [4, 2]]);
+    });
+    it('keeps notes that are too low for the instrument', () => {
+        expect(load(score(clef('G'), note('C', 3) + scale)).notes.map(n => n.realValue)).toEqual([36, 48, 52, 55, 60]);
+    });
+});

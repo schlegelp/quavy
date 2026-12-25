@@ -72,6 +72,20 @@ export function readHeader(xml: string): { title: string; composer: string } {
     };
 }
 
+/** Guitar or ukulele, if the file says so. */
+export function readInstrument(xml: string): 'guitar' | 'ukulele' | undefined {
+    const list = /<part-list[\s>][\s\S]*?<\/part-list>/.exec(xml)?.[0].replace(/<!--[\s\S]*?-->/g, '') ?? '';
+    const names = [...list.matchAll(/<(?:part-name|instrument-name|instrument-sound)[^>]*>([^<]*)</g)].map(m => m[1]).join('\n');
+    // Pieces for several instruments are shown and played as they are.
+    if ((list.match(/<score-part[\s>]/g)?.length ?? 0) > 1) return undefined;
+    if (/ukulele|ukelele/i.test(names)) return 'ukulele';
+    // Bass guitars have four strings and a tuning of their own.
+    if (/bass/i.test(names)) return undefined;
+    // General MIDI has the guitars at 25 to 32, counted from 1.
+    const program = Number(/<midi-program>\s*(\d+)/.exec(list)?.[1]);
+    return /guit|gitarr|chitarr/i.test(names) || (program >= 25 && program <= 32) ? 'guitar' : undefined;
+}
+
 const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
 function unescape(text: string): string {

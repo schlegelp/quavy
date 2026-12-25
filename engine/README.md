@@ -43,7 +43,7 @@ The homr models are licensed CC BY-SA 4.0 by the homr authors. This version foll
 build/out/bin/clefcatch-engine --clean models photo.jpg score.musicxml
 ```
 
-`--clean` removes print that shows through from the back of the page. Leave it out for clean scans. `--heading` prints the text above the first staff. For a piece with several pages, add `--next page2.jpg` for each further page. To compare every step with homr on a folder of photos, run this with the Python of a homr installation:
+`--clean` removes print that shows through from the back of the page. Leave it out for clean scans. `--heading` prints the text above the first staff. `--strings` is for guitar and ukulele: it skips tablature and chord diagrams. For a piece with several pages, add `--next page2.jpg` for each further page. To compare every step with homr on a folder of photos, run this with the Python of a homr installation:
 
 ```bash
 python tools/compare.py HOMR_FOLDER build/out/bin/clefcatch-engine models PHOTO_FOLDER
@@ -84,4 +84,5 @@ homr itself uses a newer version. The two can differ by rounding, which now and 
 | `src/layout.cpp`, `src/complete.cpp`, `src/musicxml.cpp` | Bars, voices, ties, accidentals and beams, and the MusicXML file |
 | `src/text.cpp` | Finds and reads lines of text |
 | `src/heading.cpp` | Straightens the area above the first staff and reads its text |
+| `src/strings.cpp` | Leaves out tablature and chord diagrams, for guitar and ukulele |
 | `src/engine.cpp` | Runs all the steps |

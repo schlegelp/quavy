@@ -187,6 +187,22 @@ On a real Pixel, two pages took 56 seconds and 518 MB of memory, so about half a
 
 Titles printed along a curve are the main gap. Lyrics and chord symbols could use the same two models.
 
+### Guitar and ukulele: status on 25 December 2026
+
+homr reads notes on a single staff, but no tablature (it was removed from its training data on purpose, see [#228](https://github.com/liebharc/homr/pull/228)) and no chord symbols. The steps, in this order:
+
+| Step | State |
+|---|---|
+| Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. There is no ukulele sound, so it uses the nylon guitar |
+| Tablature worked out from the notes, shown below them or alone | Built. Positions printed in an imported file are kept |
+| Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on drawn pages only |
+| Fingering numbers beside the notes, which are read as flats | Not yet |
+| Chord names above the staff | Not yet. The text models can read them |
+| Pages with tablature only | Not yet. Needs a reader of our own. The app says so |
+| Correcting a scan with strings and frets | Not yet. Notes can be corrected as for piano |
+
+Ten first pages of classical guitar music by different composers (Mutopia, clean files, no photos) were compared with their MIDI files. On nine of them, 99.7 to 100% of the notes have the right pitch, although one of these can only be compared by hand because its MIDI file plays the repeats. The tenth has many fingering numbers: 80% right. The rhythm is right for 96 to 100% of the notes on seven of them, and less on the others. No photos of guitar music have been tested, and "Follow me" has not been tried with a guitar.
+
 ### Milestone 4: status on 24 December 2026
 
 The first version of the correction screen is built. It shows one bar at a time: the photo on top, the notes below. Tapping a note in either place selects it.
@@ -262,7 +278,7 @@ In rough order of priority:
 
    Improvements go back to homr where possible, so that we don't maintain a separate version of its models.
 2. **F-Droid.** See below.
-3. **More instruments:** single-staff instruments first, then ensembles with a choice of which parts to show. Transposing instruments such as clarinet need separate handling of written and sounding pitch.
+3. **More instruments:** guitar and ukulele have begun, see [above](#guitar-and-ukulele-status-on-25-december-2026). Then other single-staff instruments, then ensembles with a choice of which parts to show. Transposing instruments such as clarinet need separate handling of written and sounding pitch.
 4. **Lyrics and chord symbols.** The engine can read text now. What is missing is matching each word or chord to its note.
 5. **Following other instruments** by microphone. The first version is for piano.
 

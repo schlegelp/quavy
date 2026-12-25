@@ -41,8 +41,8 @@ declare class EngineModule extends NativeModule<{
     /** Converts photos in other formats, such as HEIC. Returns the address of the new file, or the same one if nothing had to be done. */
     asJpeg(uri: string): Promise<string>;
     isSideways(uri: string): Promise<boolean>;
-    /** Reads the pages of one piece. The title is for the notification. */
-    read(photos: Photo[], title: string): Promise<Reading>;
+    /** Reads the pages of one piece. The title is for the notification. "strings" means guitar or ukulele, and skips tablature. */
+    read(photos: Photo[], title: string, strings: boolean): Promise<Reading>;
     /** Ends the reading within a few seconds. Its promise then fails. */
     stop(): void;
     /** Between these two, reading goes on when the user leaves the app. It must start while the app is on the screen. */

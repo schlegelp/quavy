@@ -8,7 +8,8 @@ import { Button } from '../Button';
 import { replaceInOrders } from '../collections';
 import { attempt, messageOf, tell } from '../dialogs';
 import type { Names } from '../heading';
-import { addScan, photosOf, removePiece, usePiece } from '../library';
+import { InstrumentField } from '../InstrumentField';
+import { addScan, allPieces, photosOf, type Piece, removePiece, usePiece } from '../library';
 import { readWaiting } from '../reader';
 import { colours, inputStyle } from '../theme';
 
@@ -22,6 +23,8 @@ export default function Scan() {
     const insets = useSafeAreaInsets();
     const [photos, setPhotos] = useState<Photo[]>(() => (old ? photosOf(old) : []));
     const [title, setTitle] = useState(typed.title ?? '');
+    // Most people play the same instrument as last time.
+    const [instrument, setInstrument] = useState(() => (old ?? allPieces().filter(p => p.scan).reduce<Piece | undefined>((a, b) => (a && a.added > b.added ? a : b), undefined))?.instrument);
     /** Checking photos takes a moment. Until all are there, reading would miss some. So does copying them into the library. */
     const [busy, setBusy] = useState<'adding' | 'saving' | null>(null);
     const isSaving = busy === 'saving';
@@ -71,7 +74,7 @@ export default function Scan() {
         let id: string;
         try {
             const { collections = [], favourite } = old ?? {};
-            const piece = await addScan(photos, { title: title.trim() || undefined, composer: typed.composer, collections, favourite });
+            const piece = await addScan(photos, { title: title.trim() || undefined, composer: typed.composer, instrument, collections, favourite });
             id = piece.id;
         } catch (error) {
             setBusy(null);
@@ -125,6 +128,7 @@ export default function Scan() {
                         placeholder="Title (empty: read it from the page)"
                         placeholderTextColor={colours.quiet}
                     />
+                    <InstrumentField value={instrument} disabled={isSaving} onChange={setInstrument} />
                     <Button kind="main" label={isSaving ? 'Saving…' : busy ? 'Adding photos…' : 'Read the music'} disabled={!!busy} onPress={() => void read()} />
                 </>
             )}

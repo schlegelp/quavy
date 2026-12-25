@@ -107,8 +107,10 @@ public:
      * Expects an upright photo with 8 bits per channel, either grey or in OpenCV's
      * usual colour order (BGR). Only colour photos are cropped to the paper. Pass
      * the photo with std::move to free its memory before the models need theirs.
+     * "strings" is for guitar and ukulele: it leaves out tablature and chord
+     * diagrams, and expects one staff at a time.
      */
-    Page findStaves(cv::Mat photo);
+    Page findStaves(cv::Mat photo, bool strings = false);
 
     /** Reads the text above the first staff. */
     Heading readHeading(const Page& page);

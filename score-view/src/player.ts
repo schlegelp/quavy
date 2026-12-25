@@ -4,7 +4,8 @@ import { pieceOf } from './piece';
 import type { Heard } from './follower';
 import { makeSettings, soundFont } from './alphatab';
 import { $, audioSession, send } from './page';
-import { defaultSettings, type PlaySettings } from './messages';
+import { defaultSettings, type Instrument, type PlaySettings } from './messages';
+import { addStrings, hideTablature, setInstrument } from './strings';
 import { Timeline } from './timeline';
 import { unfold } from './unfold';
 
@@ -16,6 +17,7 @@ const controls = $('bar');
 const progress = $('progress').firstElementChild as HTMLElement;
 const playButton = $<HTMLButtonElement>('play');
 const layoutSelect = $<HTMLSelectElement>('layout');
+const stavesSelect = $<HTMLSelectElement>('staves');
 const followButton = $<HTMLButtonElement>('follow');
 const listening = $('listening');
 const favouriteButton = $('favourite');
@@ -28,6 +30,7 @@ const MARKER = 1 / 3;
 
 const state = {
     layout: 'ribbon' as 'ribbon' | 'lines',
+    instrument: 'piano' as Instrument,
     settings: structuredClone(defaultSettings) as PlaySettings,
     /** Tempo in the file, in quarter notes per minute. */
     baseTempo: 120,
@@ -48,6 +51,8 @@ const state = {
 };
 
 const settings = makeSettings();
+// Shows a tablature for the staves that have one.
+settings.display.staveProfile = alphaTab.StaveProfile.Default;
 
 // ---------------------------------------------------------------- Clock
 
@@ -214,14 +219,20 @@ export function showFavourite(favourite: boolean) {
 }
 
 /** Shows a score, from the bar with the number "at" (counted from 0 as shown). */
-export function openScore(source: string, playSettings: PlaySettings, at = 0, favourite = false) {
+export function openScore(source: string, playSettings: PlaySettings, at = 0, favourite = false, instrument: Instrument = 'piano') {
     showFavourite(favourite);
     try {
         stopFollowing();
         api.stop();
         const { xml, order } = unfold(source);
         state.order = order;
-        const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(xml), settings);
+        const prepared = instrument === 'piano' ? xml : addStrings(xml, instrument);
+        const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(prepared), settings);
+        if (instrument === 'piano') hideTablature(score);
+        else setInstrument(score, instrument, playSettings.staves);
+        state.instrument = instrument;
+        stavesSelect.hidden = instrument === 'piano';
+        stavesSelect.value = playSettings.staves ?? 'both';
         const bar = score.masterBars[Math.min(1, score.masterBars.length - 1)];
         state.barTicks = bar.calculateDuration();
         state.baseTempo = score.tempo;
@@ -419,6 +430,13 @@ for (const key of toggleNames) {
 }
 layoutSelect.addEventListener('change', () => {
     state.settings.layout = layoutSelect.value as PlaySettings['layout'];
+    redraw();
+    remember();
+});
+stavesSelect.addEventListener('change', () => {
+    if (!api.score || state.instrument === 'piano') return;
+    state.settings.staves = stavesSelect.value as PlaySettings['staves'];
+    setInstrument(api.score, state.instrument, state.settings.staves);
     redraw();
     remember();
 });

@@ -1,6 +1,6 @@
 # clefcatch
 
-An open-source app for Android and iOS that turns photos of sheet music into scores you can play from on a small screen. It is at an early stage: the player, the library and scanning work on Android. The player can also listen to a piano and follow along. Mistakes in a scan can be corrected next to the photo. The iPhone version can't scan yet. See the [plan](PLAN.md).
+An open-source app for Android and iOS that turns photos of sheet music into scores you can play from on a small screen. It is at an early stage: the player, the library and scanning work on Android. It is made for piano first; guitar and ukulele have begun. The player can also listen to a piano and follow along. Mistakes in a scan can be corrected next to the photo. The iPhone version can't scan yet. See the [plan](PLAN.md).
 
 ## Try it without scanning
 

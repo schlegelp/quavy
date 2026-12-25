@@ -1,9 +1,13 @@
 /** What the app and the score view say to each other. */
 
+export type Instrument = 'piano' | 'guitar' | 'ukulele';
+
 export interface PlaySettings {
     /** Quarter notes per minute, or null to use the tempo in the file. */
     tempo: number | null;
     layout: 'auto' | 'ribbon' | 'lines';
+    /** Only for instruments with strings. Missing in settings from before there were any. */
+    staves?: 'both' | 'notes' | 'tablature';
     /** Note size for each layout; 1 is alphaTab's normal size. */
     zoom: { ribbon: number; lines: number };
     sound: boolean;
@@ -22,7 +26,7 @@ export const defaultSettings: PlaySettings = {
 
 export type ToView =
     /** "at" is the bar to start from, as shown (with repeats written out). */
-    | { type: 'open'; xml: string; settings: PlaySettings; at?: number; favourite?: boolean }
+    | { type: 'open'; xml: string; settings: PlaySettings; at?: number; favourite?: boolean; instrument?: Instrument }
     /** The answer to a tap on the star: whether the piece is a favourite now. */
     | { type: 'favourite'; favourite: boolean }
     /** Shows one bar at a time next to its photo. "turns" has one entry per photo; see the engine's Photo. */
