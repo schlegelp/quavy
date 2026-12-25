@@ -39,6 +39,7 @@ export default function Layout() {
                 <Stack.Screen name="correct/[id]" options={{ headerShown: false, gestureEnabled: false }} />
                 <Stack.Screen name="scan" options={{ title: 'Scan sheet music' }} />
                 <Stack.Screen name="details/[id]" options={{ title: 'Details' }} />
+                <Stack.Screen name="photos/[id]" options={{ title: 'Photos' }} />
                 <Stack.Screen name="about" options={{ title: 'About Clefcatch' }} />
                 <Stack.Screen name="licences" options={{ title: 'Licences' }} />
                 <Stack.Screen name="licence" options={{ title: 'Licence' }} />

@@ -164,6 +164,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 | Cropping away the table around a page | Not active in the app. The engine finds the paper by its colour, but show-through is removed first, which turns the photo grey. All test results so far are without cropping. Doing it first may help and needs a test |
 | Reading in the background | Built. The piece is in the library at once, and its title, composer and collections can be edited while it is read. Several scans wait in line. Reading goes on when the user leaves the app or the screen turns off, with a notification that shows the progress. If Android ends the app anyway, reading starts again next time |
 | Reading the title and composer | Built. Only fills in what the user has left empty. Not for pieces that were scanned before, and only for Latin script |
+| Seeing the photos of a scan again | Built. The top of the first photo is shown above the title and composer in the details. A tap opens all photos, with zoom |
 | PDF import | Not yet |
 | iPhone | Not yet |
 

@@ -10,6 +10,7 @@ import { ask, attempt, messageOf, tell } from '../../dialogs';
 import { InstrumentField } from '../../InstrumentField';
 import { changePiece, type Piece, removePiece, restoreOriginal, usePiece } from '../../library';
 import { NameDialog } from '../../NameDialog';
+import { PhotoPreview } from '../../PhotoPreview';
 import { readAgain, stopReading } from '../../reader';
 import { ReadingStatus } from '../../ReadingStatus';
 import { inputStyle, quietStyle, usePagePadding } from '../../theme';
@@ -81,6 +82,7 @@ function Form({ piece }: { piece: Piece }) {
                     </Text>
                 </View>
             )}
+            <PhotoPreview piece={piece} onPress={() => router.push({ pathname: '/photos/[id]', params: { id: piece.id } })} />
             <Field label="Title" {...title.input} />
             <Field label="Composer" {...composer.input} />
             <InstrumentField value={instrument} onChange={setInstrument} />
