@@ -7,9 +7,15 @@
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#fffdf8",
+    "icon": "./assets/icon/icon.png",
     "ios": { "supportsTablet": true, "bundleIdentifier": "app.clefcatch" },
     "android": {
       "package": "app.clefcatch",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon/foreground.png",
+        "monochromeImage": "./assets/icon/monochrome.png",
+        "backgroundColor": "#fffdf8"
+      },
       "allowBackup": false,
       "predictiveBackGestureEnabled": false,
       "permissions": ["android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"],
@@ -23,6 +29,15 @@
     "web": { "output": "single" },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon/foreground.png",
+          "imageWidth": 200,
+          "backgroundColor": "#fffdf8",
+          "dark": { "image": "./assets/icon/start-dark.png", "backgroundColor": "#161513" }
+        }
+      ],
       [
         "expo-image-picker",
         {
