@@ -25,8 +25,11 @@ enum ReceivedFiles {
       let copy = folder.appendingPathComponent(original.lastPathComponent)
       var notReady: NSError?
       var notCopied: Error?
-      // Waits until the file is complete, for example in iCloud Drive.
-      NSFileCoordinator().coordinate(readingItemAt: original, options: .withoutChanges, error: &notReady) { ready in
+      // Waits until the file is complete, for example in iCloud Drive. But not for ever, if there is no answer.
+      let coordinator = NSFileCoordinator()
+      let limit = DispatchWorkItem { coordinator.cancel() }
+      DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: limit)
+      coordinator.coordinate(readingItemAt: original, options: .withoutChanges, error: &notReady) { ready in
         do {
           try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
           try FileManager.default.copyItem(at: ready, to: copy)
@@ -34,8 +37,10 @@ enum ReceivedFiles {
           notCopied = error
         }
       }
+      limit.cancel()
       if isAllowed { original.stopAccessingSecurityScopedResource() }
-      add(copy, failure: (notReady ?? notCopied)?.localizedDescription)
+      let isLate = notReady?.code == NSUserCancelledError
+      add(copy, failure: isLate ? "The file did not arrive in time. Please try again." : (notReady ?? notCopied)?.localizedDescription)
     }
   }
 
