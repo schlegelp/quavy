@@ -58,7 +58,7 @@ export default function Player() {
     };
 
     return (
-        <ScoreScreen background={colours.paper} problem={problem}>
+        <ScoreScreen background={colours.paper} problem={problem} fillsScreen>
             {xml !== null && <ScoreView onMessage={onMessage} />}
         </ScoreScreen>
     );

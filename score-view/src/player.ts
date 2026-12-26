@@ -153,7 +153,7 @@ function drawFrame(now: number) {
 
 const isShownPlaying = () => document.body.classList.contains('playing');
 /** The height above the controls. */
-const freeHeight = () => stage.clientHeight - controls.offsetHeight;
+const freeHeight = () => (controls.offsetHeight ? controls.offsetTop - stage.offsetTop : stage.clientHeight);
 
 function drawRibbon(timeline: Timeline, tick: number) {
     const line = timeline.lines[0];
