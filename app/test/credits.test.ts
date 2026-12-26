@@ -24,6 +24,11 @@ describe('credits', () => {
             if (!notInApp.includes(name)) expect(names, 'Run "npm run licences -w app"').toContain(name);
         }
     });
+    it('tell apart what is only in the Android version or the one for iPhones', () => {
+        const only = Object.fromEntries(libraries.map(l => [l.name, l.only]));
+        expect(only).toMatchObject({ Kotlin: 'android', SocketRocket: 'ios' });
+        for (const name of ['Quavy', 'OpenCV', 'ONNX Runtime', 'Hermes', 'react-native']) expect(only[name], name).toBeUndefined();
+    });
     it('join broken lines, but not lists and headings', () => {
         const text = 'MIT License\n\nCopyright (c) 2020 Somebody\n\nPermission is hereby granted, free of charge, to any person obtaining\na copy of this software.\n\n  1. Redistributions of source code must retain the above copyright notice,\n     this list of conditions.\n  2. Neither the name nor anything else.';
         expect(paragraphs(text)).toEqual([

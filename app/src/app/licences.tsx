@@ -1,8 +1,11 @@
 import { router } from 'expo-router';
-import { FlatList, Pressable, Text } from 'react-native';
+import { FlatList, Platform, Pressable, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { libraries } from '../../assets/licences.json';
 import { makeStyles, useTexts } from '../theme';
+
+/** Some are only in the Android version, and some only in the one for iPhones. */
+const own = libraries.filter(({ only }) => !only || only === Platform.OS);
 
 export default function Licences() {
     const styles = useStyles();
@@ -10,7 +13,7 @@ export default function Licences() {
     const insets = useSafeAreaInsets();
     return (
         <FlatList
-            data={libraries}
+            data={own}
             keyExtractor={library => library.name}
             contentContainerStyle={{ paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: 24 + insets.bottom }}
             renderItem={({ item: { name, licence } }) => (

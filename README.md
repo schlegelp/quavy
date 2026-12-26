@@ -70,7 +70,7 @@ On either phone, "Save a copy" in the settings writes the whole library into one
 | [app/modules/quavy-engine](app/modules/quavy-engine/) | Connects the engine to the app |
 | [prototypes](prototypes/) | Early experiments, not part of the app |
 
-`npm test` runs the tests and `npm run check` checks the types. After changing `score-view`, run `npm run build -w score-view` and reload the app. After adding or updating a library, make a release build and run `npm run licences -w app`, which [collects the licences](app/licences/README.md) for the "About" screen.
+`npm test` runs the tests and `npm run check` checks the types. After changing `score-view`, run `npm run build -w score-view` and reload the app. After adding or updating a library, make a release build for Android, prepare the one for iPhones as above, and run `npm run licences -w app`, which [collects the licences](app/licences/README.md) for the "About" screen.
 
 ## Licence
 
