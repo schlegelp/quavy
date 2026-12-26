@@ -5,7 +5,7 @@ import { type Length, QUARTER } from './bar';
 import { handName } from './check';
 import { placeAllNames } from './chords';
 import { Correction, isSame, type NoteInfo, type Place, type Slot, type SlotPlace, type StaffPlace } from './correct';
-import { isLyric, syllablesIn, wordText } from './lyrics';
+import { isLyric, syllablesIn, type Word, wordText } from './lyrics';
 import type { LookState, ToView } from './messages';
 import { type ChordName, nameKinds, nameText, noChord, toneText, type Tone } from './names';
 import { $, send } from './page';
@@ -54,6 +54,8 @@ let scale = 1;
 /** Where each time of the bar is, on the screen before shrinking and on the photo. The times are in the units of QUARTER. */
 let [columns, photoColumns]: { at: number; x: number }[][] = [[], []];
 let staffTop = 0;
+/** From top to bottom. */
+let staffTops: (StaffPlace & { y: number })[] = [];
 /** For scores that do not say how fast to play them. */
 let suggested: number | null = null;
 
@@ -401,19 +403,19 @@ function goToSlot(to: SlotPlace) {
 /** What was in the field after the last change. */
 let typed = '';
 /** Left the field without going on, so this still has to be written. */
-let unwritten: (SlotPlace & { text: string }) | null = null;
+let unwritten: (SlotPlace & { words: Word[] }) | null = null;
 let writeTimer = 0;
 
 function writeUnwritten() {
     clearTimeout(writeTimer);
     const it = unwritten;
     unwritten = null;
-    if (it) change(() => void score.setWords(it.bar, it.index, staff, verse, syllablesIn(it.text)));
+    if (it) change(() => void score.setWords(it.bar, it.index, staff, verse, it.words));
 }
 
 /** Writes what is in the field if it is new, and goes on to the next note. */
 function writeAndGoOn(isNew: boolean) {
-    const words = syllablesIn(wordField.value);
+    const words = syllablesIn(wordField.value, wordAt(slot));
     let to: SlotPlace = { bar, index: slot };
     if (isNew) change(() => void (to = score.setWords(bar, slot, staff, verse, words)));
     else to = score.nextSlot(to, staff, verse) ?? to;
@@ -452,7 +454,7 @@ wordField.addEventListener('blur', () => {
     // The tools must not move away below the finger that taps one of them.
     typingTimer = window.setTimeout(() => showTyping(false), 250);
     if (wordField.value.trim() === wordText(wordAt(slot))) return;
-    unwritten = { bar, index: slot, text: wordField.value };
+    unwritten = { bar, index: slot, words: syllablesIn(wordField.value, wordAt(slot)) };
     writeTimer = window.setTimeout(writeUnwritten, 300);
 });
 // Before anything else that the tap does.
@@ -470,15 +472,33 @@ for (const [id, by] of [['e-words-earlier', -1], ['e-words-later', 1]] as const)
 }
 $('e-remove-word').addEventListener('click', () => change(() => void score.setWords(bar, slot, staff, verse, [])));
 
-/** Where a word was drawn. Those of one note stand below each other. */
-function wordBox(index: number, ofVerse = verse): Box | null {
+/** Where the word of a note was drawn. */
+function wordBox(index: number): Box | null {
     const found = slots[index];
     const column = found && columnOf(found.start, columns);
-    if (!found?.words.has(ofVerse) || column === null) return null;
-    const own = textBoxes(isLyric).filter(box => Math.abs(box.x + box.w / 2 - column) < box.w / 2 + 12);
-    const rows = own.sort((a, b) => a.y - b.y);
-    return rows[ofVerse - 1] ?? null;
+    if (!found?.words.has(verse) || column === null) return null;
+    const distance = (box: Box) => Math.abs(middleOf(box) - column);
+    const box = closest(wordLines(staff)[verse - 1] ?? [], distance);
+    return box && distance(box) < box.w / 2 + 12 ? box : null;
 }
+
+const middleOf = (box: Box) => box.x + box.w / 2;
+
+/** The staff at this height, or the one above it. */
+const staffAt = (y: number): StaffPlace => staffTops.findLast(s => s.y <= y) ?? staffTops[0] ?? staff;
+const isStaff = (a: StaffPlace, b: StaffPlace) => a.part === b.part && a.staff === b.staff;
+
+/** The words drawn below a staff, by verse. Notes without a word have an empty one. */
+function wordLines(of: StaffPlace): Box[][] {
+    const lines: Box[][] = [];
+    for (const box of textBoxes(isLyric).filter(b => isStaff(staffAt(b.y), of)).sort((a, b) => a.y - b.y)) {
+        if (lines.length && box.y - lines.at(-1)![0].y < box.h / 2) lines.at(-1)!.push(box);
+        else lines.push([box]);
+    }
+    return lines;
+}
+
+const wordNear = (x: number, y: number) => closest(textBoxes(isLyric).filter(b => x > b.x - 4 && x < b.x + b.w + 4 && y > b.y - 2 && y < b.y + b.h + 2), b => Math.abs(middleOf(b) - x));
 
 // ------------------------------------------------------- Notes on the screen
 
@@ -488,6 +508,7 @@ api.postRenderFinished.on(() => {
     const staves = systems[0]?.bars[0]?.bars ?? [];
     const box = staves[0]?.visualBounds;
     staffTop = box?.y ?? 0;
+    staffTops = staves.map(({ bar: { staff }, visualBounds: { y } }) => ({ part: staff.track.index, staff: staff.index + 1, y }));
     const beats = staves.flatMap(b => b.beats).filter(b => b.beat.graceType === 0 && !b.beat.isEmpty && !b.beat.isFullBarRest);
     columns = box ? inColumns(beats.map(b => ({ at: (b.beat.displayStart * QUARTER) / 960, x: b.onNotesX })), { left: box.x + 16, right: box.x + box.w }) : [];
     fitSheet();
@@ -562,29 +583,25 @@ stage.addEventListener('click', e => {
     const near = drawn.filter(d => Math.abs(d.x + d.w / 2 - x) < 24).map(d => d.y);
     // Above the staff, and above any high notes there.
     const isAbove = y < Math.min(staffTop, ...near) - 8;
-    const isWord = textBoxes(isLyric).some(b => x > b.x - 4 && x < b.x + b.w + 4 && y > b.y - 2 && y < b.y + b.h + 2);
     if (isAbove && mode !== 'names') showMode('names');
-    else if (isWord && mode !== 'words') showMode('words');
+    else if (mode !== 'words' && wordNear(x, y)) showMode('words');
     if (mode === 'names') selectTime(timeNear(x, columns));
     else if (mode === 'words') selectWord(x, y);
     else select(nearest(drawn.map(d => ({ place: d.place, x: d.x + d.w / 2, y: d.y + d.h / 2 })), x, y));
 });
 
-/** The word that was tapped, or the note. A tap on a note of another staff goes over to that one. */
+/** The word that was tapped, or the note. A tap at another staff goes over to that one. */
 function selectWord(x: number, y: number) {
     const note = drawn.find(d => Math.hypot(d.x + d.w / 2 - x, d.y + d.h / 2 - y) < 16)?.place as NoteInfo | undefined;
-    if (note && (note.part !== staff.part || note.staff !== staff.staff)) {
-        staff = { part: note.part, staff: note.staff };
+    const word = wordNear(x, y);
+    const to = word ? staffAt(word.y) : note;
+    if (to && !isStaff(to, staff)) {
+        staff = { part: to.part, staff: to.staff };
         slots = score.slots(bar, staff);
     }
-    const index = slotNear(x, columns);
-    // Another verse may have been tapped.
-    const own = [...(slots[index]?.words.keys() ?? [])];
-    const tapped = own.find(v => {
-        const box = wordBox(index, v);
-        return box && y > box.y - 2 && y < box.y + box.h + 2;
-    });
-    if (tapped) verse = tapped;
+    // A long word reaches below the notes next to its own.
+    const index = slotNear(word ? middleOf(word) : x, columns);
+    if (word) verse = 1 + wordLines(staff).findIndex(line => line.some(b => b.y === word.y));
     selectSlot(index);
 }
 

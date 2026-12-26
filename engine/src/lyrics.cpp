@@ -89,13 +89,35 @@ bool isLatin(const std::string& text) {
 /** Instructions for playing also stand below a staff. Some of them can be words of a song too. */
 enum class Meaning { Word, Either, Instruction };
 
+/** Only the letters, as small ones. */
+std::string plain(const std::string& text) {
+    std::string result;
+    for (char c : text)
+        if (isLetter(static_cast<unsigned char>(c))) result += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return result;
+}
+
 Meaning meaningOf(const std::string& text) {
     static const std::set<std::string> sure{"p", "pp", "ppp", "mp", "mf", "f", "ff", "fff", "fp", "sf", "sfz", "sfp", "fz", "rf", "rfz", "cresc", "decresc", "rit", "ritard", "rall", "accel", "tr", "ped", "legato", "leggiero", "espr", "stacc", "lh", "rh"};
-    static const std::set<std::string> either{"dim", "ten", "dolce", "simile", "sim", "cantabile", "sonoro", "marcato", "instrumental", "tempo", "rubato", "poco", "ho", "sempre", "subito"};
-    std::string plain;
-    for (char c : text)
-        if (isLetter(static_cast<unsigned char>(c))) plain += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return sure.contains(plain) ? Meaning::Instruction : either.contains(plain) ? Meaning::Either : Meaning::Word;
+    static const std::set<std::string> either{"dim", "ten", "dolce", "simile", "sim", "cantabile", "sonoro", "marcato", "instrumental", "tempo", "rubato", "poco", "sempre", "subito"};
+    const std::string word = plain(text);
+    return sure.contains(word) ? Meaning::Instruction : either.contains(word) ? Meaning::Either : Meaning::Word;
+}
+
+/** Removes long instructions, also if they are printed in pieces, as in "cre - scen - do". */
+void removeLongInstructions(Line& line) {
+    static const std::set<std::string> names{"crescendo", "decrescendo", "diminuendo", "ritardando", "ritenuto", "rallentando", "accelerando", "espressivo", "smorzando", "morendo", "calando", "sostenuto", "leggero", "staccato", "sforzando"};
+    for (auto first = line.begin(); first != line.end();) {
+        std::string text;
+        const auto last = std::find_if(first, first + std::min<std::ptrdiff_t>(5, line.end() - first), [&](const Word& w) { return names.contains(text += plain(w.text)); });
+        first = names.contains(text) ? line.erase(first, last + 1) : first + 1;
+    }
+}
+
+/** Whether this is the small print at the foot of a page. */
+bool isSmallPrint(const Line& line) {
+    static const std::set<std::string> signs{"copyright", "copyrighted", "reserved", "publishing", "publishers", "publications", "edition", "verlag"};
+    return std::any_of(line.begin(), line.end(), [](const Word& w) { return signs.contains(plain(w.text)); });
 }
 
 /** Cuts a line of text into syllables. Everything that is no word is left out. "start" is the column of the strip where the picture begins. */
@@ -183,12 +205,31 @@ void findHyphens(Line& line, const Row& row) {
     }
 }
 
-/** Leaves out what is no lyrics. */
+/** Leaves out what is no lyrics. The hyphens must be known. */
 void keepLyrics(std::vector<Line>& lines, const Row& row) {
+    // Everything below its first line belongs to it.
+    double foot = 1e9;
+    for (const Line& line : lines)
+        if (isSmallPrint(line)) foot = std::min(foot, line.front().y - row.unit);
     std::erase_if(lines, [&](Line& line) {
-        const auto isMost = [&](std::ptrdiff_t count) { return 2 * count >= static_cast<std::ptrdiff_t>(line.size()); };
-        const auto least = isMost(std::count_if(line.begin(), line.end(), [](const Word& w) { return meaningOf(w.text) != Meaning::Word; })) ? Meaning::Either : Meaning::Instruction;
-        std::erase_if(line, [&](const Word& w) { return meaningOf(w.text) >= least; });
+        if (line.front().y > foot) return true;
+        removeLongInstructions(line);
+        // By their letters, because of "a tempo" and "ten years".
+        size_t all = 0, instructed = 0;
+        std::vector<Meaning> meanings;
+        for (size_t i = 0; i < line.size(); i++) {
+            // The end of a word, as in "Spi-rit".
+            const bool isEnd = i > 0 && line[i - 1].goesOn && meanings[i - 1] == Meaning::Word;
+            meanings.push_back(isEnd ? Meaning::Word : meaningOf(line[i].text));
+            const size_t letters = plain(line[i].text).size();
+            all += letters;
+            if (meanings[i] != Meaning::Word) instructed += letters;
+        }
+        const auto least = 2 * instructed >= all ? Meaning::Either : Meaning::Instruction;
+        for (size_t i = line.size(); i-- > 0;)
+            if (meanings[i] >= least) line.erase(line.begin() + static_cast<std::ptrdiff_t>(i));
+        // Notes can look like this.
+        if (line.size() == 1 && plain(line.front().text) == "ho") line.clear();
         const auto chords = std::count_if(line.begin(), line.end(), [](const Word& w) { return parseChordName(w.text).has_value(); });
         // Stains and noteheads look like single letters.
         size_t letters = 0;
@@ -278,11 +319,9 @@ std::vector<Syllable> readLyrics(TextReader& reader, const cv::Mat& page, const 
         const Row& row = rows[r];
         auto lines = linesOf(words[r], row.unit);
         addMissing(lines, more[r], row.unit);
+        for (Line& line : lines) findHyphens(line, row);
         keepLyrics(lines, row);
-        for (Line& line : lines) {
-            findHyphens(line, row);
-            fixCase(line);
-        }
+        for (Line& line : lines) fixCase(line);
         auto stretches = stretchesOf(lines, row);
         numberVerses(stretches);
         sortBy(stretches, [](const Stretch& s) { return std::pair(s.verse, s.words.front().left); });

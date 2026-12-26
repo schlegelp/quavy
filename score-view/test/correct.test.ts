@@ -552,6 +552,14 @@ describe('lyrics', () => {
     const type = (c: Correction, bar: number, index: number, text: string, verse = 1) => c.setWords(bar, index, first, verse, syllablesIn(text));
 
     it('reads what was typed as syllables', () => expect(syllablesIn(" Morn-ing has  bro - ken, it's ")).toEqual([['Morn', true], ['ing', false], ['has', false], ['bro', true], ['ken,', false], ["it's", false]].map(([text, goesOn]) => ({ text, goesOn }))));
+    it('keeps several words together that were on one note', () => {
+        const before = { text: 'che il', goesOn: false };
+        expect(syllablesIn('che al', before)).toEqual([{ text: 'che al', goesOn: false }]);
+        expect(syllablesIn('che al-', before)).toEqual([{ text: 'che al', goesOn: true }]);
+        expect(syllablesIn('che', before)).toEqual([{ text: 'che', goesOn: false }]);
+        expect(syllablesIn('one two three', before)).toHaveLength(3);
+        expect(syllablesIn('one two', { text: 'one', goesOn: false })).toHaveLength(2);
+    });
     it('writes words below the notes, also into the next bar', () => {
         const c = score(bar('C4/2 r/2 D4/4', undefined, header()), bar('E4/4 F4/4'));
         expect(type(c, 0, 0, 'Morn-ing has')).toEqual({ bar: 1, index: 1 });

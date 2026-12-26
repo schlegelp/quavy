@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <tuple>
 #include <utility>
 
 #include "bars.h"
@@ -33,6 +34,15 @@ void repairPlaces(std::vector<Event>& events) {
     const double usual = (xs[right.back()] - xs[right.front()]) / static_cast<double>(right.back() - right.front());
     for (size_t k = 0; k < right.front(); k++) events[k].x = xs[right.front()] - usual * static_cast<double>(right.front() - k);
     for (size_t k = right.back() + 1; k < events.size(); k++) events[k].x = xs[right.back()] + usual * static_cast<double>(k - right.back());
+}
+
+/** The part that a staff of the pages belongs to. */
+const Part* partWith(std::vector<Part>& parts, int staffNumber) {
+    for (auto& part : parts)
+        for (auto& bar : part.bars)
+            for (const Note* n : bar.notes())
+                if (n->staffNumber == staffNumber && n->onPhoto) return &part;
+    return nullptr;
 }
 
 /** The notes and rests of the staff above a syllable. */
@@ -93,17 +103,19 @@ std::vector<Note*> match(const std::vector<Syllable>& syllables, const std::vect
 }  // namespace
 
 void placeLyrics(std::vector<Part>& parts, const std::vector<Syllable>& syllables) {
-    /** The verses with a word that is not complete yet. It can go on in the next line of music. */
-    std::map<int, bool> isOpen;
+    /** By part, hand and verse: whether a word is not complete yet. It can go on in the next line of music. */
+    std::map<std::tuple<const Part*, int, int>, bool> isOpen;
     for (auto first = syllables.begin(); first != syllables.end();) {
         const auto end = std::find_if(first, syllables.end(), [&](const Syllable& s) { return s.staffNumber != first->staffNumber || s.hand != first->hand || s.verse != first->verse; });
         const std::vector<Syllable> verse(first, end);
         first = end;
         const auto notes = match(verse, eventsAbove(parts, verse.front()));
+        const Part* part = partWith(parts, verse.front().staffNumber);
         for (size_t i = 0; i < verse.size(); i++) {
             const Syllable& s = verse[i];
-            const bool continues = std::exchange(isOpen[s.verse], s.goesOn);
-            if (notes[i]) notes[i]->lyrics.push_back({s.verse, s.text, continues, s.goesOn});
+            if (!notes[i]) continue;
+            const bool continues = std::exchange(isOpen[{part, s.hand, s.verse}], s.goesOn);
+            notes[i]->lyrics.push_back({s.verse, s.text, continues, s.goesOn});
         }
     }
 }

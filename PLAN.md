@@ -246,7 +246,7 @@ The engine reads the words printed below a staff, in several verses, and the pla
 - **Other languages:** drawn text in German, French, Spanish, Italian and Polish was read correctly, with all accents. No photo of such a page was tested.
 - **Cost:** about 2.5 seconds for a page with lyrics on a virtual Pixel, and no more memory than before.
 - **Limits of the test:** nine pages from five songs, all in English and with the text between the hands. It was judged by eye, and the rules were made with these pages. A separate staff for the voice was not tested.
-- **Correcting:** "Lyrics" on the correction screen, or a tap on a word. As in other notation programs, a space or a hyphen goes on to the next note, also into the next bar. Words can be moved by one note together with those after them, as far as the first note without a word. New verses can be added, and words can be typed into pieces that have none.
+- **Correcting:** "Lyrics" on the correction screen, or a tap on a word. As in other notation programs, a space or a hyphen goes on to the next note, also into the next bar. Words can be moved by one note together with those after them, as far as the first note without a word in this bar or the next. Words further on stay, because their places come from the photo. New verses can be added, and words can be typed into pieces that have none.
 - **Not yet:** lyrics below the lowest staff of a choir.
 
 ### Chords to strum: status on 25 December 2026

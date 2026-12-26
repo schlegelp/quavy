@@ -43,8 +43,13 @@ export function connect(note: Element, verse: number, isOpen: boolean) {
     lyric.prepend(make(lyric, 'syllabic', wanted));
 }
 
-/** What the user typed, as syllables. A hyphen joins two of them. */
-export const syllablesIn = (text: string): Word[] => [...text.matchAll(/([^\s-]+)[^\S\n]*(-?)/g)].map(([, syllable, hyphen]) => ({ text: syllable, goesOn: !!hyphen }));
+/** What the user typed, as syllables. A hyphen joins two of them. If one note had several of them before, such as "che il", it keeps as many. */
+export function syllablesIn(typed: string, before?: Word | null): Word[] {
+    const parts = (text: string) => [...text.matchAll(/([^\s-]+)[^\S\n]*(-?)/g)].map(([, syllable, hyphen]) => ({ text: syllable, goesOn: !!hyphen }));
+    const words = parts(typed);
+    if (words.length < 2 || words.length > parts(before?.text ?? '').length) return words;
+    return [{ text: typed.trim().replace(/\s*-+$/, ''), goesOn: words.at(-1)!.goesOn }];
+}
 
 /** MusicXML allows any name for a verse. Gives them numbers from 1. */
 export function numberVerses(part: Element) {

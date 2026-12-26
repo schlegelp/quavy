@@ -150,6 +150,7 @@ body:not(.player) > :is(#stage, #progress, #bar), body:not(.correcting) > #edito
 #e-word:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 /* The keyboard leaves little room. */
 #editor.typing :is(#e-nav, #e-move-words, #e-problem) { display: none; }
+@media (orientation: portrait) { #editor.typing:not(.without-photo) { grid-template-rows: auto minmax(0, 2fr) auto minmax(90px, 3fr) auto; } }
 #e-mark.empty { border-style: dashed; }
 #e-tools { grid-area: tools; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: var(--panel); }
 .tools { display: grid; gap: 6px; }
