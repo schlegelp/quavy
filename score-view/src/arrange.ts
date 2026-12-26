@@ -47,8 +47,8 @@ interface Bar {
     lower: Voice | null;
     /** What fits into neither of them, because it has a rhythm of its own. */
     others: Voice[];
-    /** Notes of the upper voice that are not the melody, but fill the time between its notes. */
-    broken: Set<Element>;
+    /** Events of the upper voice that are not the melody, but fill the time between its notes. */
+    broken: Set<Event>;
     fifths: number;
     time: { beats: number; beatType: number };
     /** How far beams reach. */
@@ -141,14 +141,15 @@ const topOf = (event: Event) => Math.max(...sounding(event).map(n => midiOf(n)!)
 
 /** Music for guitar often has the melody and broken chords in one voice. Finds the bars with those, and which notes are not the melody. */
 function findBroken(bars: Bar[]) {
-    const played = bars.map(bar => (bar.upper?.events ?? []).filter(e => !e.isGrace && sounding(e).length).map(event => ({ event, top: topOf(event) })));
-    const all = played.flat();
-    const isLow = new Set(all.filter(({ top }, i) => [all[i - 1], all[i + 1]].some(next => next && next.top >= top + LEAP)));
+    const played = bars.map(bar => (bar.upper?.events ?? []).filter(e => !e.isGrace && sounding(e).length));
+    const events = played.flat();
+    const tops = events.map(topOf);
+    const low = new Set(events.filter((_, i) => [tops[i - 1], tops[i + 1]].some(next => next >= tops[i] + LEAP)));
     for (const [i, bar] of bars.entries()) {
         // One bar alone has too few notes to tell.
         const around = played.slice(Math.max(0, i - 1), i + 2).flat();
-        if (around.length < ENOUGH || around.filter(p => isLow.has(p)).length < MANY * around.length) continue;
-        bar.broken = new Set(played[i].filter(p => isLow.has(p)).flatMap(p => sounding(p.event)));
+        if (around.length < ENOUGH || around.filter(e => low.has(e)).length < MANY * around.length) continue;
+        bar.broken = new Set(played[i].filter(e => low.has(e)));
     }
 }
 
@@ -157,8 +158,8 @@ function separate(bar: Bar) {
     if (!bar.upper || !bar.broken.size) return;
     const { name, events } = bar.upper;
     const [model] = events.flatMap(sounding);
-    const rest = events.filter(e => bar.broken.has(sounding(e)[0]));
-    const melody = events.filter(e => sounding(e).length && !rest.includes(e));
+    const filling = events.filter(e => bar.broken.has(e));
+    const melody = events.filter(e => sounding(e).length && !bar.broken.has(e));
     const long: Event[] = [];
     let now = 0;
     for (const event of melody) {
@@ -179,13 +180,14 @@ function separate(bar: Bar) {
     long.push(...silence(now, bar.length, model));
     bar.upper = { name, events: long };
     beamAgain(bar.upper, bar.beamBeat);
-    if (!bar.lower && rest.length) bar.lower = { name: `${name}b`, events: rest };
+    if (!bar.lower && filling.length) bar.lower = { name: `${name}b`, events: filling };
 }
 
 // ------------------------------------------------------------ Simple version
 
-/** Leaves only the top notes of the upper voice there. */
+/** Leaves only the melody in the upper voice: its top notes, without broken chords. */
 function keepMelody(bar: Bar) {
+    separate(bar);
     bar.others = [];
     for (const event of bar.upper?.events ?? []) {
         const top = sounding(event).sort(byPitch).at(-1);
@@ -197,7 +199,6 @@ function keepMelody(bar: Bar) {
 
 /** Keeps the melody, and turns broken chords and chords into single bass notes. */
 function simplify(bar: Bar) {
-    separate(bar);
     keepMelody(bar);
     if (!bar.lower) return;
     const { beats, beatType } = bar.time;
@@ -266,15 +267,15 @@ function handOn({ tuning, hands }: Target, notes: number[]): number | null {
 /** Up to this fret, chords are comfortable. */
 const COMFORTABLE = 7;
 
-/** A note as it is in the original. Read early, because the element will change. */
-interface Written {
+/** A note of the original, as it sounds. Read early, because the element will change. */
+interface Original {
     note: Element;
     midi: number;
     line: number;
     alter: number;
 }
 
-interface Note extends Written {
+interface Note extends Original {
     role: 'melody' | 'bass' | 'inner';
     /** Part of a broken chord, so that there should not be a gap instead. */
     isBroken: boolean;
@@ -287,7 +288,7 @@ interface Note extends Written {
 
 /** The notes of a bar, read once, because many keys are tried on them. */
 interface Reading {
-    graces: Written[];
+    graces: Original[];
     /** Of the left hand. */
     lowest: number;
     length: number;
@@ -296,8 +297,8 @@ interface Reading {
 
 interface Music {
     bars: Reading[];
-    /** Whether it is for guitar or ukulele. */
-    isForStrings: boolean;
+    /** Whether the original is for guitar or ukulele. Not so for a melody next to chords to strum, which is for a voice. */
+    wasForStrings: boolean;
 }
 
 function readNotes(bar: Bar): Reading {
@@ -315,11 +316,11 @@ function readNotes(bar: Bar): Reading {
                 continue;
             }
             if (!moments.has(event.start)) moments.set(event.start, []);
-            for (const [i, written] of notes.entries()) {
-                const { note } = written;
-                const isBroken = bar.broken.has(note);
+            const isBroken = bar.broken.has(event);
+            for (const [i, original] of notes.entries()) {
+                const { note } = original;
                 const role = isBroken ? 'inner' : voice === bar.upper && i === notes.length - 1 ? 'melody' : voice === bar.lower && i === 0 ? 'bass' : 'inner';
-                moments.get(event.start)!.push({ ...written, role, isBroken, isLower: voice === bar.lower, length: event.length, isTiedBack: hasTie(note, 'stop'), isTiedOn: hasTie(note, 'start') });
+                moments.get(event.start)!.push({ ...original, role, isBroken, isLower: voice === bar.lower, length: event.length, isTiedBack: hasTie(note, 'stop'), isTiedOn: hasTie(note, 'start') });
             }
         }
     }
@@ -333,10 +334,10 @@ interface Held {
     isMelody: boolean;
 }
 
-/** What a note becomes. "from" is the note of the original that it is, in some octave. */
+/** What a note becomes. "original" is the note that it is in some octave. In a gap of a broken chord, that is another one. */
 interface Choice {
     pitch: number;
-    from: Written;
+    original: Original;
 }
 
 interface Result {
@@ -352,7 +353,7 @@ interface Result {
 }
 
 /** Finds a pitch for the notes that stay, moved by some semitones. */
-function choose({ bars, isForStrings }: Music, semitones: number, target: Target): Result {
+function choose({ bars, wasForStrings }: Music, semitones: number, target: Target): Result {
     const { lowest, highest } = target;
     const hand = (notes: number[]) => handOn(target, notes);
     const count = { melody: 0, bass: 0, all: 0, melodyKept: 0, bassKept: 0 };
@@ -364,13 +365,13 @@ function choose({ bars, isForStrings }: Music, semitones: number, target: Target
     let tied = new Map<number, number | null>();
     for (const bar of bars) {
         let held: Held[] = [];
-        for (const from of bar.graces) {
-            const pitch = from.midi + semitones;
-            if (pitch >= lowest && pitch <= highest) pitches.set(from.note, { pitch, from });
+        for (const original of bar.graces) {
+            const pitch = original.midi + semitones;
+            if (pitch >= lowest && pitch <= highest) pitches.set(original.note, { pitch, original });
         }
         // Notes that are too low move up together with the rest of the left hand, so that broken chords keep their shape.
         // The bass of a guitar is a single line, in which each note finds its own place.
-        const up = isForStrings ? 0 : Math.max(0, Math.ceil((lowest - bar.lowest - semitones) / 12) * 12);
+        const up = wasForStrings ? 0 : Math.max(0, Math.ceil((lowest - bar.lowest - semitones) / 12) * 12);
         // But not above the melody, also while that is silent.
         const top = Math.max(...bar.moments.flatMap(m => m.notes).filter(n => n.role === 'melody').map(n => n.midi)) + semitones;
         const mayBe = (pitch: number, from: number) => pitch <= from + semitones || top === -Infinity || pitch <= top;
@@ -379,11 +380,11 @@ function choose({ bars, isForStrings }: Music, semitones: number, target: Target
             held = held.filter(h => h.end > start);
             const chosen: number[] = [];
             const ends: number[] = [];
-            const finish = (own: Note, pitch: number | null, from = own) => {
+            const finish = (own: Note, pitch: number | null, original = own) => {
                 const { note, midi, length, role, isTiedOn } = own;
                 if (isTiedOn) goesOn.set(midi, pitch);
                 if (pitch === null) return;
-                pitches.set(note, { pitch, from });
+                pitches.set(note, { pitch, original });
                 chosen.push(pitch);
                 ends.push(barStart + start + length);
                 if (role !== 'inner') held.push({ pitch, end: start + length, isMelody: role === 'melody' });
@@ -411,7 +412,7 @@ function choose({ bars, isForStrings }: Music, semitones: number, target: Target
                 const options = [0, 12, -12, 24].map(o => midi + semitones + (isLower ? up : 0) + o).filter(p => p > above && p < melody && mayBe(p, midi) && !chosen.includes(p));
                 if (!options.length) return null;
                 // A long bass of a guitar gives way to the notes above it.
-                const long = held.filter(h => h.isMelody || !isForStrings).map(h => h.pitch);
+                const long = held.filter(h => h.isMelody || !wasForStrings).map(h => h.pitch);
                 const limit = isNeeded ? LAST_FRET : Math.max(COMFORTABLE, hand([...chosen, ...long]) ?? 0);
                 return options.find(p => (hand([...chosen, ...long, p]) ?? Infinity) <= limit) ?? (isNeeded ? options.find(p => hand([...chosen, p]) !== null) : undefined) ?? null;
             };
@@ -425,7 +426,7 @@ function choose({ bars, isForStrings }: Music, semitones: number, target: Target
             const bass = Math.min(...held.filter(h => !h.isMelody).map(h => h.pitch), highest);
             const inner = waiting.filter(n => n.role === 'inner').sort((a, b) => b.midi - a.midi);
             for (const note of inner) {
-                let pitch = place(note, false, bass < highest && !isForStrings ? bass : undefined);
+                let pitch = place(note, false, bass < highest && !wasForStrings ? bass : undefined);
                 let other: Note | undefined;
                 if (pitch === null && note.isBroken && !chosen.length) {
                     // The nearest note that has a place, so that the fingers go on as before.
@@ -477,7 +478,7 @@ const WORTH_IT = 6;
 /** The original key, and an easier one if there is one. In semitones from the original. */
 function keysToPick(music: Music, fifths: number, mode: Mode, target: Target): number[] {
     const original = best(music, [0, 12, -12], target);
-    if (isEasyKey(target, fifths, mode) && !music.isForStrings) return [original.semitones];
+    if (isEasyKey(target, fifths, mode) && !music.wasForStrings) return [original.semitones];
     const other = best(music, Array.from({ length: 23 }, (_, i) => i - 11).filter(s => isEasyKey(target, moveKey(fifths, s), mode)), target);
     return other.ease > original.ease + WORTH_IT ? [original.semitones, other.semitones] : [original.semitones];
 }
@@ -493,7 +494,7 @@ function keysToStrum({ chords }: Strumming, instrument: StringInstrument, kept: 
 const WORTH_LEARNING = 0.8;
 
 const moveAll = ({ bars }: Music, semitones: number) =>
-    new Map<Element, Choice>(bars.flatMap(bar => [...bar.graces, ...bar.moments.flatMap(m => m.notes)]).map(from => [from.note, { pitch: from.midi + semitones, from }]));
+    new Map<Element, Choice>(bars.flatMap(bar => [...bar.graces, ...bar.moments.flatMap(m => m.notes)]).map(original => [original.note, { pitch: original.midi + semitones, original }]));
 
 const best = (music: Music, choices: number[], target: Target) =>
     choices.map(semitones => ({ semitones, ease: ease(music, semitones, target) })).reduce((a, b) => (b.ease > a.ease ? b : a));
@@ -548,10 +549,10 @@ function keepNotes(event: Event, pitches: Map<Element, Choice>, fifths: number, 
     }
     if (kept[0] !== first) handOver(first, kept[0]);
     for (const [i, note] of kept.entries()) {
-        const { pitch, from } = pitches.get(note)!;
-        const { line, alter } = transpose(from.line, from.alter, fifths, semitones);
+        const { pitch, original } = pitches.get(note)!;
+        const { line, alter } = transpose(original.line, original.alter, fifths, semitones);
         // Notes that changed their octave are off by twelve.
-        const octaves = Math.round((pitch - from.midi - semitones) / 12);
+        const octaves = Math.round((pitch - original.midi - semitones) / 12);
         setPitch(note, line + 7 * octaves, alter);
         remove(note, 'chord', 'accidental', 'stem', 'instrument');
         // Fingers, strings and frets for the original instrument.
@@ -638,7 +639,7 @@ function signsFromOthers(own: Extra[], others: Element[]): Extra[] {
 /** "semitones" is null for the key that suits the instrument best. The versions can lie in different octaves. "mark" is the speed mark printed on the page, for scans. "strumming" has what the user has chosen for chords to strum, in the original key. "from" is the instrument that the piece is for. */
 export function arrange(source: string, instrument: StringInstrument, version: Version, semitones: number | null, mark = '', strumming?: Strumming, from: Instrument = 'piano'): Arrangement {
     const target = targets[instrument];
-    const { score, strumming: before, isForStrings } = readSource(source, from);
+    const { score, strumming: printed, wasForStrings } = readSource(source, from);
     const isPlayed = (part: Element) => all(part, 'pitch').length > 0;
     const used = score.parts.flatMap((part, p) => (isPlayed(part) ? [p] : []));
     if (!used.length) throw new Error('There are no notes to arrange.');
@@ -648,20 +649,19 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     // With fewer notes, the guess would be another one.
     const tempo = suggestTempo(score.bars, mark);
     // Before the notes change.
-    const strummed = version === 'strum' && (strumming ?? before ?? { pattern: 'folk', chords: chordsOf(parts) });
+    const strummed = version === 'strum' && (strumming ?? printed ?? { pattern: 'folk', chords: chordsOf(parts) });
     const bars = statesIn(parts[0]).map((state, i) => takeApart(parts.map(measures => measures[i]), staves, state));
-    if (isForStrings) findBroken(bars);
+    if (wasForStrings) findBroken(bars);
     if (version === 'simple') for (const bar of bars) simplify(bar);
     const { fifths } = bars[0];
     const mode = findMode(parts, bars.findLast(b => b.upper || b.lower)!);
     if (strummed) {
         for (const bar of bars) {
-            separate(bar);
             keepMelody(bar);
             bar.lower = null;
         }
     }
-    const music = { bars: bars.map(readNotes), isForStrings };
+    const music = { bars: bars.map(readNotes), wasForStrings };
 
     const keys: Key[] = (strummed ? keysToStrum(strummed, instrument, strumming ? semitones : null) : keysToPick(music, fifths, mode, target)).map(semitones => ({ semitones, name: keyName(moveKey(fifths, semitones), mode) }));
     const chosenKey = keys.find(k => semitones !== null && (k.semitones - semitones) % 12 === 0) ?? keys.at(-1)!;
@@ -728,19 +728,19 @@ interface Source {
     /** Has each note once, and written as it sounds. Without the part with chords to strum. */
     score: Score;
     strumming: Strumming | null;
-    isForStrings: boolean;
+    wasForStrings: boolean;
 }
 
 function readSource(source: string, from: Instrument): Source {
-    const { doc, parts, bars } = parseScore(source);
-    const strumming = strummingIn({ doc, parts, bars });
-    // The melody next to chords is for a voice.
-    const isForStrings = hasStrings(from) && !strumming;
+    const score = parseScore(source);
+    const { doc, parts, bars } = score;
+    const strumming = strummingIn(score);
+    const wasForStrings = hasStrings(from) && !strumming;
     if (strumming) parts[0].remove();
-    if (isForStrings) dropTablature(doc.documentElement);
+    if (wasForStrings) dropTablature(doc.documentElement);
     const kept = parts.flatMap((part, p) => (part.parentElement ? [p] : []));
-    for (const p of kept) soundAsWritten(bars[p], isForStrings ? shiftOf(parts[p], from as StringInstrument) : 0);
-    return { score: { doc, parts: kept.map(p => parts[p]), bars: kept.map(p => bars[p]) }, strumming, isForStrings };
+    for (const p of kept) soundAsWritten(bars[p], wasForStrings ? shiftOf(parts[p], from) : 0);
+    return { score: { doc, parts: kept.map(p => parts[p]), bars: kept.map(p => bars[p]) }, strumming, wasForStrings };
 }
 
 /** Writes the notes of a clarinet, for example, as they sound. "shift" counts until the file gives another one. */

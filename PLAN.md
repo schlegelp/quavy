@@ -225,10 +225,10 @@ Ten first pages of classical guitar music by different composers (Mutopia, clean
 **Guitar music for ukulele** (26 December 2026): "Arrange for ukulele" is now also in the menu of guitar pieces, with the same three versions.
 
 - **Pitch:** the notes are taken as they sound, an octave lower than printed. A second staff with the same music as tablature is left out.
-- **Broken chords:** on a guitar they often share one voice with the melody. A bar counts as broken chords if at least half of its notes, together with the bars before and after, are next to a much higher one. In tunes this was seldom more than 40%. The other notes then stay below the melody. If a note has no place on the ukulele, the nearest note of the music that has one is played instead, so that the picking goes on.
+- **Broken chords:** on a guitar they often share one voice with the melody. A bar counts as broken chords if at least half of its notes, together with the bars before and after, are next to one that is at least three semitones higher. In tunes this was seldom more than 40%. The other notes then stay below the melody. If a note has no place on the ukulele, the nearest note of the bar that has one is played instead, so that the picking goes on.
 - **Bass:** each note moves up only as far as it has to. Notes above a long bass matter more than holding it.
 - **Key:** another key is always tried, because the strings of a ukulele are like the upper four of a guitar, but higher. In 13 test pieces, notes above the seventh fret went down from 17% to 6%.
-- **Chords to strum:** a guitar piece of this kind keeps its chords and its melody, and gets the finger diagrams for ukulele.
+- **Chords to strum:** a guitar piece of this kind keeps its chords and its melody, and gets the finger diagrams for ukulele. The other versions are not offered for it.
 - **Tests:** of 13 pieces (two examples and eleven scanned pages), the full version keeps 98% of the notes, all of them can be played, and all bars keep their length. The 420 arrangements of 70 files made without this are exactly as before. No ukulele player has judged the results yet.
 
 ### Printed chord names: status on 26 December 2026
