@@ -46,6 +46,8 @@ private:
         Ort::SessionOptions result;
         result.SetLogSeverityLevel(3);
         result.DisableCpuMemArena();
+        // It would plan one large block for each new size of picture, and texts have many sizes.
+        result.DisableMemPattern();
         return result;
     }
     Ort::Session session;

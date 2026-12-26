@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <opencv2/imgproc.hpp>
-#include <optional>
 #include <stdexcept>
 
 #include "chord_names.h"
@@ -115,7 +114,10 @@ Heading Engine::readHeading(const Page& page) {
 std::string Engine::read(const std::vector<Page>& pages, const Progress& progress, Trace* trace, bool withText) {
     std::vector<std::vector<System>> systems;
     size_t total = 0, done = 0;
+    /** For each page, counted through the whole piece. */
+    std::vector<int> firstStaff;
     for (const auto& page : pages) {
+        firstStaff.push_back(static_cast<int>(total));
         systems.push_back(repairSystems(page.systems));
         for (const auto& s : systems.back()) total += s.staves.size();
     }
@@ -124,31 +126,30 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
     // For each page and system, and before the other models need the memory.
     std::vector<std::vector<std::vector<PrintedChord>>> names(pages.size());
     std::vector<Syllable> syllables;
-    std::optional<TextReader> reader([&](const char* name) { return models->load(name); });
-    int staffCount = 0;
-    for (size_t i = 0; withText && i < pages.size(); i++) {
-        const Page& page = pages[i];
-        // It shows nothing new, but the user may have cancelled.
-        if (progress) progress(0);
-        try {
-            names[i] = readChordNames(*reader, page.image, systems[i]);
-        } catch (const std::exception&) {
-            // The music can be read without them.
-        }
-        if (progress) progress(0);
-        try {
-            for (Syllable s : readLyrics(*reader, page.image, systems[i])) {
-                s.x = page.photoX(s.x);
-                s.left = page.photoX(s.left);
-                s.unit *= page.scaleX;
-                s.staffNumber += staffCount;
-                syllables.push_back(std::move(s));
+    if (withText) {
+        TextReader reader([&](const char* name) { return models->load(name); });
+        for (size_t i = 0; i < pages.size(); i++) {
+            const Page& page = pages[i];
+            // It shows nothing new, but the user may have cancelled.
+            if (progress) progress(0);
+            try {
+                names[i] = readChordNames(reader, page.image, systems[i]);
+            } catch (const std::exception&) {
+                // The music can be read without them.
             }
-        } catch (const std::exception&) {
+            if (progress) progress(0);
+            try {
+                for (Syllable s : readLyrics(reader, page.image, systems[i])) {
+                    s.x = page.photoX(s.x);
+                    s.left = page.photoX(s.left);
+                    s.unit *= page.scaleX;
+                    s.staffNumber += firstStaff[i];
+                    syllables.push_back(std::move(s));
+                }
+            } catch (const std::exception&) {
+            }
         }
-        for (const auto& s : systems[i]) staffCount += static_cast<int>(s.staves.size());
     }
-    reader.reset();
     std::vector<PrintedChord> chords;
     int rows = 0;
 
@@ -164,7 +165,6 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
             above.resize(above.size() + systems[i][s].staves.size() - 1);
         }
         size_t staves = 0;
-        const auto firstStaff = static_cast<int>(done);
         int last = rows - 1;
         read.push_back(readParts(systems[i], [&](const Staff& staff, const std::vector<System>& all, size_t row) {
             last = rows + static_cast<int>(row);
@@ -189,7 +189,7 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
                 s.onPhoto = {page.photoX(p.x), page.photoY(p.y)};
                 s.page = static_cast<int>(i);
                 s.system = last;
-                s.staffNumber = firstStaff + static_cast<int>(n);
+                s.staffNumber = firstStaff[i] + static_cast<int>(n);
             }
             if (trace) {
                 trace->staffImages.push_back(image.image);
@@ -202,8 +202,7 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
         rows = last + 1;
     }
     checkChordNames(chords);
-    // A few words on the pages of a whole piece are something else.
-    if (syllables.size() < 8) syllables.clear();
+    checkLyrics(syllables);
     return toMusicXml(joinPages(read), chords, syllables);
 }
 

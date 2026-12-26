@@ -98,10 +98,10 @@ Meaning meaningOf(const std::string& text) {
     return sure.contains(plain) ? Meaning::Instruction : either.contains(plain) ? Meaning::Either : Meaning::Word;
 }
 
-/** Cuts a line of text into syllables. Everything that is no word is left out. */
-void addWords(Line& to, const FoundText& found, double scale) {
+/** Cuts a line of text into syllables. Everything that is no word is left out. "start" is the column of the strip where the picture begins. */
+void addWords(Line& to, const FoundText& found, double scale, int start) {
     const auto& c = found.corners;
-    const double left = c[0].x / scale, width = (c[1].x - c[0].x) / scale, middle = (c[0].y + c[3].y) / 2 / scale, slope = (c[1].y - c[0].y) / std::max(1.f, c[1].x - c[0].x);
+    const double left = start + c[0].x / scale, width = (c[1].x - c[0].x) / scale, middle = (c[0].y + c[3].y) / 2 / scale, slope = (c[1].y - c[0].y) / std::max(1.f, c[1].x - c[0].x);
     std::string text = found.text;
     // As many bytes, so that the places stay right.
     for (const char* dash : {"–", "—", "−"})
@@ -258,14 +258,8 @@ std::vector<Line> readWords(TextReader& reader, const std::vector<Row>& rows, do
     };
     std::vector<Line> words(rows.size());
     reader.read(pictures, isWanted, [&](size_t i, const FoundText& found) {
-        if (found.confidence >= certain) addWords(words[i], found, scales[i]);
+        if (found.confidence >= certain) addWords(words[i], found, scales[i], rows[i].start);
     });
-    for (size_t r = 0; r < rows.size(); r++) {
-        for (Word& w : words[r]) {
-            w.left += rows[r].start;
-            w.right += rows[r].start;
-        }
-    }
     return words;
 }
 
@@ -296,6 +290,10 @@ std::vector<Syllable> readLyrics(TextReader& reader, const cv::Mat& page, const 
             for (const Word& w : s.words) result.push_back({w.text, s.verse, w.goesOn, (w.left + w.right) / 2, w.left, row.unit, row.staffNumber, row.hand});
     }
     return result;
+}
+
+void checkLyrics(std::vector<Syllable>& syllables) {
+    if (syllables.size() < 8) syllables.clear();
 }
 
 }  // namespace quavy

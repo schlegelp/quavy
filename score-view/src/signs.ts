@@ -179,6 +179,9 @@ export function clefTimes(measure: Element, staff: number): number[] {
 
 // ------------------------------------------------------------ Repeat signs
 
+/** How many times a bar has been played by then, with this one. "order" has the bars in the order they are played. */
+export const timeOf = (order: number[], at: number) => order.slice(0, at + 1).filter(bar => bar === order[at]).length;
+
 export const repeatsOf = (measure: Element, direction: 'forward' | 'backward') => all(measure, 'repeat').filter(r => r.getAttribute('direction') === direction);
 
 /** The bar line on one side of a bar. It is added if there is none. */

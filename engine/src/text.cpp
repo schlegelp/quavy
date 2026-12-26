@@ -1,6 +1,6 @@
 // Follows RapidOCR (https://github.com/RapidAI/RapidOCR, Apache-2.0), which runs
 // the PP-OCR models. Two steps are left out: enlarging small pictures, because
-// the text above music is large enough, and checking for upside-down text.
+// the callers do that where it helps, and checking for upside-down text.
 #include "text.h"
 
 #include <algorithm>

@@ -10,6 +10,7 @@ import { applyLook, hideNameRests, makeSettings, setStartTempo, soundFont } from
 import { $, audioSession, send } from './page';
 import { type Arrangement, defaultSettings, hasStrings, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { hasStrumming } from './musicxml';
+import { timeOf } from './signs';
 import { addStrings, setInstrument, setStringSound, setStrumming } from './strings';
 import { openStrummed, strumAgain } from './strum';
 import { Timeline } from './timeline';
@@ -556,7 +557,7 @@ function showPlace(bar: number) {
     seek.value = String(bar);
     seek.style.setProperty('--share', `${(100 * bar) / Math.max(1, state.bars.length - 1)}%`);
     const number = numberOf(bar);
-    const time = timeOf(bar);
+    const time = timeOf(state.order, bar);
     const again = time > 1 ? `${time}${{ 2: 'nd', 3: 'rd' }[time] ?? 'th'} time` : '';
     $('place').replaceChildren(`${number || '–'} / ${Math.max(...state.numbers)}`, ...(again ? [Object.assign(document.createElement('small'), { textContent: again })] : []));
     seek.setAttribute('aria-valuetext', `${number ? `Bar ${number}` : 'Upbeat'}${again && `, ${again}`}`);
@@ -564,9 +565,6 @@ function showPlace(bar: number) {
 
 /** The printed number of a bar. */
 const numberOf = (bar: number) => state.numbers[state.order[bar]];
-
-/** How many times a bar has been played by then, with this one. */
-const timeOf = (bar: number) => state.order.slice(0, bar + 1).filter(b => b === state.order[bar]).length;
 
 function barAt(tick: number) {
     // The player rounds its position, which may land just before the bar.

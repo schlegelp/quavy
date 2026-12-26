@@ -66,8 +66,8 @@ std::vector<Event> eventsAbove(std::vector<Part>& parts, const Syllable& syllabl
     return events;
 }
 
-/** Gives each syllable a place in "events", or -1. Both stay in their order. */
-std::vector<int> match(const std::vector<Syllable>& syllables, const std::vector<Event>& events) {
+/** The note for each syllable, or null. Both stay in their order. */
+std::vector<Note*> match(const std::vector<Syllable>& syllables, const std::vector<Event>& events) {
     // Further away than this, in spaces of the staff, it belongs to something else.
     constexpr double most = 6;
     const size_t n = syllables.size(), m = events.size();
@@ -81,11 +81,11 @@ std::vector<int> match(const std::vector<Syllable>& syllables, const std::vector
         costs[i][0] = static_cast<double>(i) * most;
         for (size_t k = 1; k <= m; k++) costs[i][k] = std::min({costs[i - 1][k - 1] + cost(i - 1, k - 1), costs[i][k - 1], costs[i - 1][k] + most});
     }
-    std::vector<int> result(n, -1);
+    std::vector<Note*> result(n, nullptr);
     for (size_t i = n, k = m; i > 0 && k > 0;) {
         if (costs[i][k] == costs[i][k - 1]) k--;
         else if (costs[i][k] == costs[i - 1][k] + most) i--;
-        else result[--i] = static_cast<int>(--k);
+        else result[--i] = events[--k].note;
     }
     return result;
 }
@@ -99,12 +99,11 @@ void placeLyrics(std::vector<Part>& parts, const std::vector<Syllable>& syllable
         const auto end = std::find_if(first, syllables.end(), [&](const Syllable& s) { return s.staffNumber != first->staffNumber || s.hand != first->hand || s.verse != first->verse; });
         const std::vector<Syllable> verse(first, end);
         first = end;
-        const auto events = eventsAbove(parts, verse.front());
-        const auto places = match(verse, events);
+        const auto notes = match(verse, eventsAbove(parts, verse.front()));
         for (size_t i = 0; i < verse.size(); i++) {
             const Syllable& s = verse[i];
             const bool continues = std::exchange(isOpen[s.verse], s.goesOn);
-            if (places[i] >= 0) events[static_cast<size_t>(places[i])].note->lyrics.push_back({s.verse, s.text, continues, s.goesOn});
+            if (notes[i]) notes[i]->lyrics.push_back({s.verse, s.text, continues, s.goesOn});
         }
     }
 }

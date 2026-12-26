@@ -625,6 +625,15 @@ describe('lyrics', () => {
         const two = bar('r/8', undefined, header()).replace('</note>', '<lyric number="1"><text>Hey!</text></lyric></note>').replace(backup, backup + voice('C4/8', 2, 1) + backup);
         expect(sung(score(two))).toBe('Hey!');
     });
+    it('keeps the signs right when a bar in the middle of a word goes away', () => {
+        const c = score(bar('C4/8', undefined, header()), bar('D4/8'), bar('E4/8'), bar('F4/8'));
+        type(c, 0, 0, 'one ev-er-y');
+        expect(syllabic(c)).toBe('sbme');
+        c.deleteBar(1);
+        expect(syllabic(c)).toBe('sbe');
+        c.undo();
+        expect(syllabic(c)).toBe('sbme');
+    });
     it('leaves out notes that are held on', () => {
         const c = score(bar('C4/4 C4/4', undefined, header()), bar('C4/8'));
         c.toggleTie(0, at(0));

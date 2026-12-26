@@ -14,19 +14,6 @@ namespace {
 /** Adds elements to a text. Closing tags follow from the nesting of the calls. */
 class Writer {
 public:
-    /** Text from a page, in which some signs have a meaning of their own in XML. */
-    static std::string escaped(const std::string& plain) {
-        std::string result;
-        for (char c : plain) {
-            if (c == '&') result += "&amp;";
-            else if (c == '<') result += "&lt;";
-            else if (c == '>') result += "&gt;";
-            else if (c == '"') result += "&quot;";
-            else result += c;
-        }
-        return result;
-    }
-
     std::string text;
 
     using Attributes = std::vector<std::pair<const char*, std::string>>;
@@ -39,7 +26,7 @@ public:
         text += "</" + name + ">";
     }
     void value(const std::string& name, const std::string& value, const Attributes& attributes = {}) {
-        element(name, attributes, [&] { text += value; });
+        element(name, attributes, [&] { text += escaped(value); });
     }
     void value(const std::string& name, int number, const Attributes& attributes = {}) { value(name, std::to_string(number), attributes); }
     void empty(const std::string& name, const Attributes& attributes = {}) {
@@ -48,9 +35,21 @@ public:
     }
 
 private:
+    /** Some signs have a meaning of their own in XML. */
+    static std::string escaped(const std::string& plain) {
+        std::string result;
+        for (char c : plain) {
+            if (c == '&') result += "&amp;";
+            else if (c == '<') result += "&lt;";
+            else if (c == '>') result += "&gt;";
+            else if (c == '"') result += "&quot;";
+            else result += c;
+        }
+        return result;
+    }
     void open(const std::string& name, const Attributes& attributes) {
         text += "<" + name;
-        for (const auto& [key, v] : attributes) text += std::string(" ") + key + "=\"" + v + "\"";
+        for (const auto& [key, v] : attributes) text += std::string(" ") + key + "=\"" + escaped(v) + "\"";
     }
 };
 
@@ -134,7 +133,7 @@ void writeNote(Writer& out, const Note& n) {
         for (const auto& l : n.lyrics) {
             out.element("lyric", {{"number", std::to_string(l.verse)}}, [&] {
                 out.value("syllabic", l.continues ? (l.goesOn ? "middle" : "end") : l.goesOn ? "begin" : "single");
-                out.value("text", Writer::escaped(l.text));
+                out.value("text", l.text);
             });
         }
         // Lets the app find the note on the photo.

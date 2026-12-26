@@ -12,9 +12,6 @@ struct Strip {
     double level = 0;
 };
 
-/** The heights of the top or bottom line of a staff at each pixel column. Beyond its ends, the line goes on straight. */
-std::vector<double> lineAlong(const Staff& staff, int columns, bool top);
-
 /** The usual distance from the bottom line of a staff to the top line of the one below. */
 double roomBetween(const Staff& upper, const Staff& lower, int columns);
 

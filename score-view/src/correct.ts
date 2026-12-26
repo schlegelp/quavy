@@ -8,7 +8,7 @@ import {
     midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, setLength, setPitch, staffOf, type Voice, writeBar, handOver
 } from './bar';
 import { findProblem } from './check';
-import { connect, setWord, showLyrics, verseOf, type Word, wordsOf } from './lyrics';
+import { connect, setWord, showLyrics, versesIn, type Word, wordsOf } from './lyrics';
 import { mayBeShort, parseScore, writeScore } from './score';
 import {
     addRepeat, barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, followOctaves, lengthOfTime, readTime,
@@ -814,9 +814,9 @@ export class Correction {
         return [...found.values()].sort((a, b) => a.start - b.start);
     }
 
-    /** How many verses there are. */
+    /** The highest number of a verse that has words. */
     get verses(): number {
-        return Math.max(0, ...this.bars.flat().flatMap(m => (m.getElementsByTagName('lyric').length ? all(m, 'lyric').map(verseOf) : [])));
+        return versesIn(this.bars.flat()).at(-1) ?? 0;
     }
 
     /** The next note, also in the bars after this one. Rests count only if they have a word of this verse. Null after the last one. */
@@ -1068,6 +1068,7 @@ export class Correction {
             if (this.count < 2) return false;
             for (const note of this.notes(bar).filter(n => n.midi !== null)) this.untie(bar, note);
             const startedLine = this.startsNewLine(bar) && !this.startsNewLine(bar + 1);
+            const sung = this.bars.flatMap((measures, part) => children(measures[bar], 'note').flatMap(n => [...wordsOf(n).keys()].map(verse => ({ part, staff: staffOf(n), verse }))));
             this.bars.forEach((measures, part) => {
                 this.keepSigns(part, bar);
                 if (bar + 1 < measures.length) {
@@ -1085,6 +1086,7 @@ export class Correction {
                 }
                 measures.splice(bar, 1);
             });
+            for (const { verse, ...staff } of sung) this.connectWords(bar, bar - 1, staff, verse);
             return true;
         });
     }

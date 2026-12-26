@@ -6,6 +6,9 @@
 
 namespace quavy {
 
+namespace {
+
+/** The heights of the top or bottom line of a staff at each pixel column. Beyond its ends, the line goes on straight. */
 std::vector<double> lineAlong(const Staff& staff, int columns, bool top) {
     const auto& grid = staff.grid;
     const auto count = static_cast<std::ptrdiff_t>(grid.size());
@@ -29,6 +32,8 @@ std::vector<double> lineAlong(const Staff& staff, int columns, bool top) {
     }
     return result;
 }
+
+}  // namespace
 
 double roomBetween(const Staff& upper, const Staff& lower, int columns) {
     const auto above = lineAlong(upper, columns, false), below = lineAlong(lower, columns, true);

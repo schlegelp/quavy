@@ -27,4 +27,7 @@ struct Syllable {
 /** The words below each staff that can have some, from left to right and one verse after the other. All places are in the picture of the page, and staves are counted from its first one. */
 std::vector<Syllable> readLyrics(TextReader& reader, const cv::Mat& page, const std::vector<System>& systems);
 
+/** Leaves out all of them if there are only a few on the pages of a whole piece. Then they are something else. */
+void checkLyrics(std::vector<Syllable>& syllables);
+
 }  // namespace quavy

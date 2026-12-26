@@ -333,9 +333,11 @@ function columnOf(at: number, all: typeof columns): number | null {
     return !a || b.at === at ? b.x : a.x + ((b.x - a.x) * (at - a.at)) / (b.at - a.at);
 }
 
+/** The first of those with the smallest distance. */
+const closest = <T>(all: T[], distance: (item: T) => number): T | undefined => (all.length ? all.reduce((a, b) => (distance(b) < distance(a) ? b : a)) : undefined);
+
 function timeNear(x: number, all: typeof columns): number {
-    const distance = (at: number) => Math.abs((columnOf(at, all) ?? 0) - x);
-    return times.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+    return closest(times, at => Math.abs((columnOf(at, all) ?? 0) - x))!;
 }
 
 /** alphaTab does not tell where it drew names and words, so look for their texts. */
@@ -354,8 +356,7 @@ function nameBox(at: number): Box | null {
     const column = columnOf(at, columns);
     if (!name || column === null) return null;
     const found = textBoxes(text => text === nameText(name));
-    const distance = (box: { x: number; y: number }) => Math.abs(box.x - column) + box.y / 10;
-    return found.length ? found.reduce((a, b) => (distance(b) < distance(a) ? b : a)) : null;
+    return closest(found, box => Math.abs(box.x - column) + box.y / 10) ?? null;
 }
 
 // ---------------------------------------------------------------- Lyrics
@@ -588,13 +589,11 @@ function selectWord(x: number, y: number) {
 }
 
 function slotNear(x: number, all: typeof columns): number {
-    const distance = (i: number) => Math.abs((columnOf(slots[i].start, all) ?? 0) - x);
-    return slots.reduce((best, _, i) => (distance(i) < distance(best) ? i : best), 0);
+    return closest([...slots.keys()], i => Math.abs((columnOf(slots[i].start, all) ?? 0) - x)) ?? 0;
 }
 
 function nearest(all: { place: Place; x: number; y: number }[], x: number, y: number): Place | null {
-    const distance = (p: { x: number; y: number }) => Math.hypot(p.x - x, p.y - y);
-    return all.length ? all.reduce((a, b) => (distance(b) < distance(a) ? b : a)).place : selected;
+    return closest(all, p => Math.hypot(p.x - x, p.y - y))?.place ?? selected;
 }
 
 // --------------------------------------------------------------------- Photo

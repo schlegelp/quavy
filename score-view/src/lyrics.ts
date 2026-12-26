@@ -1,5 +1,6 @@
 /** The words of a song, one syllable below each note. */
 import { insert } from './bar';
+import { timeOf } from './signs';
 import { all, child, children, make, textOf } from './xml';
 
 export interface Word {
@@ -8,13 +9,7 @@ export interface Word {
     goesOn: boolean;
 }
 
-/** One of several times that a bar is played, counted from 1. */
-export interface Pass {
-    number: number;
-    isLast: boolean;
-}
-
-export const verseOf = (lyric: Element) => Number(lyric.getAttribute('number')) || 1;
+const verseOf = (lyric: Element) => Number(lyric.getAttribute('number')) || 1;
 const goesOn = (lyric: Element) => ['begin', 'middle'].includes(textOf(lyric, 'syllabic'));
 
 /** The words below a note, by verse. A line that only shows how long a word is held has no text. */
@@ -64,19 +59,29 @@ export function numberVerses(part: Element) {
 
 export const versesIn = (measures: Element[]) => [...new Set(measures.flatMap(m => all(m, 'lyric')).filter(l => child(l, 'text')).map(verseOf))].sort((a, b) => a - b);
 
-/** The verses to show in a bar in one pass. "verses" are those of all bars that are repeated together, "own" those of the bar itself. */
-export function versesFor(verses: number[], own: number[], pass: Pass): number[] {
-    const wanted = versesOfPass(verses, pass);
-    // Words that are printed only once are for every time.
-    return own.length === 1 && own[0] === 1 && !wanted.includes(1) ? own : wanted;
+/** For each bar as it is played, the verses to show: each time, a repeated bar has the words of another one. "order" has the bars in the order they are played. */
+export function versesShown(measures: Element[], order: number[]): number[][] {
+    const times = measures.map((_, bar) => order.filter(b => b === bar).length);
+    const own = measures.map(m => versesIn([m]));
+    // Neighbouring bars that are played equally often belong together.
+    const together: Set<number>[] = [];
+    for (const [bar, verses] of own.entries()) {
+        together.push(bar && times[bar] === times[bar - 1] ? together[bar - 1] : new Set());
+        for (const verse of verses) together[bar].add(verse);
+    }
+    return order.map((bar, at) => {
+        const verses = versesOfTime([...together[bar]].sort((a, b) => a - b), timeOf(order, at), !order.includes(bar, at + 1));
+        // Words that are printed only once are for every time.
+        return own[bar].length === 1 && own[bar][0] === 1 && !verses.includes(1) ? own[bar] : verses;
+    });
 }
 
-function versesOfPass(verses: number[], pass: Pass): number[] {
+function versesOfTime(verses: number[], time: number, isLast: boolean): number[] {
     if (verses.length < 2) return verses;
-    // The last pass has all that are left, as nobody can see them otherwise.
-    const wanted = verses.filter(v => (pass.isLast ? v >= pass.number : v === pass.number));
+    // The last time has all that are left, as nobody can see them otherwise.
+    const wanted = verses.filter(v => (isLast ? v >= time : v === time));
     // After the last verse, as in "da capo", singers begin with the first one again.
-    return wanted.length || pass.number <= verses.at(-1)! ? wanted : [verses[(pass.number - 1) % verses.length]];
+    return wanted.length || time <= verses.at(-1)! ? wanted : [verses[(time - 1) % verses.length]];
 }
 
 /** Has no width, but alphaTab takes it for a high letter. */
