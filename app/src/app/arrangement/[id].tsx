@@ -2,7 +2,7 @@ import { defaultSettings, type FromView, type PlaySettings, type StringInstrumen
 import { hasStrumming } from '@quavy/score-view/musicxml';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../Button';
@@ -29,12 +29,14 @@ export default function ArrangementScreen() {
     const piece = usePiece(id);
     const [xml, setXml] = useState<string | null>(null);
     const [problem, setProblem] = useState('');
-    const [version, setVersion] = useState<Version>('simple');
+    const [chosenVersion, setVersion] = useState<Version>('simple');
+    // A piece with chords to strum has only those and a melody, so there is nothing for the other versions.
+    const offered: Version[] = xml !== null && hasStrumming(xml) ? ['strum'] : (Object.keys(versions) as Version[]);
+    const version = offered.includes(chosenVersion) ? chosenVersion : offered[0];
     /** The key, or null as long as the user has not chosen one. */
     const [semitones, setSemitones] = useState<number | null>(null);
     /** While another one is being made, the last one stays. */
     const [arrangement, setArrangement] = useState<Extract<FromView, { type: 'arranged' }> | null>(null);
-    const isStrummed = useMemo(() => xml !== null && hasStrumming(xml), [xml]);
     const isReady = arrangement?.asked.version === version && arrangement.asked.semitones === semitones;
     /** Changing chords in the preview needs the whole screen. */
     const [isChording, setChording] = useState(false);
@@ -50,14 +52,7 @@ export default function ArrangementScreen() {
     const reply = useRef<((message: ToView) => void) | null>(null);
 
     useEffect(() => {
-        loadScore(id).then(
-            text => {
-                // Such a piece has only the chords and a melody, so there is nothing for the other versions.
-                if (hasStrumming(text)) setVersion('strum');
-                setXml(text);
-            },
-            error => setProblem(messageOf(error))
-        );
+        loadScore(id).then(setXml, error => setProblem(messageOf(error)));
     }, [id]);
 
     const start = (version: Version, semitones: number | null) => {
@@ -109,7 +104,7 @@ export default function ArrangementScreen() {
             <Stack.Screen options={{ title: `Arrange for ${name}` }} />
             <ScrollView style={[isWide ? styles.beside : styles.above, isChording && styles.away]} contentContainerStyle={styles.choices}>
                 <ChipField label="Version" isChoice>
-                    {(isStrummed ? (['strum'] as const) : (Object.keys(versions) as Version[])).map(v => (
+                    {offered.map(v => (
                         <Chip key={v} role="radio" label={versions[v]} isChosen={v === version} onPress={() => choose(v, semitones)} />
                     ))}
                 </ChipField>

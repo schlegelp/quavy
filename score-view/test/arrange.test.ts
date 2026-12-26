@@ -283,4 +283,9 @@ describe('arranging guitar music for ukulele', () => {
         const tune = (source: string) => readBar(parseScore(source).bars[1][0]).voices.map(v => v.events.map(e => e.notes.map(midiOf)));
         expect(tune(again.xml)).toEqual(tune(xml));
     });
+    it('does not take a sung melody with leaps for broken chords', () => {
+        const leaps = ['C4', 'E4', 'G4', 'E4', 'C4', 'E4', 'G4', 'E4'].map(n => play(n, 1, 1)).join('');
+        const { xml } = arrange(piano(Array.from({ length: 3 }, () => bar(leaps, play('C3 E3 G3', 8, 2)))), 'guitar', 'strum', 0);
+        expect(readBar(parseScore(toUkulele(xml, 'strum', 0).xml).bars[1][1]).voices[0].events).toHaveLength(8);
+    });
 });

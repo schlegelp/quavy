@@ -290,7 +290,8 @@ export function openStrummed(source: string, instrument: StringInstrument): { xm
     return { xml: writeScore(score.doc), strumming };
 }
 
-function strummingIn({ doc, bars }: Score): Strumming | null {
+/** The same for a score that has been read. */
+export function strummingIn({ doc, bars }: Score): Strumming | null {
     if (!isStrummed(doc.documentElement)) return null;
     const pattern = strummingField(doc.documentElement)!.textContent?.trim();
     const chords = printedChords([bars[0]]);
