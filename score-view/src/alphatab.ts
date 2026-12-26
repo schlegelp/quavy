@@ -34,15 +34,15 @@ export function setStartTempo(score: alphaTab.model.Score, tempo: number | null)
     if (tempo && first && !first.isVisible) first.value = tempo;
 }
 
-/** Hides the rests that only carry the names of chords in these bars, see placeNames(). */
-export function hideNameRests(score: alphaTab.model.Score, bars: number[]) {
+/** Hides the rests that only carry the names of chords, see placeAllNames(). */
+export function hideNameRests(score: alphaTab.model.Score, named: { part: number; bar: number }[]) {
     const { BeatStyle, BeatSubElement, Color } = alphaTab.model;
-    for (const bar of bars.flatMap(b => score.tracks.map(t => t.staves[0].bars[b]))) {
-        const beats = bar.voices.map(v => v.beats).filter(some => some.some(b => b.hasChord) && some.every(b => b.isRest));
-        // The last voice. Others can be real rests with a name.
-        for (const beat of beats.at(-1) ?? []) {
+    for (const { part, bar } of named) {
+        // All names of the bar are in this voice.
+        const voice = score.tracks[part].staves[0].bars[bar].voices.findLast(v => v.beats.some(b => b.hasChord));
+        for (const beat of voice?.beats ?? []) {
             beat.style = new BeatStyle();
-            for (const part of [BeatSubElement.StandardNotationRests, BeatSubElement.GuitarTabRests]) beat.style.colors.set(part, new Color(0, 0, 0, 0));
+            for (const element of [BeatSubElement.StandardNotationRests, BeatSubElement.GuitarTabRests]) beat.style.colors.set(element, new Color(0, 0, 0, 0));
         }
     }
 }

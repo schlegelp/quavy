@@ -1,9 +1,9 @@
 /** Works out which chords go with a piece, from the names printed in it or from its notes. */
-import { barLength, type Event, type Extra, isRest, midiOf, midiOfLine, QUARTER, readBar, silence, staffOf, steps, writeBar } from './bar';
+import { barLength, type Event, type Extra, isRest, midiOf, midiOfLine, put, QUARTER, readBar, silence, staffOf, steps, writeBar } from './bar';
 import type { Chord, Kind, Placed } from './messages';
-import { mayBeShort } from './score';
+import { isStrummed, mayBeShort } from './score';
 import { barLengthIn, fifthsIn, readTime, stateAtStart, statesIn } from './signs';
-import { child, make, textOf } from './xml';
+import { child, children, make, textOf } from './xml';
 
 /** The sign is what musicians write after the root. "notes" counts semitones from the root. */
 export const kinds: Record<Kind, { sign: string; notes: number[] }> = {
@@ -72,13 +72,14 @@ function closestKind(name: string): Kind | null {
     return 'major';
 }
 
+const isName = ({ node }: Extra) => (node as Element).tagName === 'harmony';
+
 export function printedChords(parts: Element[][]): Placed[] {
     const found: Placed[] = [];
     for (const measures of parts) {
         for (const [bar, measure] of measures.entries()) {
-            for (const { at, node } of readBar(measure).extras) {
+            for (const { at, node } of readBar(measure).extras.filter(isName)) {
                 const harmony = node as Element;
-                if (harmony.tagName !== 'harmony') continue;
                 const root = child(harmony, 'root');
                 const kind = closestKind(textOf(harmony, 'kind'));
                 const step = root ? steps.indexOf(textOf(root, 'root-step')) : -1;
@@ -92,8 +93,6 @@ export function printedChords(parts: Element[][]): Placed[] {
     }
     return found.some(p => p.chord) ? found : [];
 }
-
-const isName = ({ node }: Extra) => (node as Element).tagName === 'harmony';
 
 /** alphaTab leaves out the bass, and would show the note C with "N.C.", for no chord. */
 function completeName(harmony: Element) {
@@ -140,11 +139,25 @@ export function placeNames(measure: Element, mayAdd = true): boolean {
         measure.append(node);
         // A high number, because alphaTab draws the stems of the first voice as if it were alone.
         for (const { notes } of silence(at, Math.max(at, names[i + 1]?.at ?? end), measure)) {
-            for (const note of notes) note.append(make(note, 'voice', '99'), make(note, 'staff', '1'));
+            for (const note of notes) {
+                put(note, 'voice', '99');
+                put(note, 'staff', '1');
+            }
             measure.append(...notes);
         }
     }
     return true;
+}
+
+/** The same for a whole piece, as the last step before it is shown. "named" tells which bars got such rests. */
+export function placeAllNames(xml: string): { xml: string; named: { part: number; bar: number }[] } {
+    const unchanged = { xml, named: [] };
+    if (!xml.includes('<harmony')) return unchanged;
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    // There, every name stands on a stroke.
+    if (isStrummed(doc.documentElement)) return unchanged;
+    const named = children(doc.documentElement, 'part').flatMap((el, part) => children(el, 'measure').flatMap((measure, bar) => (placeNames(measure) ? [{ part, bar }] : [])));
+    return { xml: new XMLSerializer().serializeToString(doc), named };
 }
 
 // -------------------------------------------------------------- From the notes

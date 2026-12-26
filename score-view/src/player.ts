@@ -1,7 +1,7 @@
 import * as alphaTab from '@coderline/alphatab';
 import { arrange } from './arrange';
 import { fromTicks, isPanelOpen, openPanel, type Place, showChordPanel, toTicks } from './chord-panel';
-import { moveChord } from './chords';
+import { moveChord, placeAllNames } from './chords';
 import { createDrag, type Track } from './drag';
 import { type Listener, listen } from './listener';
 import { pieceOf } from './piece';
@@ -75,7 +75,7 @@ const state = {
     listener: null as Listener | null,
     /** While the user moves the score. "goesOn" if it was playing before, and "top" is the line at the top of the screen, which can be between two. */
     moved: null as { goesOn: boolean; top: number | null } | null,
-    /** The line that is at the top of the screen, in lines layout. All others are placed by it. */
+    /** A line that belongs at the top of the screen, in lines layout. The places of all others are counted from it. */
     firstLine: 0
 };
 
@@ -107,6 +107,12 @@ function currentTick(now: number): number {
         clock.shown += Math.max(0, step + (difference - step) * 0.1);
     }
     return clock.shown;
+}
+
+/** Waits at this place. */
+function putAt(tick: number) {
+    Object.assign(clock, { tick, shown: tick, running: false });
+    showPlace(barAt(tick));
 }
 
 // ---------------------------------------------------------------- Drawing
@@ -144,12 +150,16 @@ function drawFrame(now: number) {
     lastFrame = now;
 }
 
+const isShownPlaying = () => document.body.classList.contains('playing');
+/** The height above the controls. */
+const freeHeight = () => stage.clientHeight - controls.offsetHeight;
+
 function drawRibbon(timeline: Timeline, tick: number) {
     const line = timeline.lines[0];
     if (!line) return;
     const width = stage.clientWidth;
     // While paused, move up so that the controls cover as little as possible.
-    const top = Math.max(0, (stage.clientHeight - controls.offsetHeight - line.height) / 2) - line.top;
+    const top = Math.max(0, (freeHeight() - line.height) / 2) - line.top;
     const offset = width * MARKER - timeline.smoothX(tick, state.barTicks / 2);
     scoreEl.style.transform = `translate3d(${offset}px, ${top}px, 0)`;
     placeCursor(offset + timeline.at(tick).x, top + line.top, line.height);
@@ -165,8 +175,8 @@ function drawRibbon(timeline: Timeline, tick: number) {
 /** How many lines there is room for, and the height for each. */
 function slotsNow() {
     // The buttons for chords are high, so that there is room for only one line.
-    const slots = isPanelOpen() && !document.body.classList.contains('playing') ? 1 : state.slots;
-    return { slots, slot: slots === 1 ? stage.clientHeight - controls.offsetHeight : stage.clientHeight / slots };
+    const slots = isPanelOpen() && !isShownPlaying() ? 1 : state.slots;
+    return { slots, slot: slots === 1 ? freeHeight() : stage.clientHeight / slots };
 }
 
 /** Each line keeps its place until it has been played, then the next unseen line replaces it. Nothing moves while you read it. */
@@ -179,12 +189,12 @@ function drawLines(timeline: Timeline, tick: number) {
     const top = state.moved?.top ?? null;
     const topOf = (line: number) => (top === null ? slotOf(line, slots) : line - top) * slot + Math.max(0, (slot - timeline.lines[line].height) / 2);
     const bottom = topOf(position.line) + timeline.lines[position.line].height;
-    const isCovered = bottom > stage.clientHeight - controls.offsetHeight && !document.body.classList.contains('playing');
+    const isCovered = bottom > freeHeight() && !isShownPlaying();
     if (top === null && isCovered) state.firstLine = position.line;
-    const from = top === null ? position.line : top - 1;
+    const first = top ?? position.line;
     scoreEl.style.transform = '';
     for (const tile of tiles) {
-        const visible = tile.line >= 0 && (top === null ? tile.line >= from : tile.line > from) && tile.line < (top ?? from) + slots;
+        const visible = tile.line >= 0 && tile.line > first - 1 && tile.line < first + slots;
         setStyle(tile.el, 'display', visible ? '' : 'none');
         if (!visible) continue;
         // Use a transform: alphaTab owns "top", and we read it again after redraws.
@@ -329,11 +339,11 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         const strummed = hasStrings(instrument) ? openStrummed(what.score.xml, instrument) : null;
         state.strumming = strummed && strummed.strumming;
         const withRepeats = playSettings.repeats ?? playsRepeats;
-        const { xml, order, numbers, named, hasRepeats, tempo: suggested } = unfold(strummed?.xml ?? what.score.xml, mark, withRepeats);
+        const { xml, order, numbers, hasRepeats, tempo: suggested } = unfold(strummed?.xml ?? what.score.xml, mark, withRepeats);
         Object.assign(state, { order, numbers });
         showRepeats(withRepeats ? 'play' : 'skip');
         $('repeats-option').hidden = !hasRepeats;
-        const prepared = hasStrings(instrument) ? addStrings(xml, instrument) : xml;
+        const { xml: prepared, named } = placeAllNames(hasStrings(instrument) ? addStrings(xml, instrument) : xml);
         const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(prepared), settings);
         hideNameRests(score, named);
         setInstrument(score, instrument, playSettings.staves);
@@ -371,9 +381,8 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         // If the bar is left out, as a first ending may be, go on after it.
         const shown = place && 'bar' in place ? order.findIndex(bar => bar >= place.bar) : at;
         const start = tick ?? state.bars[shown]?.start ?? 0;
-        Object.assign(clock, { tick: start, shown: start, running: false });
+        putAt(start);
         startAt = start;
-        showPlace(barAt(start));
         applyDisplaySettings();
         api.updateSettings();
         // Show every part: piano files sometimes store the hands as two parts.
@@ -396,18 +405,13 @@ function placeOf(tick: number): Place {
     return { bar: state.order[shown], at: fromTicks(Math.max(0, tick + 10 - start)), length: fromTicks(end - start), time: { beats, beatType }, fifths };
 }
 
-/** The player would stand still behind the end of a loop. */
-function leaveLoop(tick: number) {
-    const range = loopRange();
-    if (range && tick >= range.endTick) setLoop(null);
-}
-
 function goTo(tick: number) {
-    leaveLoop(tick);
-    Object.assign(clock, { tick, shown: tick, running: false });
+    const range = loopRange();
+    // The player would stand still behind the end of a loop.
+    if (range && tick >= range.endTick) setLoop(null);
+    putAt(tick);
     if (startAt !== null) startAt = tick;
     if (api.isReadyForPlayback) api.tickPosition = tick;
-    showPlace(barAt(tick));
     if (isPanelOpen()) showChords();
 }
 
@@ -479,10 +483,9 @@ const DELAY = 0.15;
 function follow() {
     if (!api.score || !state.timeline || state.listener) return;
     api.pause();
-    const start = state.bars[barAt(clock.tick)].start;
-    Object.assign(clock, { tick: start, running: false });
     // Where the player was expected last.
-    let from = start;
+    let from = state.bars[barAt(clock.tick)].start;
+    Object.assign(clock, { tick: from, running: false });
     let begun = false;
     const onHeard = ({ tick, ticksPerSecond, certainty }: Heard) => {
         if (state.moved) return;
@@ -500,7 +503,7 @@ function follow() {
             6
         );
     };
-    const listener = listen(pieceOf(api.score, state.order, tempo(), !!state.strumming), start, onHeard, onEnd);
+    const listener = listen(pieceOf(api.score, state.order, tempo(), !!state.strumming), from, onHeard, onEnd);
     state.listener = {
         ...listener,
         goTo(tick) {
@@ -603,18 +606,14 @@ function beginMove(): Track | null {
     const moved = { goesOn: isPlaying, top: null as number | null };
     state.moved = moved;
     if (isPlaying) api.pause();
-    const show = (tick: number) => {
-        Object.assign(clock, { tick, shown: tick, running: false });
-        showPlace(barAt(tick));
-    };
-    show(start);
+    putAt(start);
     /** People begin at the start of a bar when they play themselves. */
     const good = listener ? bars.map(b => b.start) : timeline.points.map(p => p.tick);
     const nearest = (tick: number) => good.reduce((a, b) => (Math.abs(b - tick) < Math.abs(a - tick) ? b : a));
     const rest = (tick: number) => {
         state.moved = null;
         if (listener) {
-            show(tick);
+            putAt(tick);
             listener.goTo(tick);
         } else goTo(tick);
         if (isPlaying) api.play();
@@ -628,7 +627,7 @@ function beginMove(): Track | null {
             least: xOf(0),
             most: xOf(good.at(-1)!),
             restAt: x => xOf(nearest(tickOf(x))),
-            onMove: x => show(tickOf(x)),
+            onMove: x => putAt(tickOf(x)),
             onRest: x => rest(nearest(tickOf(x)))
         };
     }
@@ -636,7 +635,7 @@ function beginMove(): Track | null {
     const { line } = timeline.at(start);
     const from = line - slotOf(line, slots);
     const isBack = (y: number) => Math.abs(y / slot - from) < 0.5;
-    const lineOf = (y: number) => Math.max(0, Math.min(timeline.lines.length - 1, Math.round(y / slot)));
+    const lineOf = (y: number) => Math.max(0, Math.round(y / slot));
     /** The line at the top is the one to go on from. Its first beat, or the same place as before. */
     const tickOf = (y: number) => {
         const top = lineOf(y);
@@ -645,11 +644,11 @@ function beginMove(): Track | null {
     return {
         from: from * slot,
         least: Math.min(0, from) * slot,
-        most: Math.max(from, timeline.lines.length - 1) * slot,
+        most: (timeline.lines.length - 1) * slot,
         restAt: y => (isBack(y) ? from : lineOf(y)) * slot,
         onMove(y) {
             moved.top = y / slot;
-            show(tickOf(y));
+            putAt(tickOf(y));
         },
         onRest(y) {
             if (!isBack(y)) state.firstLine = lineOf(y);
@@ -798,14 +797,8 @@ $('correct').addEventListener('click', () => {
 });
 loopButton.addEventListener('click', nextLoopStep);
 seek.addEventListener('input', () => {
-    const index = Number(seek.value);
-    if (!state.bars[index]) return;
-    showPlace(index);
-    if (isPanelOpen()) goTo(state.bars[index].start);
-    else {
-        leaveLoop(state.bars[index].start);
-        api.tickPosition = state.bars[index].start;
-    }
+    const bar = state.bars[Number(seek.value)];
+    if (bar) goTo(bar.start);
 });
 
 // Phone browsers change the height a little as their own bars come and go, so

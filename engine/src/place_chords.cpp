@@ -20,16 +20,15 @@ struct Moment {
 };
 
 /** In the order of time. The notes of other parts count too, as long as they have the same bars as this one. */
-std::vector<Moment> momentsOf(const std::vector<Part>& parts, const Part& own, int system) {
+std::vector<Moment> momentsOf(std::vector<Part>& parts, const Part& own, int system) {
     std::map<std::pair<size_t, int>, std::vector<double>> places;
     constexpr double steps = 960;
-    for (const Part& part : parts) {
+    for (Part& part : parts) {
         if (part.bars.size() != own.bars.size()) continue;
         for (size_t b = 0; b < part.bars.size(); b++) {
-            for (const auto& item : part.bars[b].items) {
-                const auto* n = std::get_if<Note>(&item);
+            for (const Note* n : part.bars[b].notes()) {
                 // A rest for a whole bar stands in its middle.
-                if (!n || !n->onPhoto || n->isGrace || n->isBarRest || n->system != system) continue;
+                if (!n->onPhoto || n->isGrace || n->isBarRest || n->system != system) continue;
                 places[{b, roundEven(n->start * steps / part.divisions)}].push_back(n->onPhoto->x);
             }
         }
@@ -42,12 +41,10 @@ std::vector<Moment> momentsOf(const std::vector<Part>& parts, const Part& own, i
     return result;
 }
 
-bool hasNotes(const Part& part, int system) {
-    return std::any_of(part.bars.begin(), part.bars.end(), [&](const Bar& bar) {
-        return std::any_of(bar.items.begin(), bar.items.end(), [&](const Item& item) {
-            const auto* n = std::get_if<Note>(&item);
-            return n && n->system == system;
-        });
+bool hasNotes(Part& part, int system) {
+    return std::any_of(part.bars.begin(), part.bars.end(), [&](Bar& bar) {
+        const auto notes = bar.notes();
+        return std::any_of(notes.begin(), notes.end(), [&](const Note* n) { return n->system == system; });
     });
 }
 
@@ -72,10 +69,9 @@ Moment between(const std::vector<Moment>& moments, const std::vector<Metre>& met
     const auto next = std::find_if(moments.begin(), moments.end(), [&](const Moment& m) { return m.x > x; });
     if (next == moments.begin()) return *next;
     const Moment before = *std::prev(next);
-    const auto [beat, length] = metres[before.bar];
-    const bool isLast = next == moments.end() || next->bar != before.bar;
     if (next == moments.end()) return before;
-    const double end = isLast ? std::max(length, before.time + beat) : next->time;
+    const auto [beat, length] = metres[before.bar];
+    const double end = next->bar != before.bar ? std::max(length, before.time + beat) : next->time;
     const double time = before.time + (end - before.time) * (x - before.x) / (next->x - before.x);
     const double onBeat = std::round(time / beat) * beat;
     if (onBeat >= end) return *next;
@@ -89,13 +85,15 @@ void placeChords(std::vector<Part>& parts, const std::vector<PrintedChord>& name
     std::vector<Metre> metres;
     std::vector<Moment> moments;
     std::set<std::pair<size_t, int>> taken;
+    int system = -1;
     for (const auto& printed : names) {
-        if (&printed == &names.front() || printed.system != (&printed - 1)->system) {
+        if (printed.system != system) {
+            system = printed.system;
             // The top one, unless the staves of the page were too different to tell which belong together.
-            const auto found = std::find_if(parts.begin(), parts.end(), [&](const Part& p) { return hasNotes(p, printed.system); });
+            const auto found = std::find_if(parts.begin(), parts.end(), [&](Part& p) { return hasNotes(p, system); });
             own = found == parts.end() ? nullptr : &*found;
             metres = own ? metresOf(*own) : std::vector<Metre>{};
-            moments = own ? momentsOf(parts, *own, printed.system) : std::vector<Moment>{};
+            moments = own ? momentsOf(parts, *own, system) : std::vector<Moment>{};
             taken.clear();
         }
         if (moments.empty()) continue;

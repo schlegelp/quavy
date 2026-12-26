@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
                 std::cout << " |";
                 for (const auto& staff : s.staves) std::cout << " " << staff.grand << ":" << staff.minY;
             }
-            const auto parts = readParts(repaired, [&](const Staff& staff, const std::vector<System>&) {
+            const auto parts = readParts(repaired, [&](const Staff& staff, const std::vector<System>&, size_t) {
                 Part result = std::prev(symbols.upper_bound(staff.minY))->second;
                 if (!staff.grand) std::erase_if(result, [](const Symbol& s) { return s.isLower(); });
                 return result;

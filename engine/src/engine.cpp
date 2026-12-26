@@ -120,8 +120,11 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
 
     // For each page and system, and before the other models need the memory.
     std::vector<std::vector<std::vector<PrintedChord>>> names(pages.size());
-    if (withChords)
-        for (size_t i = 0; i < pages.size(); i++) names[i] = readChordNames([&](const char* name) { return models->load(name); }, pages[i].image, systems[i]);
+    for (size_t i = 0; withChords && i < pages.size(); i++) {
+        // It shows nothing new, but the user may have cancelled.
+        if (progress) progress(0);
+        names[i] = readChordNames([&](const char* name) { return models->load(name); }, pages[i].image, systems[i]);
+    }
     std::vector<PrintedChord> chords;
     int rows = 0;
 
@@ -130,23 +133,22 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
     std::vector<std::vector<Part>> read;
     for (size_t i = 0; i < pages.size(); i++) {
         const Page& page = pages[i];
-        // The staves come in their order on the page, but the systems may have been divided meanwhile.
-        std::vector<std::vector<PrintedChord>*> above;
+        // For each staff in the order on the page, because the systems may be divided below.
+        std::vector<std::vector<PrintedChord>> above;
         for (size_t s = 0; s < names[i].size(); s++) {
-            above.push_back(&names[i][s]);
-            above.resize(above.size() + systems[i][s].staves.size() - 1, nullptr);
+            above.push_back(std::move(names[i][s]));
+            above.resize(above.size() + systems[i][s].staves.size() - 1);
         }
         size_t staves = 0;
-        int last = 0;
-        read.push_back(readParts(systems[i], [&](const Staff& staff, const std::vector<System>& all) {
-            const auto row = std::find_if(all.begin(), all.end(), [&](const System& s) { return std::any_of(s.staves.begin(), s.staves.end(), [&](const Staff& t) { return &t == &staff; }); });
-            last = rows + static_cast<int>(row - all.begin());
-            if (const size_t n = staves++; n < above.size() && above[n]) {
-                for (auto chord : *above[n]) {
+        int last = rows - 1;
+        read.push_back(readParts(systems[i], [&](const Staff& staff, const std::vector<System>& all, size_t row) {
+            last = rows + static_cast<int>(row);
+            if (const size_t n = staves++; n < above.size()) {
+                for (auto& chord : above[n]) {
                     chord.x = chord.x * page.scaleX + page.cropOrigin.x;
                     chord.unit *= page.scaleX;
                     chord.system = last;
-                    chords.push_back(chord);
+                    chords.push_back(std::move(chord));
                 }
             }
             const StaffImage image = flattenStaff(staff, all, page.image);

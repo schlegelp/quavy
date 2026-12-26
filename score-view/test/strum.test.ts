@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { arrange } from '../src/arrange';
 import { barLength, isRest, midiOf, QUARTER, readBar } from '../src/bar';
-import { chordAt, chordName, kinds, notesOf, placeNames } from '../src/chords';
+import { chordAt, chordName, kinds, notesOf, placeAllNames, placeNames } from '../src/chords';
 import type { Kind, Placed, StringInstrument } from '../src/messages';
 import { hasStrumming, readInstrument } from '../src/musicxml';
 import { parseScore } from '../src/score';
-import { instruments } from '../src/strings';
+import { addStrings, instruments } from '../src/strings';
 import { changeChord, openStrummed, patterns, readStrumming, shapeFor, strokesOf, strumAgain } from '../src/strum';
 import { unfold } from '../src/unfold';
 import { all, child, textOf } from '../src/xml';
@@ -180,6 +180,16 @@ describe('showing printed names', () => {
         const other = measureOf(whole + '<backup><duration>4</duration></backup>' + name('C', 'dominant') + '<forward><duration>4</duration></forward>');
         expect(placeNames(other, false)).toBe(false);
         expect(all(other, 'harmony')).toHaveLength(0);
+    });
+    it('knows the bars with such names in a whole piece, also after a tablature was merged', () => {
+        const over = name('D', 'minor') + whole + '<backup><duration>4</duration></backup>' + name('C', 'dominant') + '<forward><duration>4</duration></forward>';
+        const tab = '<backup><duration>8</duration></backup>' + whole.replace('<voice>1</voice><staff>1</staff>', '<voice>5</voice><staff>2</staff><notations><technical><string>1</string><fret>1</fret></technical></notations>');
+        const clefs = '<attributes><clef number="1"><sign>G</sign></clef><clef number="2"><sign>TAB</sign></clef></attributes>';
+        const { xml, named } = placeAllNames(addStrings(unfold(piano([clefs + name('D', 'minor') + whole + tab, over + tab])).xml, 'guitar'));
+        expect(named).toEqual([{ part: 0, bar: 1 }]);
+        expect(readBar(parseScore(xml).bars[0][1]).extras.filter(e => (e.node as Element).tagName === 'harmony').map(e => e.at / QUARTER)).toEqual([0, 2]);
+        const plain = piano([whole]);
+        expect(placeAllNames(plain)).toEqual({ xml: plain, named: [] });
     });
     it('writes the bass and "no chord" so that alphaTab shows them', () => {
         const measure = measureOf(name('B', 'minor', '<bass><bass-step>F</bass-step><bass-alter>1</bass-alter></bass>') + whole.replace('8<', '4<') + name('C', 'none') + whole.replace('8<', '4<'));

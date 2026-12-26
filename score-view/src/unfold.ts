@@ -4,8 +4,7 @@
  */
 import { readBar } from './bar';
 import { isEvenlyShort } from './check';
-import { placeNames } from './chords';
-import { isStrummed, mayBeShort, parseScore } from './score';
+import { mayBeShort, parseScore } from './score';
 import { barLengthIn, removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart } from './signs';
 import { suggestTempo } from './tempo';
 import { all, child } from './xml';
@@ -176,8 +175,6 @@ interface Unfolded {
     order: number[];
     /** For every bar of the original score, its number as it is usually printed. An upbeat has 0. */
     numbers: number[];
-    /** The bars shown in which rests carry the names of chords, see placeNames(). */
-    named: number[];
     /** Whether there are repeats that could be left out. */
     hasRepeats: boolean;
     /** Quarter notes per minute, if the score does not say how fast to play it. */
@@ -221,14 +218,11 @@ export function unfold(source: string, mark?: string, withRepeats = true): Unfol
     // Without a mark, alphaTab would fill them up with silence.
     const short = new Set(bars[0].flatMap((_, i) => (isShort(bars, i, states[0][i]) ? [i] : [])));
 
-    const named = new Set<number>();
-    // There, every name stands on a stroke.
-    const strummed = isStrummed(doc.documentElement);
     for (const [p, part] of parts.entries()) {
         const before = states[p];
         let current: State = new Map();
         let previous = -1;
-        const result = order.map((index, shown) => {
+        const result = order.map(index => {
             const original = bars[p][index];
             const copy = original.cloneNode(true) as Element;
             if (index !== previous + 1) restore(copy, before[index], current);
@@ -237,11 +231,10 @@ export function unfold(source: string, mark?: string, withRepeats = true): Unfol
             removeRepeatSigns(copy);
             copy.setAttribute('number', String(numbers[index]));
             if (short.has(index)) copy.setAttribute('implicit', 'yes');
-            if (!strummed && placeNames(copy)) named.add(shown);
             previous = index;
             return copy;
         });
         part.replaceChildren(...result);
     }
-    return { xml: new XMLSerializer().serializeToString(doc), order, numbers, named: [...named], hasRepeats, tempo };
+    return { xml: new XMLSerializer().serializeToString(doc), order, numbers, hasRepeats, tempo };
 }

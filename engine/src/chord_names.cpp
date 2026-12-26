@@ -37,8 +37,6 @@ std::optional<std::string> kindOf(const std::string& text) {
         add("major", "maj M add9 add2");
         add("minor", "m mi min - madd9");
         add("dominant", "7 7b9 7-9 7#9 7b5 7#11 7b13 7alt");
-        // A small flat is easily misread or missed.
-        add("dominant", "769 79");
         add("major-seventh", "maj7 M7 ma7 Maj7 MAJ7 j7 ^7 ^ maj7#11");
         add("minor-seventh", "m7 mi7 min7 -7");
         add("half-diminished", "m7b5 m7-5 mi7b5 min7b5 -7b5 m765 m75 07");
@@ -60,8 +58,6 @@ std::optional<std::string> kindOf(const std::string& text) {
         add("minor-13th", "m13");
         add("major-minor", "mmaj7 mM7 m^7");
         add("power", "5");
-        // These are for the fingers of a pianist, and only close to the letter.
-        add("major", "1 2 3 4 8");
         return result;
     }();
     if (text.empty()) return "major";
@@ -79,8 +75,8 @@ std::optional<ChordName::Tone> takeTone(std::string& text) {
     return tone;
 }
 
-double middleOf(const FoundText& f) { return (f.corners[0].y + f.corners[2].y) / 2; }
-double heightOf(const FoundText& f) { return f.corners[3].y - f.corners[0].y; }
+double middleOf(const Corners& c) { return (c[0].y + c[2].y) / 2; }
+double heightOf(const Corners& c) { return c[3].y - c[0].y; }
 
 int lettersIn(const std::string& text) {
     return static_cast<int>(std::count_if(text.begin(), text.end(), [](unsigned char c) { return std::isalpha(c) || c >= 0x80; }));
@@ -120,11 +116,13 @@ std::optional<ChordName> parseChordName(const std::string& printed) {
         if (!bass || !rest.empty()) return std::nullopt;
         text.erase(slash);
     }
+    // These numbers are for the fingers of a pianist, and only close to the letter.
+    if (text.size() == 1 && std::string("12348").find(text) != std::string::npos) text.clear();
+    // A small flat is easily misread or missed.
+    if (text == "769" || text == "79") text = "7b9";
     const auto kind = kindOf(text);
     if (!kind) return std::nullopt;
-    if (text.size() == 1 && std::string("12348").find(text) != std::string::npos) text.clear();
     if (*kind == "half-diminished") text = "m7b5";
-    if (text == "769" || text == "79") text = "7b9";
     return ChordName{*root, *kind, text, bass};
 }
 
@@ -171,22 +169,25 @@ void addNames(std::vector<std::vector<PrintedChord>>& result, const ModelLoader&
             if (right == stop) break;
         }
     }
-    const auto texts = readTexts(load, pictures);
-
     // Put together again, in the coordinates of the page's columns and the strip's rows.
     std::vector<std::vector<FoundText>> strips(systems.size());
-    for (size_t p = 0; p < pieces.size(); p++) {
+    const auto onStrip = [&](size_t p, Corners corners) {
         const auto& [system, left, scale, isFirst, isLast] = pieces[p];
-        for (FoundText f : texts[p]) {
-            // A word that was cut in two is whole in the next piece.
-            const bool isCut = (!isFirst && f.corners[0].x < 3) || (!isLast && f.corners[1].x > static_cast<float>(pictures[p].cols - 4));
-            if (isCut) continue;
-            for (auto& c : f.corners) c = {static_cast<float>(c.x / scale + left), static_cast<float>(c.y / scale)};
-            auto& all = strips[system];
-            const auto isSame = [&](const FoundText& o) { return std::abs(middleOf(o) - middleOf(f)) < heightOf(f) / 2 && o.corners[0].x < f.corners[1].x && o.corners[1].x > f.corners[0].x; };
-            if (std::none_of(all.begin(), all.end(), isSame)) all.push_back(std::move(f));
-        }
-    }
+        for (auto& c : corners) c = {static_cast<float>(c.x / scale + left), static_cast<float>(c.y / scale)};
+        return corners;
+    };
+    const auto isNew = [&](size_t p, const Corners& corners) {
+        const Piece& piece = pieces[p];
+        // A word that was cut in two is whole in the next piece.
+        if ((!piece.isFirst && corners[0].x < 3) || (!piece.isLast && corners[1].x > static_cast<float>(pictures[p].cols - 4))) return false;
+        const Corners own = onStrip(p, corners);
+        const auto& all = strips[piece.system];
+        return std::none_of(all.begin(), all.end(), [&](const FoundText& o) { return std::abs(middleOf(o.corners) - middleOf(own)) < heightOf(own) / 2 && o.corners[0].x < own[1].x && o.corners[1].x > own[0].x; });
+    };
+    readTexts(load, pictures, isNew, [&](size_t p, FoundText found) {
+        found.corners = onStrip(p, found.corners);
+        strips[pieces[p].system].push_back(std::move(found));
+    });
 
     for (size_t i = 0; i < systems.size(); i++) {
         const auto& found = strips[i];
@@ -194,12 +195,12 @@ void addNames(std::vector<std::vector<PrintedChord>>& result, const ModelLoader&
         const Staff& staff = systems[i].staves.front();
         const double unit = staff.unit;
         for (const auto& f : found) {
-            const double height = heightOf(f);
-            if (f.confidence < certain || height > 3 * unit || height < 0.5 * unit || middleOf(f) > levels[i]) continue;
+            const double height = heightOf(f.corners);
+            if (f.confidence < certain || height > 3 * unit || height < 0.5 * unit || middleOf(f.corners) > levels[i]) continue;
             // Words such as "A" also stand in lyrics and headings, but then with other words next to them.
             int others = 0, same = 0;
             for (const auto& o : found) {
-                if (std::abs(middleOf(o) - middleOf(f)) > 0.7 * unit || o.confidence < 0.5) continue;
+                if (std::abs(middleOf(o.corners) - middleOf(f.corners)) > 0.7 * unit || o.confidence < 0.5) continue;
                 if (!namesIn(o).empty()) same++;
                 else if (lettersIn(o.text) > 1) others++;
             }
@@ -229,9 +230,9 @@ std::vector<std::vector<PrintedChord>> readChordNames(const ModelLoader& load, c
 void checkChordNames(std::vector<PrintedChord>& names) {
     std::set<char> letters;
     bool isPlain = true;
-    for (const auto& [name, x, unit, system] : names) {
-        letters.insert(name.root.first);
-        isPlain &= name.text.empty() && !name.root.second && !name.bass;
+    for (const auto& p : names) {
+        letters.insert(p.name.root.first);
+        isPlain &= p.name.text.empty() && !p.name.root.second && !p.name.bass;
     }
     // Letters such as A, B and C also mark the sections of a piece.
     const bool areSections = isPlain && !letters.empty() && *letters.begin() == 'A' && *letters.rbegin() - 'A' + 1 == static_cast<int>(letters.size());
@@ -245,9 +246,9 @@ void checkChordNames(std::vector<PrintedChord>& names) {
         if (tone.first == 'B' && !tone.second) tone.second = -1;
         else if (tone.first == 'H') tone.first = 'B';
     };
-    for (auto& [name, x, unit, system] : names) {
-        translate(name.root);
-        if (name.bass) translate(*name.bass);
+    for (auto& p : names) {
+        translate(p.name.root);
+        if (p.name.bass) translate(*p.name.bass);
     }
 }
 

@@ -18,6 +18,8 @@ const GLIDE = 220;
 /** Only the last movements before letting go count for the speed, in milliseconds. */
 const RECENT = 100;
 
+const within = ({ least, most }: Track, place: number) => Math.max(least, Math.min(most, place));
+
 export interface Finger {
     x: number;
     y: number;
@@ -35,10 +37,6 @@ export function createDrag(axis: () => 'x' | 'y', begin: () => Track | null) {
     let recent: Finger[] = [];
     let isTap = true;
 
-    const moveTo = (next: number) => {
-        place = Math.max(track!.least, Math.min(track!.most, next));
-        track!.onMove(place);
-    };
     /** Stops at once, where the glide would have ended. */
     const finish = () => {
         first = null;
@@ -78,7 +76,8 @@ export function createDrag(axis: () => 'x' | 'y', begin: () => Track | null) {
             }
             const last = recent.at(-1)!;
             recent = [...recent.filter(f => finger.at - f.at <= RECENT), finger];
-            moveTo(place - (finger[axis()] - last[axis()]));
+            place = within(track, place - (finger[axis()] - last[axis()]));
+            track.onMove(place);
             return true;
         },
         up(at: number) {
@@ -87,7 +86,7 @@ export function createDrag(axis: () => 'x' | 'y', begin: () => Track | null) {
             const moves = recent.filter(f => at - f.at <= RECENT);
             const [a, b] = [moves[0], moves.at(-1)];
             const speed = a && b!.at > a.at ? (b![axis()] - a[axis()]) / (b!.at - a.at) : 0;
-            target = track.restAt(Math.max(track.least, Math.min(track.most, place - speed * GLIDE)));
+            target = track.restAt(within(track, place - speed * GLIDE));
         },
         /** Glides on for some milliseconds. */
         step(passed: number) {

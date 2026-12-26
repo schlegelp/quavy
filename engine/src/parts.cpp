@@ -103,7 +103,7 @@ void closeLastBar(Part& part) {
 
 }  // namespace
 
-std::vector<Part> readParts(std::vector<System> systems, const std::function<Part(const Staff&, const std::vector<System>&)>& read) {
+std::vector<Part> readParts(std::vector<System> systems, const std::function<Part(const Staff&, const std::vector<System>&, size_t)>& read) {
     if (systems.empty()) return {};
     std::set<size_t> sizes;
     for (const auto& s : systems) sizes.insert(s.staves.size());
@@ -130,7 +130,7 @@ std::vector<Part> readParts(std::vector<System> systems, const std::function<Par
     std::map<std::pair<size_t, size_t>, Part> results;
     for (size_t row = 0; row < systems.size(); row++) {
         for (size_t i = 0; i < systems[row].staves.size(); i++) {
-            auto symbols = read(systems[row].staves[i], systems);
+            auto symbols = read(systems[row].staves[i], systems, row);
             if (!symbols.empty()) results[{row, slots[row][i]}] = std::move(symbols);
         }
     }

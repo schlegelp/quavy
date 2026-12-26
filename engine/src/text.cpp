@@ -16,7 +16,6 @@
 namespace quavy {
 namespace {
 
-using Corners = std::array<cv::Point2f, 4>;
 
 /** Three equal colour channels with values from -1 to 1. */
 std::vector<float> toInput(const cv::Mat& image) {
@@ -143,28 +142,31 @@ FoundText readLine(Model& reader, const std::vector<std::string>& alphabet, cons
 
 }  // namespace
 
-std::vector<std::vector<FoundText>> readTexts(const ModelLoader& load, const std::vector<cv::Mat>& images) {
+void readTexts(const ModelLoader& load, const std::vector<cv::Mat>& images, const std::function<bool(size_t, const Corners&)>& isWanted, const std::function<void(size_t, FoundText)>& onFound) {
     std::vector<std::vector<Corners>> lines;
     {
         Model finder = load("text_finder");
         for (const auto& image : images) lines.push_back(findLines(finder, image));
     }
-    std::vector<std::vector<FoundText>> result(images.size());
-    if (std::all_of(lines.begin(), lines.end(), [](const auto& found) { return found.empty(); })) return result;
+    if (std::all_of(lines.begin(), lines.end(), [](const auto& found) { return found.empty(); })) return;
     Model reader = load("text_reader");
     const auto alphabet = alphabetOf(reader);
     for (size_t i = 0; i < images.size(); i++) {
         for (const auto& corners : lines[i]) {
+            if (!isWanted(i, corners)) continue;
             const cv::Mat line = cutOut(images[i], corners);
             if (line.empty()) continue;
             FoundText found = readLine(reader, alphabet, line);
             found.corners = corners;
-            if (!found.text.empty()) result[i].push_back(std::move(found));
+            if (!found.text.empty()) onFound(i, std::move(found));
         }
     }
-    return result;
 }
 
-std::vector<FoundText> readText(const ModelLoader& load, const cv::Mat& image) { return std::move(readTexts(load, {image})[0]); }
+std::vector<FoundText> readText(const ModelLoader& load, const cv::Mat& image) {
+    std::vector<FoundText> result;
+    readTexts(load, {image}, [](size_t, const Corners&) { return true; }, [&](size_t, FoundText found) { result.push_back(std::move(found)); });
+    return result;
+}
 
 }  // namespace quavy
