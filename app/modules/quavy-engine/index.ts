@@ -39,6 +39,8 @@ export interface ReceivedFile {
     uri: string;
     name: string;
     size: number;
+    /** Why the file could not be fetched from the other app. Only on iPhones. */
+    failure?: string | null;
 }
 
 type Events = {

@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const score = (title: string) => writeMxl(`<score-partwise><work><work-title>${title}</work-title></work><part id="P1"><measure number="1"/></part></score-partwise>`);
 const files: Record<string, Uint8Array> = { aria: score('Aria'), waltz: score(''), notes: new TextEncoder().encode('hello') };
 
-let waiting: { uri: string; name: string; size: number }[];
+let waiting: { uri: string; name: string; size: number; failure?: string }[];
 let arrive: () => unknown;
 let library: typeof import('../src/library');
 const ask = vi.fn(async (..._: string[]) => true);
@@ -55,6 +55,12 @@ it('adds what it can from several files', async () => {
     expect(ask).toHaveBeenCalledTimes(1);
     expect(library.allPieces().map(p => p.title)).toEqual(['Aria', 'b']);
     expect(push).not.toHaveBeenCalled();
+});
+
+it('says why a file could not be fetched', async () => {
+    await start({ ...file('lost', 'a.mxl'), failure: 'You are offline.' });
+    expect(tell.mock.calls).toEqual([['Could not open', 'a.mxl: You are offline.']]);
+    expect(ask).not.toHaveBeenCalled();
 });
 
 it('does nothing without files', async () => {

@@ -1,6 +1,6 @@
 /** Music files that come from other apps: tapped in the list of downloads, or passed on through their "Share" menu. */
 import { router } from 'expo-router';
-import { engine } from '../modules/quavy-engine';
+import { engine, type ReceivedFile } from '../modules/quavy-engine';
 import { ask, messageOf, tell } from './dialogs';
 import { addScore, loadLibrary, openScore, type Piece, type Score } from './library';
 import { readPicked, storage } from './storage';
@@ -9,10 +9,11 @@ import { readPicked, storage } from './storage';
 const LARGEST = 50_000_000;
 
 /** Opens each file as a score, and tells the user which ones failed. On iPhones they must be copies, because they are deleted afterwards. */
-export async function openFiles(files: { uri: string; name: string; size?: number }[], problem: string, use: (score: Score) => void): Promise<void> {
+export async function openFiles(files: (Pick<ReceivedFile, 'uri' | 'name' | 'failure'> & { size?: number })[], problem: string, use: (score: Score) => void): Promise<void> {
     const problems: string[] = [];
-    for (const { uri, name, size = -1 } of files) {
+    for (const { uri, name, size = -1, failure } of files) {
         try {
+            if (failure) throw new Error(failure);
             if (size > LARGEST) throw new Error('This file is too large.');
             use(openScore(await readPicked(uri), name));
         } catch (error) {
