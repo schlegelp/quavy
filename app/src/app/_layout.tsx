@@ -2,7 +2,8 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { androidEngine } from '../../modules/quavy-engine';
-import { messageOf, tell } from '../dialogs';
+import { applyBackup } from '../backup';
+import { attempt, messageOf, tell } from '../dialogs';
 import { listAll, loadCollections } from '../collections';
 import { addNewExamples } from '../examples';
 import { loadLibrary } from '../library';
@@ -32,6 +33,7 @@ export default function Layout() {
         });
         return () => watch.remove();
     }, []);
+    useEffect(() => void attempt('Could not set up the backup', applyBackup), []);
     useEffect(watchForFiles, []);
     return (
         // iPhones draw the back button to match.

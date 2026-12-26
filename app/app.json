@@ -16,7 +16,7 @@
         "monochromeImage": "./assets/icon/monochrome.png",
         "backgroundColor": "#fffdf8"
       },
-      "allowBackup": false,
+      "allowBackup": true,
       "predictiveBackGestureEnabled": false,
       "permissions": ["android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"],
       "blockedPermissions": [

@@ -30,8 +30,6 @@ public final class EngineModule: Module {
     Name("QuavyEngine")
     Events("progress", "heading")
 
-    OnCreate { leaveOutOfBackup(documents) }
-
     AsyncFunction("asJpeg") { (uri: URL) in try asJpeg(uri) }.runOnQueue(checking)
 
     AsyncFunction("isSideways") { (uri: URL) in
@@ -93,6 +91,14 @@ public final class EngineModule: Module {
         throw EngineException(error.localizedDescription)
       }
     }.runOnQueue(copying)
+
+    Function("setInBackup") { (isIn: Bool) in
+      var folder = documents
+      var values = URLResourceValues()
+      // Holds for everything in the folder, in iCloud Backup and in backups on a computer.
+      values.isExcludedFromBackup = !isIn
+      try folder.setResourceValues(values)
+    }
 
     OnAppEntersForeground { work.wakeUp() }
 
@@ -167,18 +173,6 @@ private final class PlacePicker: NSObject, UIDocumentPickerDelegate, UIAdaptiveP
   func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt _: [URL]) { finish(true) }
   func documentPickerWasCancelled(_: UIDocumentPickerViewController) { finish(false) }
   func presentationControllerDidDismiss(_: UIPresentationController) { finish(false) }
-}
-
-/** Keeps the library with its photos out of iCloud Backup, and out of backups on a computer. Holds for everything in the folder. */
-private func leaveOutOfBackup(_ folder: URL) {
-  var folder = folder
-  var values = URLResourceValues()
-  values.isExcludedFromBackup = true
-  do {
-    try folder.setResourceValues(values)
-  } catch {
-    log.error("The library could not be left out of the phone's backup: \(error)")
-  }
 }
 
 private func longestSide(_ photo: CGImageSource) -> Int {

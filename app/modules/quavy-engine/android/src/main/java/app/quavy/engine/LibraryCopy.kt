@@ -22,8 +22,10 @@ internal object LibraryCopy {
   private const val LARGEST_FILE = 200_000_000L
   private const val SPARE = 200_000_000L
 
+  fun filesIn(root: File) = root.walk().filter { it.isFile && known.matches(it.relativeTo(root).path) }.toList()
+
   fun write(root: File, to: OutputStream) {
-    val files = root.walk().filter { it.isFile && known.matches(it.relativeTo(root).path) }.toList()
+    val files = filesIn(root)
     ZipOutputStream(to.buffered()).use { zip ->
       zip.putNextEntry(ZipEntry(MARK))
       zip.write(JSONObject().put("version", 1).put("files", files.size).toString().toByteArray())

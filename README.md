@@ -34,7 +34,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 The first build also compiles OpenCV, which takes several minutes. The app is about 220 MB, mostly models, and runs on phones with a 64-bit ARM processor. It is signed with a test key, which is fine for your own phone but not for a store.
 
-The app has no internet permission, so photos can't leave the phone unless you share them. For the same reason it takes no part in Android's own backup, so the library doesn't move to a new phone by itself. "Save a copy" in the settings does that. The microphone is used only while the score follows your playing, and the sound is not stored.
+The app has no internet permission, so photos can't leave the phone unless you share them. The microphone is used only while the score follows your playing, and the sound is not stored.
 
 ## Build the iPhone app
 
@@ -51,7 +51,14 @@ The first build also compiles OpenCV and downloads ONNX Runtime (139 MB). No App
 
 Still missing on iPhones: opening music files from other apps. When the user leaves the app, iPhones only let it read on for about half a minute. After that, reading waits until the app is opened again.
 
-As on Android, the library takes no part in the phone's own backup, neither in iCloud nor on a computer. "Save a copy" in the settings writes all of it into one file, which either kind of phone can add to its library.
+## Backups
+
+The phone's own backup leaves the library out, unless you turn that on in the app's settings:
+
+- **iPhones** then back up the whole library, in iCloud or on a computer.
+- **Android** backs up to Google, which accepts 25 MB for each app. If the library is larger, its photos stay out. The same setting decides what Android copies when a new phone is set up directly from an old one. We have not tested that yet.
+
+On either phone, "Save a copy" in the settings writes the whole library into one file. Android phones and iPhones can both add its pieces to their library.
 
 ## Folders
 

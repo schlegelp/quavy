@@ -68,6 +68,8 @@ declare class EngineModule<E extends Events = Events> extends NativeModule<E> {
 declare class IphoneEngineModule extends EngineModule {
     /** Writes the whole library into one file, then asks the user where to put it. False if the user has changed their mind. */
     saveLibrary(name: string): Promise<boolean>;
+    /** Whether the phone's own backup takes the library. */
+    setInBackup(isIn: boolean): void;
 }
 
 type AndroidEvents = Events & {
