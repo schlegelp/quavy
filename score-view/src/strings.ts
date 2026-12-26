@@ -221,9 +221,23 @@ function tiedNotes(groups: Element[][][], sounds: number[][]): At[][] {
     return [...chains].map(c => c.all).sort((a, b) => a[0][0] - b[0][0]);
 }
 
+/** How far the notes of a part sound from where they are written, in semitones. */
+export function shiftOf(part: Element, instrument: StringInstrument): number {
+    const [clef] = all(part, 'clef');
+    // A clef with a small 8 below already says that the notes sound lower.
+    const isPlain = !clef || (textOf(clef, 'sign') === 'G' && !Number(textOf(clef, 'clef-octave-change')));
+    return transpositionOf(part) ?? (isPlain ? instruments[instrument].octaves * 12 : 0);
+}
+
+/** Leaves the notes of a file only once, if it also has them as tablature. */
+export function dropTablature(score: Element) {
+    mergeTablatureParts(score);
+    for (const part of children(score, 'part')) mergeTablature(part);
+}
+
 /** Expects the bars in the order in which they are played. Returns the score with strings and frets. */
 export function addStrings(xml: string, instrument: StringInstrument): string {
-    const { tuning, octaves, program } = instruments[instrument];
+    const { tuning, program } = instruments[instrument];
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     mergeTablatureParts(doc.documentElement);
     /** The melody next to chords to strum is for a voice or another instrument. */
@@ -233,18 +247,14 @@ export function addStrings(xml: string, instrument: StringInstrument): string {
         if (all(part, 'clef').some(c => textOf(c, 'sign') === 'percussion')) continue;
         mergeTablature(part);
         const measures = children(part, 'measure');
-        const [clef] = all(part, 'clef');
-        // A clef with a small 8 below already says that the notes sound lower.
-        const isPlain = !clef || (textOf(clef, 'sign') === 'G' && !Number(textOf(clef, 'clef-octave-change')));
-        const given = transpositionOf(part);
-        const shift = given ?? (isPlain ? octaves * 12 : 0);
+        const shift = shiftOf(part, instrument);
 
         let attributes = child(measures[0], 'attributes');
         if (!attributes) measures[0].prepend((attributes = make(measures[0], 'attributes')));
         for (const old of all(part, 'staff-details')) old.remove();
         const staves = Number(textOf(attributes, 'staves')) || 1;
         for (let staff = 1; staff <= staves; staff++) attributes.append(staffDetails(attributes, staff, tuning));
-        if (given === null && shift) {
+        if (transpositionOf(part) === null && shift) {
             const transpose = make(attributes, 'transpose');
             transpose.append(make(transpose, 'chromatic', '0'), make(transpose, 'octave-change', String(shift / 12)));
             attributes.append(transpose);

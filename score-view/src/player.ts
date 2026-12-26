@@ -8,7 +8,7 @@ import { pieceOf } from './piece';
 import type { Heard } from './follower';
 import { applyLook, hideNameRests, makeSettings, setStartTempo, soundFont } from './alphatab';
 import { $, audioSession, send } from './page';
-import { type Arrangement, defaultSettings, hasStrings, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
+import { type Arrangement, defaultSettings, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { hasStrumming } from './musicxml';
 import { timeOf } from './signs';
 import { addStrings, setInstrument, setStringSound, setStrumming } from './strings';
@@ -293,7 +293,7 @@ export function showFavourite(favourite: boolean) {
 }
 
 /** The arrangements of the last piece, for comparing them back and forth. */
-let made = { xml: '', strumming: '', results: new Map<string, Arrangement>() };
+let made = { xml: '', from: 'piano' as Instrument, strumming: '', results: new Map<string, Arrangement>() };
 
 /** What is on the screen, for showing it again after a change. "asked" is there only for a preview. */
 let opened: { score: Extract<ToView, { type: 'open' }>; asked: Extract<ToView, { type: 'arrange' }> | null };
@@ -301,16 +301,16 @@ let semitonesNow = 0;
 
 /** Shows a piece as it would be on another instrument, and tells the app. */
 export function openArrangement(message: Extract<ToView, { type: 'arrange' }>, tick?: number) {
-    const { xml, mark, instrument, version, semitones, strumming, settings, playsRepeats, look } = message;
+    const { xml, mark, from, instrument, version, semitones, strumming, settings, playsRepeats, look } = message;
     let arrangement: Arrangement;
     try {
-        if (made.xml !== xml) made = { xml, strumming: '', results: new Map() };
+        if (made.xml !== xml || made.from !== from) made = { xml, from, strumming: '', results: new Map() };
         const chosen = version === 'strum' && strumming ? JSON.stringify(strumming) : made.strumming;
         // Every change of a chord makes another large file, so keep only the last one.
         if (chosen !== made.strumming) for (const name of made.results.keys()) if (name.endsWith('changed')) made.results.delete(name);
         made.strumming = chosen;
         const name = (key: number | null) => `${instrument} ${version} ${key}${version === 'strum' && strumming ? ' changed' : ''}`;
-        arrangement = made.results.get(name(semitones)) ?? arrange(xml, instrument, version, semitones, mark, strumming);
+        arrangement = made.results.get(name(semitones)) ?? arrange(xml, instrument, version, semitones, mark, strumming, from);
         // The easiest key is the same as that key when it is chosen by name.
         for (const key of [semitones, arrangement.semitones]) made.results.set(name(key), arrangement);
     } catch (error) {

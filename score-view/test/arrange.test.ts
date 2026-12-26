@@ -3,6 +3,7 @@ import { arrange } from '../src/arrange';
 import { barLength, midiOf, QUARTER, readBar } from '../src/bar';
 import { readInstrument } from '../src/musicxml';
 import { parseScore } from '../src/score';
+import { readStrumming } from '../src/strum';
 import { unfold } from '../src/unfold';
 import { children, textOf } from '../src/xml';
 
@@ -209,5 +210,77 @@ describe('arranging for guitar', () => {
     });
     it('says so when there is nothing to arrange', () => {
         expect(() => arrange(piano(['']), 'guitar', 'full', null)).toThrow('no notes');
+    });
+});
+
+describe('arranging guitar music for ukulele', () => {
+    /** One staff, as it is usually printed. Each bar is a list of voices. */
+    const guitar = (bars: string[][], clef = '<sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change>') =>
+        `<score-partwise><part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list><part id="P1">${bars
+            .map((voices, i) => {
+                const start = `<attributes><divisions>2</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef>${clef}</clef></attributes>`;
+                return `<measure number="${i + 1}">${i ? '' : start}${voices.join(back)}</measure>`;
+            })
+            .join('')}</part></score-partwise>`;
+    const eighths = (names: string, voice = 1) => names.split(' ').map(n => play(n, 1, voice)).join('').replace(/<staff>\d<\/staff>/g, '');
+    const toUkulele = (source: string, version: 'simple' | 'full' | 'strum', semitones: number | null = null) => arrange(source, 'ukulele', version, semitones, '', undefined, 'guitar');
+    const numbers = (events: string[]) => events.map(e => Number(e.split(':')[1]));
+
+    it('takes the notes as they sound, whether the file says it or not', () => {
+        const tune = (octave: number) => [eighths(`E${octave} D${octave} C${octave} D${octave} E${octave} F${octave} G${octave} E${octave}`)];
+        const marked = toUkulele(guitar([tune(4)]), 'full');
+        const plain = toUkulele(guitar([tune(5)], '<sign>G</sign><line>2</line>'), 'full');
+        expect(plain.semitones).toBe(marked.semitones);
+        expect(read(plain.xml).voices).toEqual(read(marked.xml).voices);
+    });
+    it('moves the piece where it lies well, also if its key is an easy one', () => {
+        // As it is, half of this tune is below a ukulele. An octave higher it is far up the neck.
+        const { keys, semitones } = toUkulele(guitar([[eighths('A3 B3 C4 D4 E4 F4 G4 A4')], [eighths('B4 A4 G4 F4 G4 A4 G4 F4')], [eighths('E4 D4 C4 B3 A3 B3 C4 C4')]]), 'full');
+        expect(keys).toHaveLength(2);
+        expect(semitones).toBeGreaterThan(0);
+        expect(semitones).toBeLessThan(12);
+    });
+    const picking = Array.from({ length: 3 }, () => [eighths('A2 E3 A3 C4 E4 C4 A3 E3')]);
+    it('never lifts notes of broken chords above the melody', () => {
+        const { xml, semitones } = toUkulele(guitar(picking), 'full');
+        const played = numbers(read(xml, 1).voices[0]);
+        // The E4 is the melody.
+        expect(played[4]).toBe(64 + semitones);
+        expect(Math.max(...played)).toBe(played[4]);
+        // No gaps in the picking.
+        expect(played).toHaveLength(8);
+        expect(Math.min(...played)).toBeGreaterThanOrEqual(60);
+    });
+    it('finds the melody among broken chords for the simple version', () => {
+        const bars = ['C3 G3 E4 G3 C3 G3 F4 G3', 'C3 G3 G4 G3 C3 G3 F4 G3', 'C3 G3 E4 G3 C3 G3 D4 G3'].map(b => [eighths(b)]);
+        const { xml, semitones } = toUkulele(guitar(bars), 'simple');
+        const { voices, length } = read(xml, 1);
+        expect(voices[0].map(e => e.split(':')[0])).toEqual(['2', '6']);
+        expect(numbers(voices[0]).map(n => n - semitones)).toEqual([67, 65]);
+        expect(length).toBe(8);
+    });
+    it('takes a tune with leaps for a tune', () => {
+        const bars = ['C4 D4 E4 C4 F4 E4 D4 C4', 'G4 E4 C4 D4 E4 D4 C4 D4', 'E4 F4 G4 E4 F4 D4 C4 C4'].map(b => [eighths(b)]);
+        for (const [i, bar] of bars.entries()) expect(read(toUkulele(guitar(bars), 'simple').xml, i).voices[0], bar[0]).toHaveLength(8);
+    });
+    it('keeps broken chords next to a long bass', () => {
+        const long = play('E2', 8, 2).replace(/<staff>\d<\/staff>/, '');
+        const { voices } = read(toUkulele(guitar([[eighths('E4 G3 B3 G3 E4 G3 B3 G3'), long]]), 'full', 5).xml);
+        expect(new Set(voices.flat().map(e => e.split(':')[0])).size).toBe(8);
+    });
+    it('counts notes once that a file also has as tablature', () => {
+        const clefs = '<sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef><clef number="2"><sign>TAB</sign><line>5</line>';
+        const both = (names: string) => names.split(' ').map(n => play(n, 1, 1)).join('') + back + names.split(' ').map(n => play(n, 1, 2)).join('');
+        const tune = 'E4 D4 C4 D4 E4 F4 G4 E4';
+        const source = guitar([[both(tune)]], clefs).replace('<clef>', '<staves>2</staves><clef number="1">');
+        expect(read(toUkulele(source, 'full', 0).xml).voices).toEqual(read(toUkulele(guitar([[eighths(tune)]]), 'full', 0).xml).voices);
+    });
+    it('keeps the chords and the melody of a piece to strum', () => {
+        const { xml } = arrange(piano([bar(melody, play('C3 E3 G3', 8, 2)), bar(melody, play('G2 B2 D3', 8, 2))]), 'guitar', 'strum', 0);
+        const again = toUkulele(xml, 'strum', 0);
+        expect(readInstrument(again.xml)).toBe('ukulele');
+        expect(readStrumming(again.xml)).toEqual(readStrumming(xml));
+        const tune = (source: string) => readBar(parseScore(source).bars[1][0]).voices.map(v => v.events.map(e => e.notes.map(midiOf)));
+        expect(tune(again.xml)).toEqual(tune(xml));
     });
 });

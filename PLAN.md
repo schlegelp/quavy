@@ -202,7 +202,7 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 |---|---|
 | Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. The lists show an icon for it. The user can choose nylon or steel strings. There is no ukulele sound, so it uses those of a guitar |
 | Tablature worked out from the notes, shown below them or alone | Built. Positions printed in an imported file are kept |
-| Arranging piano music for guitar or ukulele, as a new piece | First version built: melody and bass, as full as one hand can hold, or chords to strum, in the original or an easier key. See [below](#arranging-piano-music-for-guitar-and-ukulele-status-on-25-december-2026) |
+| Arranging piano music for guitar or ukulele, and guitar music for ukulele, as a new piece | First version built: melody and bass, as full as one hand can hold, or chords to strum, in the original or an easier key. See [below](#arranging-piano-music-for-guitar-and-ukulele-status-on-25-december-2026) |
 | Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on 60 clean or drawn pages, some altered to look like photos |
 | Fingering numbers beside the notes, which are read as flats | Not yet |
 | Chord names above the staff | Built, see [below](#printed-chord-names-status-on-26-december-2026) |
@@ -220,7 +220,16 @@ Ten first pages of classical guitar music by different composers (Mutopia, clean
 - **Key and octave:** chosen by how many notes stay, how high up the neck they lie, how often the hand jumps, and how many open strings there are. Another key is suggested only if the original is not already a good one for the instrument, and only if it is clearly easier.
 - **Ukulele:** it has only four strings and nothing below middle C, so the bass becomes a second voice close to the melody. Only the first 12 frets are used, because small ukuleles have no more. The fourth string is tuned high (G4), as is usual.
 - **Tests:** on 168 arrangements for each instrument of examples, scans and test pages, every note can be played, and all bars keep their length except in one badly read scan. No guitarist has judged the results yet.
-- **Not yet:** the speed of the piece does not count. The strings are chosen by the app and cannot be changed. Arranging guitar music for ukulele could come later.
+- **Not yet:** the speed of the piece does not count. The strings are chosen by the app and cannot be changed.
+
+**Guitar music for ukulele** (26 December 2026): "Arrange for ukulele" is now also in the menu of guitar pieces, with the same three versions.
+
+- **Pitch:** the notes are taken as they sound, an octave lower than printed. A second staff with the same music as tablature is left out.
+- **Broken chords:** on a guitar they often share one voice with the melody. A bar counts as broken chords if at least half of its notes, together with the bars before and after, are next to a much higher one. In tunes this was seldom more than 40%. The other notes then stay below the melody. If a note has no place on the ukulele, the nearest note of the music that has one is played instead, so that the picking goes on.
+- **Bass:** each note moves up only as far as it has to. Notes above a long bass matter more than holding it.
+- **Key:** another key is always tried, because the strings of a ukulele are like the upper four of a guitar, but higher. In 13 test pieces, notes above the seventh fret went down from 17% to 6%.
+- **Chords to strum:** a guitar piece of this kind keeps its chords and its melody, and gets the finger diagrams for ukulele.
+- **Tests:** of 13 pieces (two examples and eleven scanned pages), the full version keeps 98% of the notes, all of them can be played, and all bars keep their length. The 420 arrangements of 70 files made without this are exactly as before. No ukulele player has judged the results yet.
 
 ### Printed chord names: status on 26 December 2026
 

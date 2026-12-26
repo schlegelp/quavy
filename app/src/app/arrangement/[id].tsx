@@ -1,7 +1,8 @@
 import { defaultSettings, type FromView, type PlaySettings, type StringInstrument, type Strumming, type ToView, type Version } from '@quavy/score-view/messages';
+import { hasStrumming } from '@quavy/score-view/musicxml';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../../Button';
@@ -15,7 +16,7 @@ import { makeStyles, useLook, useTexts } from '../../theme';
 
 const versions: Record<Version, string> = { simple: 'Melody and bass', full: 'As full as possible', strum: 'Chords to strum' };
 
-/** Turns a piece for piano into one for guitar or ukulele. The player shows how it will be, and the original stays as it is. */
+/** Turns a piece for piano into one for guitar or ukulele, or a guitar piece into one for ukulele. The player shows how it will be, and the original stays as it is. */
 export default function ArrangementScreen() {
     const styles = useStyles();
     const texts = useTexts();
@@ -33,6 +34,7 @@ export default function ArrangementScreen() {
     const [semitones, setSemitones] = useState<number | null>(null);
     /** While another one is being made, the last one stays. */
     const [arrangement, setArrangement] = useState<Extract<FromView, { type: 'arranged' }> | null>(null);
+    const isStrummed = useMemo(() => xml !== null && hasStrumming(xml), [xml]);
     const isReady = arrangement?.asked.version === version && arrangement.asked.semitones === semitones;
     /** Changing chords in the preview needs the whole screen. */
     const [isChording, setChording] = useState(false);
@@ -48,11 +50,18 @@ export default function ArrangementScreen() {
     const reply = useRef<((message: ToView) => void) | null>(null);
 
     useEffect(() => {
-        loadScore(id).then(setXml, error => setProblem(messageOf(error)));
+        loadScore(id).then(
+            text => {
+                // Such a piece has only the chords and a melody, so there is nothing for the other versions.
+                if (hasStrumming(text)) setVersion('strum');
+                setXml(text);
+            },
+            error => setProblem(messageOf(error))
+        );
     }, [id]);
 
     const start = (version: Version, semitones: number | null) => {
-        reply.current?.({ type: 'arrange', xml: xml!, mark: piece?.scan?.mark, instrument, version, semitones, strumming: strumming.current, settings: settings.current, playsRepeats, look });
+        reply.current?.({ type: 'arrange', xml: xml!, mark: piece?.scan?.mark, from: piece!.instrument, instrument, version, semitones, strumming: strumming.current, settings: settings.current, playsRepeats, look });
     };
     const onMessage = (message: FromView, answer: (message: ToView) => void) => {
         if (message.type === 'ready') {
@@ -77,8 +86,10 @@ export default function ArrangementScreen() {
     };
     const add = () => {
         if (isAdded.current) return;
+        // Without "(guitar)" from an earlier arrangement.
+        const title = piece!.title.replace(/ \(guitar(?: chords)?\)$/, '');
         isAdded.current = attempt('Could not add the arrangement', () => {
-            const { id } = addVersion(piece!, `${piece!.title} (${name}${version === 'strum' ? ' chords' : ''})`, instrument, arrangement!.xml, {
+            const { id } = addVersion(piece!, `${title} (${name}${version === 'strum' ? ' chords' : ''})`, instrument, arrangement!.xml, {
                 // The preview has no count-in, but the piece does.
                 ...settings.current,
                 tempo: settings.current.tempo ?? arrangement!.tempo,
@@ -98,7 +109,7 @@ export default function ArrangementScreen() {
             <Stack.Screen options={{ title: `Arrange for ${name}` }} />
             <ScrollView style={[isWide ? styles.beside : styles.above, isChording && styles.away]} contentContainerStyle={styles.choices}>
                 <ChipField label="Version" isChoice>
-                    {(Object.keys(versions) as Version[]).map(v => (
+                    {(isStrummed ? (['strum'] as const) : (Object.keys(versions) as Version[])).map(v => (
                         <Chip key={v} role="radio" label={versions[v]} isChosen={v === version} onPress={() => choose(v, semitones)} />
                     ))}
                 </ChipField>

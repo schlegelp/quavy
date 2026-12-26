@@ -1,3 +1,4 @@
+import type { Instrument, StringInstrument } from '@quavy/score-view/messages';
 import { router } from 'expo-router';
 import { Modal, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +15,9 @@ export interface OpenMenu {
 
 const MARGIN = 12;
 
+/** What a piece for each instrument can be arranged for. */
+const versionsFor: Record<Instrument, StringInstrument[]> = { piano: ['guitar', 'ukulele'], guitar: ['ukulele'], ukulele: [] };
+
 /** What can be done with a piece, next to the button that was tapped. */
 export function PieceMenu({ piece, y, onClose }: OpenMenu & { onClose(): void }) {
     const { height } = useWindowDimensions();
@@ -23,7 +27,7 @@ export function PieceMenu({ piece, y, onClose }: OpenMenu & { onClose(): void })
     // There is nothing to share or arrange before the music has been read.
     if (!unread) {
         choices.push({ label: 'Share', onPress: () => void sharePiece(piece) });
-        for (const other of instrument === 'piano' ? (['guitar', 'ukulele'] as const) : []) {
+        for (const other of versionsFor[instrument]) {
             choices.push({ label: `Arrange for ${instrumentNames[other].toLowerCase()}`, onPress: () => router.push({ pathname: '/arrangement/[id]', params: { id, instrument: other } }) });
         }
     }

@@ -100,8 +100,8 @@ export interface LookState {
 export type ToView =
     /** "playsRepeats" is what the user wants for pieces without a choice of their own. "at" is the bar to start from, as shown (with repeats written out). "mark" is the speed mark printed on the page, for scans. */
     | { type: 'open'; xml: string; mark?: string; settings: PlaySettings; playsRepeats: boolean; at?: number; favourite?: boolean; instrument: Instrument; look: LookState }
-    /** Arranges a piece for another instrument and shows the result, with fewer controls. "semitones" is null for the easiest key. */
-    | { type: 'arrange'; xml: string; mark?: string; instrument: StringInstrument; version: Version; semitones: number | null; strumming?: Strumming; settings: PlaySettings; playsRepeats: boolean; look: LookState }
+    /** Arranges a piece for another instrument and shows the result, with fewer controls. "from" is what the piece is for now. "semitones" is null for the easiest key. */
+    | { type: 'arrange'; xml: string; mark?: string; from: Instrument; instrument: StringInstrument; version: Version; semitones: number | null; strumming?: Strumming; settings: PlaySettings; playsRepeats: boolean; look: LookState }
     /** The answer to a tap on the star: whether the piece is a favourite now. */
     | { type: 'favourite'; favourite: boolean }
     /** Shows one bar at a time next to its photo. "turns" has one entry per photo; see the engine's Photo. */
