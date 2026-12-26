@@ -4,6 +4,7 @@
  */
 import { readBar } from './bar';
 import { isEvenlyShort } from './check';
+import { showLyrics } from './lyrics';
 import { mayBeShort, parseScore } from './score';
 import { barLengthIn, removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart } from './signs';
 import { suggestTempo } from './tempo';
@@ -218,11 +219,13 @@ export function unfold(source: string, mark?: string, withRepeats = true): Unfol
     // Without a mark, alphaTab would fill them up with silence.
     const short = new Set(bars[0].flatMap((_, i) => (isShort(bars, i, states[0][i]) ? [i] : [])));
 
+    // Each time, a repeated bar has the words of another verse.
+    const passes = order.map((index, shown) => ({ number: order.slice(0, shown + 1).filter(i => i === index).length, isLast: !order.includes(index, shown + 1) }));
     for (const [p, part] of parts.entries()) {
         const before = states[p];
         let current: State = new Map();
         let previous = -1;
-        const result = order.map(index => {
+        const result = order.map((index, shown) => {
             const original = bars[p][index];
             const copy = original.cloneNode(true) as Element;
             if (index !== previous + 1) restore(copy, before[index], current);
@@ -231,6 +234,7 @@ export function unfold(source: string, mark?: string, withRepeats = true): Unfol
             removeRepeatSigns(copy);
             copy.setAttribute('number', String(numbers[index]));
             if (short.has(index)) copy.setAttribute('implicit', 'yes');
+            showLyrics(copy, passes[shown]);
             previous = index;
             return copy;
         });

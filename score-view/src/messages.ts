@@ -18,6 +18,8 @@ export interface PlaySettings {
     strings?: Strings;
     /** False if only the chords are heard in a piece to strum. */
     melody?: boolean;
+    /** False if the words of a song are hidden. */
+    lyrics?: boolean;
     /** Whether to play repeats, or missing as long as the user has not chosen for this piece. */
     repeats?: boolean;
     /** Note size for each layout; 1 is alphaTab's normal size. */

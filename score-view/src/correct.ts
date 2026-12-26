@@ -8,6 +8,7 @@ import {
     midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, setLength, setPitch, staffOf, type Voice, writeBar, handOver
 } from './bar';
 import { findProblem } from './check';
+import { showLyrics } from './lyrics';
 import { mayBeShort, parseScore, writeScore } from './score';
 import {
     addRepeat, barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, followOctaves, lengthOfTime, readTime,
@@ -201,6 +202,7 @@ export class Correction {
                 }
             }
             restore(measure, wanted, new Map());
+            showLyrics(measure);
             copy.append(measure);
             root.append(copy);
         });

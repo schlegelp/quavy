@@ -58,6 +58,8 @@ export function makeSettings(): alphaTab.Settings {
     settings.display.padding = [12, 8];
     // As in songbooks: large and upright, to be read while playing.
     settings.display.resources.elementFonts.set(alphaTab.NotationElement.EffectChordNames, new alphaTab.model.Font('system-ui, sans-serif', 17, alphaTab.model.FontStyle.Plain, alphaTab.model.FontWeight.Bold));
+    settings.display.resources.elementFonts.set(alphaTab.NotationElement.EffectLyrics, new alphaTab.model.Font('system-ui, sans-serif', 15, alphaTab.model.FontStyle.Plain));
+    settings.display.lyricLinesPaddingBetween = 2;
     settings.player.playerMode = alphaTab.PlayerMode.EnabledSynthesizer;
     settings.player.enableCursor = false;
     settings.player.enableUserInteraction = false;

@@ -169,6 +169,7 @@ function checkSettings(raw: any): Every<PlaySettings> {
         strings: one(raw.strings, 'nylon', 'steel'),
         melody: yes(raw.melody),
         repeats: yes(raw.repeats),
+        lyrics: yes(raw.lyrics),
         zoom: { ribbon: number(raw.zoom?.ribbon, 0.1, 5) ?? zoom.ribbon, lines: number(raw.zoom?.lines, 0.1, 5) ?? zoom.lines },
         sound: yes(raw.sound) ?? sound,
         metronome: yes(raw.metronome) ?? metronome,

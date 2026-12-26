@@ -362,6 +362,8 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         $('correct').hidden = hasStrumming(what.score.xml);
         $('staves-option').hidden = !hasStrings(instrument) || !!state.strumming;
         showStaves(playSettings.staves ?? 'both');
+        $('lyrics-option').hidden = !prepared.includes('<lyric');
+        applyLyrics(playSettings.lyrics ?? true);
         const bar = score.masterBars[Math.min(1, score.masterBars.length - 1)];
         state.barTicks = bar.calculateDuration();
         setStartTempo(score, suggested);
@@ -767,6 +769,16 @@ const showStaves = makeChoice<NonNullable<PlaySettings['staves']>>('staves', sta
     redraw();
     remember();
 });
+const showLyricsChoice = makeChoice<'show' | 'hide'>('lyrics', choice => {
+    state.settings.lyrics = choice === 'show';
+    applyLyrics(state.settings.lyrics);
+    redraw();
+    remember();
+});
+function applyLyrics(isShown: boolean) {
+    showLyricsChoice(isShown ? 'show' : 'hide');
+    settings.notation.elements.set(alphaTab.NotationElement.EffectLyrics, isShown);
+}
 const showRepeats = makeChoice<'play' | 'skip'>('repeats', choice => {
     state.settings.repeats = choice === 'play';
     showAgain({}, { bar: state.order[barAt(clock.tick)] ?? 0 });
