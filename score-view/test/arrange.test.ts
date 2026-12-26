@@ -288,4 +288,70 @@ describe('arranging guitar music for ukulele', () => {
         const { xml } = arrange(piano(Array.from({ length: 3 }, () => bar(leaps, play('C3 E3 G3', 8, 2)))), 'guitar', 'strum', 0);
         expect(readBar(parseScore(toUkulele(xml, 'strum', 0).xml).bars[1][1]).voices[0].events).toHaveLength(8);
     });
+    /** The upper voice of a bar as "start:pitch", with lengths in eighths. Rests are "-". */
+    const upper = (xml: string, at: number, part = 0) =>
+        readBar(parseScore(xml).bars[part][at]).voices[0].events.filter(e => e.notes.length).map(e => `${midiOf(e.notes[0]) ?? '-'}/${+((2 * e.length) / QUARTER).toFixed(2)}`);
+    const picked = 'C3 G3 E4 G3 C3 G3 F4 G3';
+
+    it('never leaves a bar without its melody', () => {
+        const source = guitar([[eighths(picked)], [eighths('E4 B3 G3 D3 B2 G2 E2 D2')], [eighths('G4 G3 E4 G3 C3 G3 F4 G3')]]);
+        for (const version of ['simple', 'strum'] as const) expect(upper(toUkulele(source, version, 0).xml, 1, version === 'strum' ? 1 : 0).some(e => !e.startsWith('-')), version).toBe(true);
+    });
+    it('keeps the bass that is plucked together with the melody', () => {
+        const chord = (names: string) => play(names, 1, 1).replace(/<staff>\d<\/staff>/g, '');
+        const bars = Array.from({ length: 3 }, () => [chord('C3 E4') + eighths('G3 C4 G3') + chord('F2 F4') + eighths('A3 C4 A3')]);
+        const { xml, semitones } = toUkulele(guitar(bars), 'simple');
+        const { voices } = read(xml, 1);
+        expect(numbers(voices[1]).slice(0, 1).map(n => (n - semitones) % 12)).toEqual([0]);
+        expect(voices[1].find(e => e.startsWith('4:'))).toBeDefined();
+        expect((numbers([voices[1].find(e => e.startsWith('4:'))!])[0] - semitones) % 12).toBe(5);
+    });
+    it('gives a tied note the same pitch, also when another one takes its place', () => {
+        const tied = eighths('B2 E4') + eighths('B2').replace('<voice>', '<tie type="start"/><voice>') + eighths('B2').replace('<voice>', '<tie type="stop"/><voice>') + eighths('E4 B2 E4 B2');
+        const { xml } = toUkulele(guitar([[eighths('B2 E4 B2 E4 B2 E4 B2 E4')], [tied], [eighths('B2 E4 B2 E4 B2 E4 B2 E4')]]), 'full', 0);
+        const played = numbers(read(xml, 1).voices[0]);
+        expect(played[3]).toBe(played[2]);
+        expect(Math.min(...played)).toBeGreaterThanOrEqual(60);
+    });
+    it('leaves out grace notes with the note they belong to', () => {
+        const grace = '<note><grace/><pitch><step>A</step><octave>3</octave></pitch><voice>1</voice><type>eighth</type></note>';
+        const bars = Array.from({ length: 3 }, () => [eighths('C3') + grace + eighths('G3 E4') + grace + eighths('G3 C3 G3 F4 G3')]);
+        const { xml } = toUkulele(guitar(bars), 'simple', 0);
+        expect(xml).not.toContain('<grace');
+        expect(upper(xml, 1)).toEqual(['-/2', '76/4', '77/2']);
+    });
+    it('keeps the rhythm of triplets', () => {
+        const triplet = (names: string) =>
+            names.split(' ').map(n => eighths(n).replace('<duration>1', '<duration>2').replace('</type>', '</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>')).join('');
+        const bars = Array.from({ length: 3 }, () => [triplet('C3 G3 E4 C3 G3 F4 C3 G3 E4 C3 G3 D4')]);
+        const { xml } = toUkulele(guitar(bars).replace('<divisions>2', '<divisions>6'), 'strum', 0);
+        expect(upper(xml, 1, 1)).toEqual(['64', '65', '64', '62'].flatMap(n => ['-/0.67', '-/0.67', `${n}/0.67`]));
+    });
+    it('keeps both halves of a tied melody note', () => {
+        const last = eighths('E4').replace('<voice>', '<tie type="start"/><voice>') + eighths('E4').replace('<voice>', '<tie type="stop"/><voice>');
+        const { xml } = toUkulele(guitar([[eighths(picked)], [eighths('C3 G3 E4 G3 C3 G3') + last], [eighths(picked)]]), 'simple', 0);
+        expect(upper(xml, 1).slice(-2)).toEqual(['76/1', '76/1']);
+    });
+    it('drops slurs that have lost an end', () => {
+        const slurred = (name: string, type: string) => eighths(name).replace('</note>', `<notations><slur type="${type}"/></notations></note>`);
+        const bars = Array.from({ length: 3 }, () => [eighths('C3 G3') + slurred('E4', 'start') + slurred('G3', 'stop') + eighths('C3 G3 F4 G3')]);
+        expect(toUkulele(guitar(bars), 'simple').xml).not.toContain('<slur');
+        expect(toUkulele(guitar(bars), 'full').xml.match(/<slur/g)).toHaveLength(6);
+    });
+    it('keeps signs that are only written above the tablature', () => {
+        const tune = 'E4 D4 C4 D4 E4 F4 G4 E4';
+        const signs = '<direction><direction-type><words>D.C. al Fine</words></direction-type><sound dacapo="yes" tempo="60"/></direction><harmony><root><root-step>A</root-step></root><kind>minor</kind></harmony>';
+        const tab = guitar([[signs + eighths(tune)]], '<sign>TAB</sign><line>5</line>').replaceAll('P1', 'P0');
+        const [, entry, part] = /<score-part ([\s\S]*?<\/score-part>)[\s\S]*?(<part id[\s\S]*<\/part>)/.exec(tab)!;
+        const source = guitar([[eighths(tune)]]).replace('<part-list>', `<part-list><score-part ${entry}`).replace('<part id="P1">', `${part}<part id="P1">`);
+        const { xml } = toUkulele(source, 'full', 0);
+        expect(xml).toContain('dacapo="yes"');
+        expect(xml).toContain('tempo="60"');
+        expect(xml).toContain('<kind>minor</kind>');
+        expect(read(xml).voices).toEqual(read(toUkulele(guitar([[eighths(tune)]]), 'full', 0).xml).voices);
+    });
+    it('reads a key that is written for each staff', () => {
+        const source = guitar([[eighths('C4 D4 E4 F4 G4 F4 E4 C4')]]).replace('<key><fifths>0', '<key number="1"><mode>minor</mode><fifths>-3');
+        expect(toUkulele(source, 'full').keys[0].name).toBe('C minor');
+    });
 });

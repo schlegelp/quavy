@@ -102,11 +102,14 @@ export function writeSign(measure: Element, sign: Element, before: State | null)
 
 // --------------------------------------------------------- Time signatures
 
+/** The key or time of the first staff. Some programs number them, although all staves have the same. */
+const ofFirstStaff = (state: State, name: 'key' | 'time') => state.get(`${name}#`) ?? state.get(`${name}#1`);
+
 /** Beats can be written as a sum, such as 3+2. */
 const sumOf = (text: string) => text.split('+').reduce((sum, n) => sum + Number(n), 0);
 
 export function readTime(state: State): { beats: number; beatType: number } {
-    const time = state.get('time#');
+    const time = ofFirstStaff(state, 'time');
     return { beats: (time && sumOf(textOf(time, 'beats'))) || 4, beatType: (time && Number(textOf(time, 'beat-type'))) || 4 };
 }
 
@@ -118,7 +121,7 @@ export function beamBeatIn(state: State): number {
 
 /** The length of a bar, or null for music without a fixed one. */
 export function barLengthIn(state: State): number | null {
-    const time = state.get('time#');
+    const time = ofFirstStaff(state, 'time');
     if (!time) return QUARTER * 4;
     return child(time, 'senza-misura') ? null : lengthOfTime(time);
 }
@@ -130,7 +133,7 @@ export function lengthOfTime(time: Element): number {
 }
 
 export function fifthsIn(state: State): number {
-    const key = state.get('key#');
+    const key = ofFirstStaff(state, 'key');
     return (key && Number(textOf(key, 'fifths'))) || 0;
 }
 

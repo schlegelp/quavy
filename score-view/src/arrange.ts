@@ -47,8 +47,8 @@ interface Bar {
     lower: Voice | null;
     /** What fits into neither of them, because it has a rhythm of its own. */
     others: Voice[];
-    /** Events of the upper voice that are not the melody, but fill the time between its notes. */
-    broken: Set<Event>;
+    /** Events of the upper voice that are not the melody, but fill the time between its notes. Null for other instruments than guitar and ukulele. */
+    broken: Set<Event> | null;
     fifths: number;
     time: { beats: number; beatType: number };
     /** How far beams reach. */
@@ -125,7 +125,7 @@ function takeApart(measures: Element[], staves: number[], state: State): Bar {
         // It has a place of its own only for notes. Rests would just fill the page.
         for (const event of voice.events) if (!sounding(event).length || event.isGrace) event.notes = [];
     }
-    return { upper, lower, others: others.filter(v => v.events.some(e => e.notes.length)), broken: new Set(), fifths: fifthsIn(state), time: readTime(state), beamBeat: beamBeatIn(state), length };
+    return { upper, lower, others: others.filter(v => v.events.some(e => e.notes.length)), broken: null, fifths: fifthsIn(state), time: readTime(state), beamBeat: beamBeatIn(state), length };
 }
 
 // ------------------------------------------------ Broken chords for guitar
@@ -143,32 +143,71 @@ const topOf = (event: Event) => Math.max(...sounding(event).map(n => midiOf(n)!)
 function findBroken(bars: Bar[]) {
     const played = bars.map(bar => (bar.upper?.events ?? []).filter(e => !e.isGrace && sounding(e).length));
     const events = played.flat();
-    const tops = events.map(topOf);
-    const low = new Set(events.filter((_, i) => [tops[i - 1], tops[i + 1]].some(next => next >= tops[i] + LEAP)));
+    // The rest of a tied note is no note of its own.
+    const goesOn = new Set(events.filter((e, i) => i > 0 && topOf(e) === topOf(events[i - 1]) && sounding(e).some(n => midiOf(n) === topOf(e) && hasTie(n, 'stop'))));
+    const begun = events.filter(e => !goesOn.has(e));
+    const tops = begun.map(topOf);
+    const low = new Set(begun.filter((_, i) => [tops[i - 1], tops[i + 1]].some(next => next >= tops[i] + LEAP)));
+    for (const [i, event] of events.entries()) if (goesOn.has(event) && low.has(events[i - 1])) low.add(event);
     for (const [i, bar] of bars.entries()) {
+        bar.broken = new Set();
         // One bar alone has too few notes to tell.
         const around = played.slice(Math.max(0, i - 1), i + 2).flat();
         if (around.length < ENOUGH || around.filter(e => low.has(e)).length < MANY * around.length) continue;
-        bar.broken = new Set(played[i].filter(e => low.has(e)));
+        const filling = played[i].filter(e => low.has(e));
+        // There is always some melody.
+        const top = filling.length === played[i].length ? Math.max(...filling.map(topOf)) : Infinity;
+        bar.broken = new Set(filling.filter(e => topOf(e) < top));
     }
 }
 
-/** Gives the melody a voice of its own, in which each note lasts until the next one. The rest becomes the lower voice, or is left out if there already is one. */
+/**
+ * Gives the melody a voice of its own, in which each note lasts until the next one. The
+ * rest becomes the lower voice, or is left out if there already is one.
+ */
 function separate(bar: Bar) {
-    if (!bar.upper || !bar.broken.size) return;
+    if (!bar.upper || !bar.broken) return;
+    const { broken } = bar;
     const { name, events } = bar.upper;
+    if (!bar.lower) {
+        // Also what is plucked together with the melody. As a copy, because the melody will get another length.
+        const lower = events.flatMap(e => {
+            const notes = sounding(e).sort(byPitch);
+            return e.isGrace ? [] : broken.has(e) ? [e] : notes.length > 1 ? [{ ...e, notes: notes.slice(0, -1).map(n => n.cloneNode(true) as Element) }] : [];
+        });
+        if (lower.length) bar.lower = { name: `${name}b`, events: lower };
+    }
+    if (!broken.size) return;
+    // A grace note goes with the note after it.
+    const melody = events.filter((e, i) => sounding(e).length && !broken.has((e.isGrace && events.slice(i).find(next => !next.isGrace)) || e));
     const [model] = events.flatMap(sounding);
-    const filling = events.filter(e => bar.broken.has(e));
-    const melody = events.filter(e => sounding(e).length && !bar.broken.has(e));
+    const canBeWritten = (...times: number[]) => times.every(t => t % (QUARTER / 8) === 0);
     const long: Event[] = [];
     let now = 0;
-    for (const event of melody) {
-        long.push(...silence(now, event.start, model), event);
-        const room = (melody.find(e => !e.isGrace && e.start > event.start)?.start ?? bar.length) - event.start;
-        const longer = closestLength(room);
-        // From the middle of a triplet, what is left could not be written.
-        const canGrow = !event.isGrace && room % (QUARTER / 8) === 0 && unitsOf(longer) > event.length;
-        if (canGrow && !sounding(event).some(n => hasTie(n, 'start'))) {
+    /** What is silent now, in the rhythm of the notes that were there. */
+    let silent: Event[] = [];
+    const rest = (until: number) => {
+        // Triplets have to stay what they are.
+        long.push(...(canBeWritten(now, until) ? silence(now, until, model) : silent));
+        silent = [];
+        now = until;
+    };
+    for (const event of events) {
+        const end = event.start + event.length;
+        if (!melody.includes(event)) {
+            if (event.isGrace || end <= now) continue;
+            const note = make(model, 'note');
+            note.append(make(note, 'rest'));
+            if (event.notes.length) copyLength(event.notes[0], note);
+            silent.push(event.start >= now && event.notes.length ? { ...event, notes: [note] } : { start: Math.max(now, event.start), length: end - Math.max(now, event.start), notes: [], isGrace: false });
+            continue;
+        }
+        if (event.start > now) rest(event.start);
+        long.push(event);
+        if (event.isGrace) continue;
+        const next = melody.find(e => !e.isGrace && e.start > event.start)?.start ?? bar.length;
+        const longer = closestLength(next - event.start);
+        if (canBeWritten(event.start, next) && unitsOf(longer) > event.length && !sounding(event).some(n => hasTie(n, 'start'))) {
             for (const note of event.notes) {
                 removeNotation(note, 'tuplet');
                 remove(note, 'time-modification');
@@ -177,10 +216,9 @@ function separate(bar: Bar) {
         }
         now = event.start + event.length;
     }
-    long.push(...silence(now, bar.length, model));
+    if (now < bar.length) rest(bar.length);
     bar.upper = { name, events: long };
     beamAgain(bar.upper, bar.beamBeat);
-    if (!bar.lower && filling.length) bar.lower = { name: `${name}b`, events: filling };
 }
 
 // ------------------------------------------------------------ Simple version
@@ -316,7 +354,7 @@ function readNotes(bar: Bar): Reading {
                 continue;
             }
             if (!moments.has(event.start)) moments.set(event.start, []);
-            const isBroken = bar.broken.has(event);
+            const isBroken = !!bar.broken?.has(event);
             for (const [i, original] of notes.entries()) {
                 const { note } = original;
                 const role = isBroken ? 'inner' : voice === bar.upper && i === notes.length - 1 ? 'melody' : voice === bar.lower && i === 0 ? 'bass' : 'inner';
@@ -362,7 +400,7 @@ function choose({ bars, wasForStrings }: Music, semitones: number, target: Targe
     const times: Times[] = [];
     let barStart = 0;
     /** By the pitch in the original: what became of notes that go on. */
-    let tied = new Map<number, number | null>();
+    let tied = new Map<number, Choice | null>();
     for (const bar of bars) {
         let held: Held[] = [];
         for (const original of bar.graces) {
@@ -375,14 +413,14 @@ function choose({ bars, wasForStrings }: Music, semitones: number, target: Targe
         // But not above the melody, also while that is silent.
         const top = Math.max(...bar.moments.flatMap(m => m.notes).filter(n => n.role === 'melody').map(n => n.midi)) + semitones;
         const mayBe = (pitch: number, from: number) => pitch <= from + semitones || top === -Infinity || pitch <= top;
-        const goesOn = new Map<number, number | null>();
+        const goesOn = new Map<number, Choice | null>();
         for (const { start, notes } of bar.moments) {
             held = held.filter(h => h.end > start);
             const chosen: number[] = [];
             const ends: number[] = [];
-            const finish = (own: Note, pitch: number | null, original = own) => {
+            const finish = (own: Note, pitch: number | null, original: Original = own) => {
                 const { note, midi, length, role, isTiedOn } = own;
-                if (isTiedOn) goesOn.set(midi, pitch);
+                if (isTiedOn) goesOn.set(midi, pitch === null ? null : { pitch, original });
                 if (pitch === null) return;
                 pitches.set(note, { pitch, original });
                 chosen.push(pitch);
@@ -393,7 +431,8 @@ function choose({ bars, wasForStrings }: Music, semitones: number, target: Targe
                 // What was left out stays out.
                 const before = [goesOn, ...(start === 0 ? [tied] : [])].find(t => t.has(note.midi));
                 if (!note.isTiedBack || !before) return true;
-                finish(note, before.get(note.midi)!);
+                const choice = before.get(note.midi);
+                finish(note, choice?.pitch ?? null, choice?.original);
                 return false;
             });
             count.all += notes.length;
@@ -610,11 +649,11 @@ function dropDoubleSigns(extras: Extra[]): Extra[] {
     });
 }
 
+const isElement = (e: Extra) => e.node.nodeType === 1;
 const controls = ['tempo', 'dacapo', 'dalsegno', 'segno', 'coda', 'tocoda', 'fine'];
 
 /** Repeats, jumps and speeds count for all parts, but may be written in only one of them. The others are about to go. */
-function signsFromOthers(own: Extra[], others: Element[]): Extra[] {
-    const isElement = (e: Extra) => e.node.nodeType === 1;
+function signsFromOthers(own: Extra[], others: Extra[]): Extra[] {
     const kindsOf = ({ at, node }: Extra) => {
         const el = node as Element;
         if (el.tagName === 'barline') return all(el, 'repeat').length || all(el, 'ending').length ? [`barline ${el.getAttribute('location') ?? 'right'}`] : [];
@@ -624,7 +663,7 @@ function signsFromOthers(own: Extra[], others: Element[]): Extra[] {
     };
     const known = new Set(own.filter(isElement).flatMap(kindsOf));
     let result = [...own];
-    for (const extra of others.flatMap(measure => readBar(measure).extras.filter(isElement))) {
+    for (const extra of others.filter(isElement)) {
         const kinds = kindsOf(extra);
         if (!kinds.length || kinds.some(k => known.has(k))) continue;
         for (const kind of kinds) known.add(kind);
@@ -649,6 +688,7 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     // With fewer notes, the guess would be another one.
     const tempo = suggestTempo(score.bars, mark);
     // Before the notes change.
+    const slurs = wasForStrings ? slursIn(parts[0]) : [];
     const strummed = version === 'strum' && (strumming ?? printed ?? { pattern: 'folk', chords: chordsOf(parts) });
     const bars = statesIn(parts[0]).map((state, i) => takeApart(parts.map(measures => measures[i]), staves, state));
     if (wasForStrings) findBroken(bars);
@@ -671,7 +711,7 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     for (const [i, bar] of bars.entries()) {
         const measure = parts[0][i];
         // Before the notes change, because this reads the same elements.
-        const extras = dropDoubleSigns(signsFromOthers(readBar(measure).extras, score.bars.filter(b => b !== parts[0]).map(b => b[i])));
+        const extras = dropDoubleSigns(signsFromOthers(readBar(measure).extras, score.bars.filter(b => b !== parts[0]).flatMap(b => readBar(b[i]).extras)));
         const voices = voicesOf(bar);
         for (const [v, voice] of voices.entries()) {
             let hasGaps = false;
@@ -697,10 +737,29 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     if (mark) parts[0][0].prepend(wordsFor(part, mark));
     for (const other of score.parts) if (other !== part) other.remove();
     part.replaceChildren(...parts[0]);
+    for (const ends of slurs) if (!ends.every(el => part.contains(el))) for (const el of ends) el.remove();
     const [list] = all(score.doc.documentElement, 'part-list');
     list?.replaceChildren(partEntry(list, part.getAttribute('id') ?? 'P1', instrument));
     if (strummed) addStrumming(score.doc, instrument, { ...strummed, chords: strummed.chords.map(p => ({ ...p, chord: moveChord(p.chord, chosenKey.semitones) })) });
     return { xml: writeScore(score.doc), keys, semitones: chosenKey.semitones, tempo, ...(strumming && strummed && { strumming }) };
+}
+
+/** Both ends of each slur. If one of them goes, the other would find a partner far away. */
+function slursIn(measures: Element[]): [Element, Element][] {
+    const open = new Map<string, Element>();
+    const found: [Element, Element][] = [];
+    for (const note of measures.flatMap(m => children(m, 'note'))) {
+        const nameOf = (slur: Element) => `${textOf(note, 'voice')} ${slur.getAttribute('number') ?? 1}`;
+        const slurs = all(note, 'slur');
+        // One can end on the note where the next one begins.
+        for (const slur of slurs.filter(s => s.getAttribute('type') === 'stop')) {
+            const start = open.get(nameOf(slur));
+            if (start) found.push([start, slur]);
+            open.delete(nameOf(slur));
+        }
+        for (const slur of slurs.filter(s => s.getAttribute('type') === 'start')) open.set(nameOf(slur), slur);
+    }
+    return found;
 }
 
 /** In the space of one staff, most rests would get in the way of other voices. */
@@ -737,10 +796,30 @@ function readSource(source: string, from: Instrument): Source {
     const strumming = strummingIn(score);
     const wasForStrings = hasStrings(from) && !strumming;
     if (strumming) parts[0].remove();
+    // Many programs write speeds, jumps and the names of chords only for the staff on top, which may be the tablature.
+    const signs = wasForStrings && all(doc.documentElement, 'sign').some(s => s.textContent?.trim() === 'TAB') ? bars.map(measures => measures.map(m => copyExtras(m))) : [];
     if (wasForStrings) dropTablature(doc.documentElement);
     const kept = parts.flatMap((part, p) => (part.parentElement ? [p] : []));
     for (const p of kept) soundAsWritten(bars[p], wasForStrings ? shiftOf(parts[p], from) : 0);
+    if (signs.length && kept.length) keepSigns(bars[kept[0]], signs);
     return { score: { doc, parts: kept.map(p => parts[p]), bars: kept.map(p => bars[p]) }, strumming, wasForStrings };
+}
+
+const copyExtras = (measure: Element): Extra[] =>
+    readBar(measure)
+        .extras.filter(isElement)
+        .map(({ at, node }) => ({ at, node: node.cloneNode(true) }));
+
+/** Adds what is missing in these bars of the signs from before. "signs" has them for each bar of each part. */
+function keepSigns(measures: Element[], signs: Extra[][][]) {
+    const isName = ({ node }: Extra) => (node as Element).tagName === 'harmony';
+    const named = measures.some(m => children(m, 'harmony').length) ? [] : (signs.find(part => part.some(extras => extras.some(isName))) ?? []);
+    for (const [i, measure] of measures.entries()) {
+        const bar = readBar(measure);
+        const extras = signsFromOthers(bar.extras, signs.flatMap(part => part[i]));
+        extras.push(...(named[i]?.filter(isName) ?? []));
+        if (extras.length > bar.extras.length) writeBar(measure, { ...bar, extras });
+    }
 }
 
 /** Writes the notes of a clarinet, for example, as they sound. "shift" counts until the file gives another one. */
