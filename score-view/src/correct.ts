@@ -248,7 +248,7 @@ export class Correction {
 
     /** Clefs, key and time at the start of a bar. */
     private stateIn(part: number, bar: number): State {
-        return new Map([...this.stateBefore(part, bar), ...stateAtStart(this.bars[part][bar])]);
+        return stateAtStart(this.bars[part][bar], this.stateBefore(part, bar));
     }
 
     private fillEmptyStaves(measure: Element, part: number, bar: number, names = voiceNames(this.bars[part])) {

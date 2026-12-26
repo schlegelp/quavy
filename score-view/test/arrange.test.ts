@@ -3,6 +3,7 @@ import { arrange } from '../src/arrange';
 import { barLength, midiOf, QUARTER, readBar } from '../src/bar';
 import { readInstrument } from '../src/musicxml';
 import { parseScore } from '../src/score';
+import { fifthsIn, statesIn } from '../src/signs';
 import { readStrumming } from '../src/strum';
 import { unfold } from '../src/unfold';
 import { children, textOf } from '../src/xml';
@@ -353,5 +354,73 @@ describe('arranging guitar music for ukulele', () => {
     it('reads a key that is written for each staff', () => {
         const source = guitar([[eighths('C4 D4 E4 F4 G4 F4 E4 C4')]]).replace('<key><fifths>0', '<key number="1"><mode>minor</mode><fifths>-3');
         expect(toUkulele(source, 'full').keys[0].name).toBe('C minor');
+    });
+    it('keeps the bass when a sign belongs to the tablature on a second staff', () => {
+        const half = (names: string, voice: number) => names.split(' ').map(n => play(n, 4, 1).replace('<voice>1', `<voice>${voice}`)).join('');
+        const bars = Array.from({ length: 2 }, () => [play('E4', 8, 1), half('C3 G2', 2)]);
+        const { voices } = read(toUkulele(guitar(bars), 'simple', 0).xml);
+        expect(voices).toHaveLength(2);
+        const sign = '<direction><direction-type><words>slowly</words></direction-type><staff>2</staff><sound tempo="60"/></direction>';
+        expect(read(toUkulele(guitar([[sign + bars[0][0], bars[0][1]], bars[1]]), 'simple', 0).xml).voices).toEqual(voices);
+    });
+    it('leaves signs where they are when the melody gets longer notes', () => {
+        const name = '<harmony><root><root-step>F</root-step></root><kind>major</kind></harmony>';
+        const bars = Array.from({ length: 3 }, () => [eighths('C3 G3 E4 G3') + name + eighths('C3 G3 F4 G3')]);
+        const { extras } = readBar(read(toUkulele(guitar(bars), 'simple', 0).xml, 1).measure);
+        expect(extras.filter(e => (e.node as Element).tagName === 'harmony').map(e => e.at / QUARTER)).toEqual([2]);
+    });
+    it('keeps repeats and speed marks that are only written in the tablature', () => {
+        const tune = eighths('E4 D4 C4 D4 E4 F4 G4 E4');
+        const line = (more: string) => `<barline location="right"><bar-style>light-heavy</bar-style>${more}</barline>`;
+        const mark = '<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>60</per-minute></metronome></direction-type></direction>';
+        const tab = guitar([[mark + tune + line('<repeat direction="backward"/>')]], '<sign>TAB</sign><line>5</line>').replaceAll('P1', 'P0');
+        const [, entry, part] = /<score-part ([\s\S]*?<\/score-part>)[\s\S]*?(<part id[\s\S]*<\/part>)/.exec(tab)!;
+        const source = guitar([[tune + line('')]]).replace('<part-list>', `<part-list><score-part ${entry}`).replace('<part id="P1">', `${part}<part id="P1">`);
+        const { xml } = toUkulele(source, 'full', 0);
+        expect(xml.match(/<repeat/g)).toHaveLength(1);
+        expect(xml.match(/<barline/g)).toHaveLength(1);
+        expect(xml).toContain('<per-minute>60');
+    });
+    it('finds a place for the lowest bass notes, also when the piece moves down', () => {
+        const half = (names: string) => names.split(' ').map(n => play(n, 4, 1).replace('<voice>1', '<voice>2')).join('');
+        // In B flat major, F major is easier. E2 is the lowest string.
+        const source = guitar([[eighths('Bb4 C5 D5 Eb5 F5 Eb5 D5 C5'), half('Bb3 F3')], [play('Bb5', 8, 1), half('E2 E2')]]).replace('<fifths>0', '<fifths>-2');
+        const { xml, semitones } = toUkulele(source, 'full', -5);
+        expect(semitones).toBe(-5);
+        expect(numbers(read(xml, 1).voices[1])).toHaveLength(2);
+    });
+    it('keeps melody and bass of either guitar while the other one rests', () => {
+        const half = (names: string) => names.split(' ').map(n => play(n, 4, 1).replace('<voice>1', '<voice>2')).join('');
+        const music = [play('E4', 8, 1), half('C3 G2')];
+        const rest = ['<note><rest measure="yes"/><duration>8</duration><voice>1</voice></note>'];
+        const alone = read(toUkulele(guitar([music]), 'simple', 0).xml).voices;
+        const two = (a: string[][], b: string[][]) => {
+            const [, part] = /(<part id[\s\S]*<\/part>)/.exec(guitar(b))!;
+            return guitar(a).replace('</part-list>', '<score-part id="P2"><part-name>Guitar 2</part-name></score-part></part-list>').replace('</score-partwise>', `${part.replace('P1', 'P2')}</score-partwise>`);
+        };
+        const { xml } = toUkulele(two([music, rest], [rest, music]), 'simple', 0);
+        expect(alone).toHaveLength(2);
+        expect(read(xml, 0).voices).toEqual(alone);
+        expect(read(xml, 1).voices).toEqual(alone);
+    });
+    it('drops slides that have lost an end', () => {
+        const slide = (name: string, type: string) => eighths(name).replace('</note>', `<notations><slide type="${type}" number="1"/></notations></note>`);
+        const bars = Array.from({ length: 3 }, () => [eighths('C3 G3') + slide('E4', 'start') + slide('G3', 'stop') + eighths('C3') + slide('G3', 'start') + slide('F4', 'stop') + eighths('G3')]);
+        expect(toUkulele(guitar(bars), 'simple').xml).not.toContain('<slide');
+        expect(toUkulele(guitar(bars), 'full').xml.match(/<slide/g)).toHaveLength(12);
+    });
+    it('keeps tied notes together across a bar line', () => {
+        const tie = (name: string, type: string) => eighths(name).replace('<voice>', `<tie type="${type}"/><voice>`);
+        const tune = eighths('E4 D4 E4 F4 E4 D4 E4 F4');
+        const bars = [[tune], [tune], [eighths('E4 D4 E4 F4 E4 D4 E4') + tie('E4', 'start')], [tie('E4', 'stop') + eighths('G4 G3 C3 G4 G3 C3 G3')], [eighths('E4 G3 C3 G3 F4 G3 C3 G3')]];
+        const { xml } = toUkulele(guitar(bars), 'simple', 0);
+        expect(xml.match(/<tie type="start"/g)).toHaveLength(1);
+        expect(xml.match(/<tie type="stop"/g)).toHaveLength(1);
+    });
+    it('lets the latest key count, whether it has a number or not', () => {
+        const key = (fifths: number, number = '') => `<attributes><key${number}><fifths>${fifths}</fifths></key></attributes>`;
+        const states = statesIn(parseScore(guitar([['C4 E4'].map(n => play(n, 8, 1)), [key(1, ' number="1"') + key(1, ' number="2"')], [key(-2)], [key(3, ' number="1"')]])).bars[0]);
+        expect(states.map(fifthsIn)).toEqual([0, 1, -2, 3]);
+        expect(states[2].has('key#2')).toBe(false);
     });
 });

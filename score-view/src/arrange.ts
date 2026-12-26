@@ -3,12 +3,13 @@
  * guitar music for ukulele. The melody and the bass come first. Whatever else fits
  * under one hand fills the space between them.
  */
-import { alterOf, barLength, beamAgain, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, lineOf, midiOf, midiOfLine, put, QUARTER, readBar, remove, removeNotation, setLength, setPitch, silence, steps, unitsOf, type Voice, writeBar } from './bar';
+import { alterOf, barLength, beamAgain, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, lineOf, midiOf, midiOfLine, put, QUARTER, readBar, remove, removeNotation, setLength, setPitch, silence, staffOf, steps, unitsOf, type Voice, writeBar } from './bar';
 import { chordsOf, moveChord } from './chords';
 import { findPositions, handFor, LAST_FRET, type Times } from './fingering';
 import { type Arrangement, hasStrings, type Instrument, type Key, type StringInstrument, type Strumming, type Version } from './messages';
 import { parseScore, type Score, writeScore } from './score';
 import { beamBeatIn, fifthsIn, readTime, semitonesIn, type State, statesIn, trebleClef, writeSign } from './signs';
+import { isTempoMark } from './speed';
 import { dropTablature, instruments, partEntry, shiftOf } from './strings';
 import { addStrumming, effortOf, strummingIn } from './strum';
 import { suggestTempo } from './tempo';
@@ -100,7 +101,7 @@ function copyLength(from: Element, to: Element) {
 }
 
 /** "staves" has the number of staves in each part. */
-function takeApart(measures: Element[], staves: number[], state: State): Bar {
+function takeApart(measures: Element[], staves: number[], state: State, wasForStrings: boolean): Bar {
     const count = staves.reduce((sum, n) => sum + n, 0);
     const voices = measures.flatMap((measure, p) => {
         const before = staves.slice(0, p).reduce((sum, n) => sum + n, 0);
@@ -111,12 +112,15 @@ function takeApart(measures: Element[], staves: number[], state: State): Bar {
     const on = (staff: number) => playing.filter(v => v.staff === staff).map(v => v.voice);
     const staffs = playing.map(v => v.staff);
     // While a singer rests, the right hand of the piano has the melody. The left hand never does, so that its low notes stay together.
-    const highest = count === 1 ? 1 : Math.min(...staffs.filter(s => s < count));
+    // Of two guitars, each can have it.
+    const highest = count === 1 ? 1 : Math.min(...staffs.filter(s => s < count || wasForStrings));
     const lowest = Math.max(...staffs.filter(s => s > highest || count === 1 || highest === Infinity), 0);
     // A melody can also begin in the left hand, above another voice.
     const isAbove = highest === Infinity && on(lowest).length > 1;
     const upper = on(isAbove ? lowest : highest).sort((a, b) => meanPitch(b) - meanPitch(a))[0] ?? null;
-    const lower = on(lowest).filter(v => v !== upper).sort((a, b) => meanPitch(a) - meanPitch(b))[0] ?? null;
+    const bassOn = (staff: number) => on(staff).filter(v => v !== upper).sort((a, b) => meanPitch(a) - meanPitch(b))[0] ?? null;
+    // While the second guitar rests, the first one has the bass too.
+    const lower = bassOn(lowest) ?? (wasForStrings ? bassOn(highest) : null);
     const others = playing.map(v => v.voice).filter(v => v !== upper && v !== lower);
     for (const voice of others) {
         if (upper && on(highest).includes(voice)) fillRests(upper, voice);
@@ -149,16 +153,21 @@ function findBroken(bars: Bar[]) {
     const tops = begun.map(topOf);
     const low = new Set(begun.filter((_, i) => [tops[i - 1], tops[i + 1]].some(next => next >= tops[i] + LEAP)));
     for (const [i, event] of events.entries()) if (goesOn.has(event) && low.has(events[i - 1])) low.add(event);
-    for (const [i, bar] of bars.entries()) {
-        bar.broken = new Set();
+    const filling = new Set<Event>();
+    for (const i of bars.keys()) {
         // One bar alone has too few notes to tell.
         const around = played.slice(Math.max(0, i - 1), i + 2).flat();
         if (around.length < ENOUGH || around.filter(e => low.has(e)).length < MANY * around.length) continue;
-        const filling = played[i].filter(e => low.has(e));
+        const own = played[i].filter(e => low.has(e));
         // There is always some melody.
-        const top = filling.length === played[i].length ? Math.max(...filling.map(topOf)) : Infinity;
-        bar.broken = new Set(filling.filter(e => topOf(e) < top));
+        const top = own.length === played[i].length ? Math.max(...own.map(topOf)) : Infinity;
+        for (const event of own) if (topOf(event) < top) filling.add(event);
     }
+    // Tied notes stay together, also across a bar line.
+    const keepBoth = (a: Event, b: Event) => goesOn.has(b) && filling.has(a) !== filling.has(b) && [a, b].forEach(e => filling.delete(e));
+    for (let i = 1; i < events.length; i++) keepBoth(events[i - 1], events[i]);
+    for (let i = events.length - 1; i > 0; i--) keepBoth(events[i - 1], events[i]);
+    for (const [i, bar] of bars.entries()) bar.broken = new Set(played[i].filter(e => filling.has(e)));
 }
 
 /**
@@ -448,7 +457,7 @@ function choose({ bars, wasForStrings }: Music, semitones: number, target: Targe
             const melody = melodies.length ? Math.max(...melodies) : highest + 1;
             /** Tries other octaves too. Without "isNeeded", it must not get in the way of long notes, or move the hand far up. */
             const place = ({ midi, isLower }: Note, isNeeded: boolean, above = lowest - 1) => {
-                const options = [0, 12, -12, 24].map(o => midi + semitones + (isLower ? up : 0) + o).filter(p => p > above && p < melody && mayBe(p, midi) && !chosen.includes(p));
+                const options = [0, 12, -12, 24, ...(wasForStrings ? [36] : [])].map(o => midi + semitones + (isLower ? up : 0) + o).filter(p => p > above && p < melody && mayBe(p, midi) && !chosen.includes(p));
                 if (!options.length) return null;
                 // A long bass of a guitar gives way to the notes above it.
                 const long = held.filter(h => h.isMelody || !wasForStrings).map(h => h.pitch);
@@ -567,8 +576,11 @@ function transpose(line: number, alter: number, fifths: number, semitones: numbe
     return { line: line + lines, alter: midiOfLine(line) + alter + semitones - midiOfLine(line + lines) };
 }
 
+/** Lines from one note to another. */
+const curves = ['slur', 'slide', 'glissando'];
+
 function setRest(note: Element) {
-    for (const name of ['tied', 'slur', 'technical', 'articulations', 'ornaments', 'arpeggiate', 'fermata', 'dynamics']) removeNotation(note, name);
+    for (const name of ['tied', ...curves, 'technical', 'articulations', 'ornaments', 'arpeggiate', 'fermata', 'dynamics']) removeNotation(note, name);
     remove(note, 'chord', 'pitch', 'tie', 'accidental', 'stem', 'notehead', 'beam', 'lyric');
     insert(note, make(note, 'rest'));
 }
@@ -658,8 +670,9 @@ function signsFromOthers(own: Extra[], others: Extra[]): Extra[] {
         const el = node as Element;
         if (el.tagName === 'barline') return all(el, 'repeat').length || all(el, 'ending').length ? [`barline ${el.getAttribute('location') ?? 'right'}`] : [];
         const sounds = el.tagName === 'sound' ? [el] : all(el, 'sound');
+        const isSpeed = all(el, 'metronome').length > 0 || all(el, 'words').some(w => isTempoMark(w.textContent ?? ''));
         // The speed can change more than once in a bar.
-        return controls.filter(name => sounds.some(s => s.hasAttribute(name))).map(name => (name === 'tempo' ? `${name} ${at}` : name));
+        return controls.filter(name => (name === 'tempo' && isSpeed) || sounds.some(s => s.hasAttribute(name))).map(name => (name === 'tempo' ? `${name} ${at}` : name));
     };
     const known = new Set(own.filter(isElement).flatMap(kindsOf));
     let result = [...own];
@@ -683,14 +696,15 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     const used = score.parts.flatMap((part, p) => (isPlayed(part) ? [p] : []));
     if (!used.length) throw new Error('There are no notes to arrange.');
     const parts = used.map(p => score.bars[p]);
-    const staves = parts.map(measures => Math.max(1, ...measures.flatMap(m => all(m, 'staff')).map(s => Number(s.textContent) || 1)));
+    const staves = parts.map(measures => Math.max(1, ...measures.flatMap(m => children(m, 'note')).map(staffOf)));
 
     // With fewer notes, the guess would be another one.
     const tempo = suggestTempo(score.bars, mark);
     // Before the notes change.
-    const slurs = wasForStrings ? slursIn(parts[0]) : [];
+    const lines = wasForStrings ? linesIn(parts[0]) : [];
+    const signs = parts[0].map((measure, i) => dropDoubleSigns(signsFromOthers(readBar(measure).extras, score.bars.filter(b => b !== parts[0]).flatMap(b => readBar(b[i]).extras))));
     const strummed = version === 'strum' && (strumming ?? printed ?? { pattern: 'folk', chords: chordsOf(parts) });
-    const bars = statesIn(parts[0]).map((state, i) => takeApart(parts.map(measures => measures[i]), staves, state));
+    const bars = statesIn(parts[0]).map((state, i) => takeApart(parts.map(measures => measures[i]), staves, state, wasForStrings));
     if (wasForStrings) findBroken(bars);
     if (version === 'simple') for (const bar of bars) simplify(bar);
     const { fifths } = bars[0];
@@ -710,8 +724,6 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     const part = score.parts[used[0]];
     for (const [i, bar] of bars.entries()) {
         const measure = parts[0][i];
-        // Before the notes change, because this reads the same elements.
-        const extras = dropDoubleSigns(signsFromOthers(readBar(measure).extras, score.bars.filter(b => b !== parts[0]).flatMap(b => readBar(b[i]).extras)));
         const voices = voicesOf(bar);
         for (const [v, voice] of voices.entries()) {
             let hasGaps = false;
@@ -727,7 +739,7 @@ export function arrange(source: string, instrument: StringInstrument, version: V
         if (shown.length) hideRests(shown, bar.length, measure);
         else shown.push(readBar(measure).voices.find(v => v.events.every(e => e.notes.every(isRest)) && barLength({ voices: [v], extras: [] }) >= bar.length) ?? { name: '1', events: silence(0, bar.length, measure) });
         for (const note of shown.flatMap(v => v.events).flatMap(e => e.notes)) remove(note, 'staff');
-        writeBar(measure, { voices: shown, extras });
+        writeBar(measure, { voices: shown, extras: signs[i] });
         cleanSigns(measure, bar.fifths, chosenKey.semitones);
         // The names of the chords go to the strummed part.
         if (strummed) remove(measure, 'harmony');
@@ -737,27 +749,27 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     if (mark) parts[0][0].prepend(wordsFor(part, mark));
     for (const other of score.parts) if (other !== part) other.remove();
     part.replaceChildren(...parts[0]);
-    for (const ends of slurs) if (!ends.every(el => part.contains(el))) for (const el of ends) el.remove();
+    for (const ends of lines) if (!ends.every(el => part.contains(el))) for (const el of ends) el.remove();
     const [list] = all(score.doc.documentElement, 'part-list');
     list?.replaceChildren(partEntry(list, part.getAttribute('id') ?? 'P1', instrument));
     if (strummed) addStrumming(score.doc, instrument, { ...strummed, chords: strummed.chords.map(p => ({ ...p, chord: moveChord(p.chord, chosenKey.semitones) })) });
     return { xml: writeScore(score.doc), keys, semitones: chosenKey.semitones, tempo, ...(strumming && strummed && { strumming }) };
 }
 
-/** Both ends of each slur. If one of them goes, the other would find a partner far away. */
-function slursIn(measures: Element[]): [Element, Element][] {
+/** Both ends of each slur and slide. If one of them goes, the other would find a partner far away. */
+function linesIn(measures: Element[]): [Element, Element][] {
     const open = new Map<string, Element>();
     const found: [Element, Element][] = [];
     for (const note of measures.flatMap(m => children(m, 'note'))) {
-        const nameOf = (slur: Element) => `${textOf(note, 'voice')} ${slur.getAttribute('number') ?? 1}`;
-        const slurs = all(note, 'slur');
+        const nameOf = (line: Element) => `${line.tagName} ${textOf(note, 'voice')} ${line.getAttribute('number') ?? 1}`;
+        const lines = curves.flatMap(name => all(note, name));
         // One can end on the note where the next one begins.
-        for (const slur of slurs.filter(s => s.getAttribute('type') === 'stop')) {
-            const start = open.get(nameOf(slur));
-            if (start) found.push([start, slur]);
-            open.delete(nameOf(slur));
+        for (const line of lines.filter(s => s.getAttribute('type') === 'stop')) {
+            const start = open.get(nameOf(line));
+            if (start) found.push([start, line]);
+            open.delete(nameOf(line));
         }
-        for (const slur of slurs.filter(s => s.getAttribute('type') === 'start')) open.set(nameOf(slur), slur);
+        for (const line of lines.filter(s => s.getAttribute('type') === 'start')) open.set(nameOf(line), line);
     }
     return found;
 }
@@ -818,7 +830,7 @@ function keepSigns(measures: Element[], signs: Extra[][][]) {
         const bar = readBar(measure);
         const extras = signsFromOthers(bar.extras, signs.flatMap(part => part[i]));
         extras.push(...(named[i]?.filter(isName) ?? []));
-        if (extras.length > bar.extras.length) writeBar(measure, { ...bar, extras });
+        if (extras.some(e => !bar.extras.includes(e))) writeBar(measure, { ...bar, extras });
     }
 }
 

@@ -185,7 +185,7 @@ interface Unfolded {
 /** Whether this is an upbeat, or half of a bar divided by a repeat sign. "before" is what is in force before it. */
 function isShort(bars: Element[][], bar: number, before: State): boolean {
     if (!mayBeShort(bars, bar)) return false;
-    const expected = barLengthIn(new Map([...before, ...stateAtStart(bars[0][bar])]));
+    const expected = barLengthIn(stateAtStart(bars[0][bar], before));
     const parts = bars.map(measures => ({ bar: readBar(measures[bar]), staves: Math.max(1, ...all(measures[bar], 'staff').map(s => Number(s.textContent))) }));
     return !!expected && isEvenlyShort(parts, expected);
 }

@@ -2,7 +2,7 @@
 import { QUARTER, readBar } from './bar';
 import { all, child, children, make, textOf } from './xml';
 
-/** What is in force at some point: clefs, key, time signature, units and tempo. */
+/** What is in force at some point: clefs, key, time signature, units and tempo. "key#" and "time#" are those of the first staff. */
 export type State = Map<string, Element>;
 
 const stateOrder = ['divisions', 'key', 'time', 'staves', 'clef'];
@@ -12,8 +12,14 @@ export function stateAfter(before: State, measure: Element): State {
     const state = new Map(before);
     for (const el of all(measure, 'attributes').flatMap(a => [...a.children])) {
         if (!stateOrder.includes(el.tagName)) continue;
-        // A clef without a number is for the first staff.
-        state.set(`${el.tagName}#${el.getAttribute('number') ?? (el.tagName === 'clef' ? '1' : '')}`, el);
+        const { tagName } = el;
+        const number = el.getAttribute('number') ?? '';
+        if (tagName === 'clef') state.set(`clef#${number || 1}`, el);
+        else {
+            // Without a number, a key or time is for all staves.
+            if (!number) for (const other of [...state.keys()]) if (other.startsWith(`${tagName}#`)) state.delete(other);
+            state.set(`${tagName}#${number === '1' ? '' : number}`, el);
+        }
     }
     for (const sound of all(measure, 'sound')) {
         if (sound.hasAttribute('tempo')) state.set('tempo', sound);
@@ -57,18 +63,18 @@ export function restore(measure: Element, wanted: State, current: State) {
 const attributesAtStart = (measure: Element) =>
     readBar(measure).extras.flatMap(({ at, node }) => (at === 0 && (node as Element).tagName === 'attributes' ? [node as Element] : []));
 
-/** The signs written at the start of a bar. */
-export function stateAtStart(measure: Element): State {
+/** The signs written at the start of a bar. With "before", also what is still in force there. */
+export function stateAtStart(measure: Element, before: State = new Map()): State {
     const holder = make(measure, 'measure');
     holder.append(...attributesAtStart(measure).map(a => a.cloneNode(true)));
-    return stateAfter(new Map(), holder);
+    return stateAfter(before, holder);
 }
 
 /** What is in force at the start of each bar. */
 export function statesIn(measures: Element[]): State[] {
     let state: State = new Map();
     return measures.map(measure => {
-        const now = new Map([...state, ...stateAtStart(measure)]);
+        const now = stateAtStart(measure, state);
         state = stateAfter(state, measure);
         return now;
     });
@@ -102,14 +108,11 @@ export function writeSign(measure: Element, sign: Element, before: State | null)
 
 // --------------------------------------------------------- Time signatures
 
-/** The key or time of the first staff. Some programs number them, although all staves have the same. */
-const ofFirstStaff = (state: State, name: 'key' | 'time') => state.get(`${name}#`) ?? state.get(`${name}#1`);
-
 /** Beats can be written as a sum, such as 3+2. */
 const sumOf = (text: string) => text.split('+').reduce((sum, n) => sum + Number(n), 0);
 
 export function readTime(state: State): { beats: number; beatType: number } {
-    const time = ofFirstStaff(state, 'time');
+    const time = state.get('time#');
     return { beats: (time && sumOf(textOf(time, 'beats'))) || 4, beatType: (time && Number(textOf(time, 'beat-type'))) || 4 };
 }
 
@@ -121,7 +124,7 @@ export function beamBeatIn(state: State): number {
 
 /** The length of a bar, or null for music without a fixed one. */
 export function barLengthIn(state: State): number | null {
-    const time = ofFirstStaff(state, 'time');
+    const time = state.get('time#');
     if (!time) return QUARTER * 4;
     return child(time, 'senza-misura') ? null : lengthOfTime(time);
 }
@@ -133,7 +136,7 @@ export function lengthOfTime(time: Element): number {
 }
 
 export function fifthsIn(state: State): number {
-    const key = ofFirstStaff(state, 'key');
+    const key = state.get('key#');
     return (key && Number(textOf(key, 'fifths'))) || 0;
 }
 
