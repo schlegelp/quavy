@@ -1,5 +1,4 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { androidEngine } from '../../modules/quavy-engine';
@@ -33,14 +32,13 @@ export default function Layout() {
     return (
         // iPhones draw the back button to match.
         <ThemeProvider value={shown === 'dark' ? DarkTheme : DefaultTheme}>
-            <StatusBar style={shown === 'dark' ? 'light' : 'dark'} />
             <Stack
                 screenOptions={{
                     headerStyle: { backgroundColor: colours.panel },
                     headerTintColor: colours.accent,
                     headerTitleStyle: { color: colours.text },
                     contentStyle: { backgroundColor: colours.paper },
-                    // The clock. iPhones go by the page, not by <StatusBar>.
+                    // The clock.
                     statusBarStyle: shown === 'dark' ? 'light' : 'dark'
                 }}
             >

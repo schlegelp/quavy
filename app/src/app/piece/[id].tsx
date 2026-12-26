@@ -1,6 +1,5 @@
 import { defaultSettings, type FromView, type ToView } from '@quavy/score-view/messages';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { goBack } from '../../actions';
 import { attempt, messageOf, tell } from '../../dialogs';
@@ -60,7 +59,6 @@ export default function Player() {
 
     return (
         <ScoreScreen background={colours.paper} problem={problem}>
-            <StatusBar hidden />
             {xml !== null && <ScoreView onMessage={onMessage} />}
         </ScoreScreen>
     );

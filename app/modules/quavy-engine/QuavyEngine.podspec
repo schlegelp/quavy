@@ -28,9 +28,10 @@ Pod::Spec.new do |s|
     execution_position: :before_compile,
     always_out_of_date: '1'
   }
-  library = '"$(PODS_ROOT)/../../modules/quavy-engine/ios/build/$(PLATFORM_NAME)/libquavy.a"'
+  s.libraries = 'c++'
+  s.weak_frameworks = 'CoreML'
   s.user_target_xcconfig = {
-    'OTHER_LDFLAGS' => "#{library} -lc++ -weak_framework CoreML",
+    'OTHER_LDFLAGS' => '"$(PODS_ROOT)/../../../engine/build/app-$(PLATFORM_NAME)/libquavy.a"',
     # The engine is only built for phones and for Macs with an Apple chip.
     'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'x86_64'
   }

@@ -2,6 +2,7 @@ import ExpoModulesCore
 import ImageIO
 import UIKit
 import UniformTypeIdentifiers
+import os
 
 struct Photo: Record {
   @Field var uri: URL = URL(fileURLWithPath: "/")
@@ -18,7 +19,8 @@ public final class EngineModule: Module {
   /** Reading needs a lot of memory, so never do it twice at the same time. */
   private let reading = DispatchQueue(label: "app.quavy.reading", qos: .userInitiated)
   private let checking = DispatchQueue(label: "app.quavy.checking", qos: .userInitiated)
-  private let isStopped = Flag()
+  /** Can be changed while the engine is reading. */
+  private let isStopped = OSAllocatedUnfairLock(initialState: false)
   private let work = BackgroundWork()
 
   public func definition() -> ModuleDefinition {
@@ -29,77 +31,60 @@ public final class EngineModule: Module {
 
     AsyncFunction("isSideways") { (uri: URL) in
       let size = CGImageSourceCreateWithURL(uri as CFURL, nil).map(longestSide) ?? 0
-      return try passOn { try QuavyReader.isSideways(uri.path, longest: size).boolValue }
+      return try QuavyReader.isSideways(uri.path, longest: size).boolValue
     }.runOnQueue(checking)
 
-    AsyncFunction("read") { [weak self] (photos: [Photo], _: String, strings: Bool) -> [String: Any] in
-      guard let self, let models = Bundle.main.url(forResource: "models", withExtension: nil) else {
+    AsyncFunction("read") { (photos: [Photo], _: String, strings: Bool) -> [String: Any] in
+      guard let models = Bundle.main.url(forResource: "models", withExtension: nil) else {
         throw EngineException("The recognition models are missing.")
       }
-      isStopped.set(false)
+      isStopped.withLock { $0 = false }
       let start = ContinuousClock.now
-      let score = try passOn {
-        try QuavyReader.readPhotos(
-          photos.map(\.uri.path),
-          turns: photos.map { NSNumber(value: $0.turns) },
-          models: models.path,
-          strings: strings,
-          progress: { share in
-            if self.isStopped.get() { return false }
-            self.sendEvent("progress", ["share": share])
-            return true
-          },
-          heading: { json in self.sendEvent("heading", ["json": json]) }
-        )
-      }
+      let score = try QuavyReader.readPhotos(
+        photos.map(\.uri.path),
+        turns: photos.map { NSNumber(value: $0.turns) },
+        models: models.path,
+        strings: strings,
+        progress: { share in
+          if self.isStopped.withLock({ $0 }) { return false }
+          self.sendEvent("progress", ["share": share])
+          return true
+        },
+        heading: { json in self.sendEvent("heading", ["json": json]) }
+      )
       return ["musicXml": score, "seconds": (ContinuousClock.now - start) / .seconds(1), "peakMemoryMb": peakMemoryMb()]
     }.runOnQueue(reading)
 
-    Function("stop") { isStopped.set(true) }
+    Function("stop") { isStopped.withLock { $0 = true } }
 
     Function("startWork") { work.start() }
 
     Function("endWork") { work.end() }
 
     OnDestroy {
-      isStopped.set(true)
+      isStopped.withLock { $0 = true }
       work.end()
     }
   }
 }
 
-/** Can be changed while the engine is reading. */
-private final class Flag: @unchecked Sendable {
-  private let lock = NSLock()
-  private var value = false
-
-  func get() -> Bool { lock.withLock { value } }
-  func set(_ new: Bool) { lock.withLock { value = new } }
-}
-
 /** iPhones let an app work on for about half a minute after the user has left it. Then it sleeps, and goes on when the user returns. */
-private final class BackgroundWork: @unchecked Sendable {
-  private let lock = NSLock()
-  private var task = UIBackgroundTaskIdentifier.invalid
+private final class BackgroundWork: Sendable {
+  private let task = OSAllocatedUnfairLock(initialState: UIBackgroundTaskIdentifier.invalid)
 
   func start() {
     end()
     let new = UIApplication.shared.beginBackgroundTask(withName: "Reading music") { [weak self] in self?.end() }
-    lock.withLock { task = new }
+    task.withLock { $0 = new }
   }
 
   func end() {
-    let old = lock.withLock {
+    let old = task.withLock { task in
       defer { task = .invalid }
       return task
     }
     if old != .invalid { UIApplication.shared.endBackgroundTask(old) }
   }
-}
-
-/** Shows the user the message of the engine. */
-private func passOn<T>(_ action: () throws -> T) throws -> T {
-  do { return try action() } catch { throw EngineException(error.localizedDescription) }
 }
 
 private func longestSide(_ photo: CGImageSource) -> Int {

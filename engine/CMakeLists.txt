@@ -50,17 +50,19 @@ if(ANDROID)
   set(ORT_FILE jni/${ANDROID_ABI}/libonnxruntime.so)
 elseif(IOS)
   # For iPhones there is only this package for all systems, with another archive inside.
+  # The builds for phones and for the simulator share the download.
   FetchContent_Declare(onnxruntime
     URL https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ORT_VERSION}/microsoft.ml.onnxruntime.${ORT_VERSION}.nupkg
     URL_HASH SHA256=769d1d3ea8ab6cd69f737c9dd4d4462aa4ad0ccfa106eaf506efc40d7bead5db
-    DOWNLOAD_NAME onnxruntime-all.zip)
+    DOWNLOAD_DIR ${CMAKE_CURRENT_SOURCE_DIR}/build/dl
+    DOWNLOAD_NAME onnxruntime-all-${ORT_VERSION}.zip)
   if(CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")
-    set(ORT_FOLDER ios/onnxruntime.xcframework/ios-arm64_x86_64-simulator/onnxruntime.framework)
+    set(ORT_VARIANT onnxruntime.xcframework/ios-arm64_x86_64-simulator)
   else()
-    set(ORT_FOLDER ios/onnxruntime.xcframework/ios-arm64/onnxruntime.framework)
+    set(ORT_VARIANT onnxruntime.xcframework/ios-arm64)
   endif()
-  set(ORT_INCLUDE_FOLDER ${ORT_FOLDER}/Headers)
-  set(ORT_FILE ${ORT_FOLDER}/onnxruntime)
+  set(ORT_INCLUDE_FOLDER ios/${ORT_VARIANT}/onnxruntime.framework/Headers)
+  set(ORT_FILE ios/${ORT_VARIANT}/onnxruntime.framework/onnxruntime)
 elseif(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
   FetchContent_Declare(onnxruntime
     URL https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-osx-arm64-${ORT_VERSION}.tgz
@@ -70,14 +72,11 @@ elseif(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
 else()
   message(FATAL_ERROR "No ONNX Runtime package is set up for this system yet.")
 endif()
-set(shared_onnxruntime ${CMAKE_CURRENT_SOURCE_DIR}/build/src/onnxruntime-all-${ORT_VERSION})
-if(IOS AND EXISTS ${shared_onnxruntime})
-  set(FETCHCONTENT_SOURCE_DIR_ONNXRUNTIME ${shared_onnxruntime})
-endif()
 FetchContent_MakeAvailable(onnxruntime)
 if(IOS)
   if(NOT EXISTS ${onnxruntime_SOURCE_DIR}/${ORT_FILE})
-    file(ARCHIVE_EXTRACT INPUT ${onnxruntime_SOURCE_DIR}/runtimes/ios/native/onnxruntime.xcframework.zip DESTINATION ${onnxruntime_SOURCE_DIR}/ios)
+    file(ARCHIVE_EXTRACT INPUT ${onnxruntime_SOURCE_DIR}/runtimes/ios/native/onnxruntime.xcframework.zip
+      DESTINATION ${onnxruntime_SOURCE_DIR}/ios PATTERNS "${ORT_VARIANT}/*")
   endif()
   add_library(onnxruntime STATIC IMPORTED GLOBAL)
   target_link_libraries(onnxruntime INTERFACE "-framework Foundation" "-weak_framework CoreML")
@@ -106,6 +105,7 @@ if(ANDROID)
 endif()
 
 add_executable(quavy-engine src/main.cpp)
+# A plain program for iPhones too, to compare results in the simulator.
 set_target_properties(quavy-engine PROPERTIES MACOSX_BUNDLE OFF)
 target_link_libraries(quavy-engine PRIVATE quavy_engine opencv_imgcodecs)
 

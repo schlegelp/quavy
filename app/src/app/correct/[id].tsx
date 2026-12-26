@@ -1,6 +1,5 @@
 import type { FromView, ToView } from '@quavy/score-view/messages';
 import { useLocalSearchParams } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView } from 'react-native';
 import { goBack } from '../../actions';
@@ -79,7 +78,6 @@ export default function CorrectScreen() {
 
     return (
         <ScoreScreen background={colours.panel} problem={problem}>
-            <StatusBar style={look.shown === 'dark' ? 'light' : 'dark'} />
             {isLoaded && (
                 // Lyrics are typed inside of the score view, which does not see the keyboard.
                 <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>

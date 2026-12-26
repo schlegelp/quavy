@@ -1,10 +1,10 @@
 #!/bin/bash
 # Xcode runs this before it compiles the module. After the first time it only takes a moment.
 set -e
-folder="$PODS_TARGET_SRCROOT/ios/build/$PLATFORM_NAME"
-models="$PODS_TARGET_SRCROOT/../../../engine/models"
+engine="$PODS_TARGET_SRCROOT/../../../engine"
+folder="$engine/build/app-$PLATFORM_NAME"
 for name in segmentation text_finder text_reader; do
-  if [[ ! -f "$models/$name.onnx" ]]; then
+  if [[ ! -f "$engine/models/$name.onnx" ]]; then
     echo "error: The recognition models are missing. See engine/README.md for where to get them."
     exit 1
   fi
