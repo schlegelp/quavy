@@ -10,34 +10,78 @@
 namespace quavy::xml {
 namespace {
 
-/** Notes that begin together, somewhere in a system. */
+/** A time in the music, and its place in a system. */
 struct Moment {
     size_t bar = 0;
     /** In quarter notes from the start of the bar. */
     double time = 0;
     /** On the photo. */
     double x = 0;
+    /** Whether notes or rests begin here. Other moments only help to find the time between them. */
+    bool isEvent = true;
 };
 
-/** In the order of time. The notes of other parts count too, as long as they have the same bars as this one. */
-std::vector<Moment> momentsOf(std::vector<Part>& parts, const Part& own, int system) {
+struct Metre {
+    /** In quarter notes. "bar" is how long the bar really is, which may be shorter than its time signature says. */
+    double beat = 1, bar = 4;
+};
+
+/** For each bar. */
+std::vector<Metre> metresOf(const Part& part) {
+    std::vector<Metre> result;
+    Metre now;
+    for (const auto& bar : part.bars) {
+        for (const auto& item : bar.items)
+            if (const auto* t = std::get_if<Time>(&item)) now = {t->beatType >= 8 && t->beats % 3 == 0 ? 12.0 / t->beatType : std::min(1.0, 4.0 / t->beatType), 4.0 * t->beats / t->beatType};
+        const int end = bar.end();
+        result.push_back({now.beat, end ? static_cast<double>(end) / part.divisions : now.bar});
+    }
+    return result;
+}
+
+/** The most moments that go from left to right. A few places are read wrong, and must not push out all that follow. */
+std::vector<Moment> inOrder(const std::vector<Moment>& all) {
+    std::vector<size_t> length(all.size(), 1), before(all.size(), all.size());
+    size_t last = all.size();
+    for (size_t i = 0; i < all.size(); i++) {
+        for (size_t k = 0; k < i; k++) {
+            if (all[k].x >= all[i].x || length[k] < length[i]) continue;
+            length[i] = length[k] + 1;
+            before[i] = k;
+        }
+        if (last == all.size() || length[i] > length[last]) last = i;
+    }
+    std::vector<Moment> result;
+    for (; last < all.size(); last = before[last]) result.push_back(all[last]);
+    std::reverse(result.begin(), result.end());
+    return result;
+}
+
+/** In the order of time. The notes of other parts count too, as long as they have the same bars as this one. "right" is where the staff ends. */
+std::vector<Moment> momentsOf(std::vector<Part>& parts, const Part& own, const std::vector<Metre>& metres, int system, double right) {
     std::map<std::pair<size_t, int>, std::vector<double>> places;
+    std::map<size_t, std::vector<double>> rests;
     constexpr double steps = 960;
     for (Part& part : parts) {
         if (part.bars.size() != own.bars.size()) continue;
         for (size_t b = 0; b < part.bars.size(); b++) {
             for (const Note* n : part.bars[b].notes()) {
-                // A rest for a whole bar stands in its middle.
-                if (!n->onPhoto || n->isGrace || n->isBarRest || n->system != system) continue;
-                places[{b, roundEven(n->start * steps / part.divisions)}].push_back(n->onPhoto->x);
+                if (!n->onPhoto || n->isGrace || n->system != system) continue;
+                if (n->isBarRest) rests[b].push_back(n->onPhoto->x);
+                else places[{b, roundEven(n->start * steps / part.divisions)}].push_back(n->onPhoto->x);
             }
         }
     }
-    std::vector<Moment> result;
+    std::vector<Moment> all;
     for (auto& [when, xs] : places) {
-        const Moment moment{when.first, when.second / steps, median(xs)};
-        if (result.empty() || moment.x > result.back().x) result.push_back(moment);
+        all.push_back({when.first, when.second / steps, median(xs)});
+        rests.erase(when.first);
     }
+    // A rest for a whole bar stands in its middle.
+    for (auto& [bar, xs] : rests) all.push_back({bar, metres[bar].bar / 2, median(xs), false});
+    sortBy(all, [](const Moment& m) { return std::pair(m.bar, m.time); });
+    auto result = inOrder(all);
+    if (!result.empty() && right > result.back().x) result.push_back({result.back().bar, metres[result.back().bar].bar, right, false});
     return result;
 }
 
@@ -48,34 +92,30 @@ bool hasNotes(Part& part, int system) {
     });
 }
 
-struct Metre {
-    /** In quarter notes. */
-    double beat = 1, bar = 4;
-};
-
-std::vector<Metre> metresOf(const Part& part) {
-    std::vector<Metre> result;
-    Metre now;
-    for (const auto& bar : part.bars) {
-        for (const auto& item : bar.items)
-            if (const auto* t = std::get_if<Time>(&item)) now = {t->beatType >= 8 && t->beats % 3 == 0 ? 12.0 / t->beatType : std::min(1.0, 4.0 / t->beatType), 4.0 * t->beats / t->beatType};
-        result.push_back(now);
-    }
-    return result;
-}
-
-/** Between two notes, the time goes on evenly. Names stand on beats. */
+/** Between two moments, the time goes on evenly. Names stand on beats. */
 Moment between(const std::vector<Moment>& moments, const std::vector<Metre>& metres, double x) {
+    x = std::min(x, moments.back().x - 0.01);
     const auto next = std::find_if(moments.begin(), moments.end(), [&](const Moment& m) { return m.x > x; });
-    if (next == moments.begin()) return *next;
-    const Moment before = *std::prev(next);
-    if (next == moments.end()) return before;
-    const auto [beat, length] = metres[before.bar];
-    const double end = next->bar != before.bar ? std::max(length, before.time + beat) : next->time;
-    const double time = before.time + (end - before.time) * (x - before.x) / (next->x - before.x);
-    const double onBeat = std::round(time / beat) * beat;
-    if (onBeat >= end) return *next;
-    return onBeat > before.time ? Moment{before.bar, onBeat, x} : before;
+    if (next == moments.begin()) return next->isEvent ? *next : Moment{next->bar, 0, x};
+    const Moment& before = *std::prev(next);
+    const auto startIn = [&](size_t bar) { return bar == before.bar ? before.time : 0; };
+    const auto endIn = [&](size_t bar) { return bar == next->bar ? next->time : metres[bar].bar; };
+    double left = 0;
+    for (size_t b = before.bar; b <= next->bar; b++) left += endIn(b) - startIn(b);
+    left *= (x - before.x) / (next->x - before.x);
+    size_t bar = before.bar;
+    for (; bar < next->bar && left >= endIn(bar) - startIn(bar); bar++) left -= endIn(bar) - startIn(bar);
+
+    const auto [beat, length] = metres[bar];
+    // Before the middle of a bar with only a rest. A chord there is for the whole bar.
+    if (bar == next->bar && !next->isEvent && next->time < length) return {bar, 0, x};
+    double time = std::round((startIn(bar) + left) / beat) * beat;
+    if (bar == next->bar && next->isEvent && time >= next->time) return *next;
+    if (time >= length) {
+        if (bar < next->bar) return {bar + 1, 0, x};
+        time = std::max(0.0, std::ceil(length / beat - 0.01) - 1) * beat;
+    }
+    return bar == before.bar && before.isEvent && time <= before.time ? before : Moment{bar, time, x};
 }
 
 }  // namespace
@@ -93,13 +133,14 @@ void placeChords(std::vector<Part>& parts, const std::vector<PrintedChord>& name
             const auto found = std::find_if(parts.begin(), parts.end(), [&](Part& p) { return hasNotes(p, system); });
             own = found == parts.end() ? nullptr : &*found;
             metres = own ? metresOf(*own) : std::vector<Metre>{};
-            moments = own ? momentsOf(parts, *own, system) : std::vector<Moment>{};
+            moments = own ? momentsOf(parts, *own, metres, system, printed.right) : std::vector<Moment>{};
             taken.clear();
         }
         if (moments.empty()) continue;
         Part& part = *own;
         // In spaces of the staff. Chords change on the beat more often than between two.
         const auto distance = [&](const Moment& m) {
+            if (!m.isEvent) return 1e9;
             const double beats = m.time / metres[m.bar].beat;
             return std::abs(m.x - printed.x) / printed.unit + (std::abs(beats - std::round(beats)) > 0.01 ? 0.5 : 0);
         };

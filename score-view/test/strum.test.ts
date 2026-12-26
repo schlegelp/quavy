@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { arrange } from '../src/arrange';
 import { barLength, isRest, midiOf, QUARTER, readBar } from '../src/bar';
-import { chordAt, chordName, kinds, notesOf, placeAllNames, placeNames } from '../src/chords';
+import { chordAt, chordName, kinds, notesOf, placeAllNames, placeNames, printedChords } from '../src/chords';
 import type { Kind, Placed, StringInstrument } from '../src/messages';
 import { hasStrumming, readInstrument } from '../src/musicxml';
 import { parseScore } from '../src/score';
@@ -180,6 +180,15 @@ describe('showing printed names', () => {
         const other = measureOf(whole + '<backup><duration>4</duration></backup>' + name('C', 'dominant') + '<forward><duration>4</duration></forward>');
         expect(placeNames(other, false)).toBe(false);
         expect(all(other, 'harmony')).toHaveLength(0);
+    });
+    it('shows the kind next to a bass, also if the file does not say how', () => {
+        const measure = measureOf('<harmony><root><root-step>C</root-step></root><kind>minor-ninth</kind><bass><bass-step>E</bass-step><bass-alter>-1</bass-alter></bass></harmony>' + whole);
+        placeNames(measure);
+        expect(child(all(measure, 'harmony')[0], 'kind')!.getAttribute('text')).toBe('m9/Eb');
+    });
+    it('finds the names of a scan in the top part of each line', () => {
+        const parts = [['', name('G', 'dominant')], [name('C', 'major'), name('A', 'minor')]].map(bars => parseScore(piano(bars.map(b => b + whole))).bars[0]);
+        expect(printedChords(parts).map(p => [p.bar, chordName(p.chord!)])).toEqual([[0, 'C'], [1, 'G7']]);
     });
     it('knows the bars with such names in a whole piece, also after a tablature was merged', () => {
         const over = name('D', 'minor') + whole + '<backup><duration>4</duration></backup>' + name('C', 'dominant') + '<forward><duration>4</duration></forward>';

@@ -123,7 +123,11 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
     for (size_t i = 0; withChords && i < pages.size(); i++) {
         // It shows nothing new, but the user may have cancelled.
         if (progress) progress(0);
-        names[i] = readChordNames([&](const char* name) { return models->load(name); }, pages[i].image, systems[i]);
+        try {
+            names[i] = readChordNames([&](const char* name) { return models->load(name); }, pages[i].image, systems[i]);
+        } catch (const std::exception&) {
+            // The music can be read without them.
+        }
     }
     std::vector<PrintedChord> chords;
     int rows = 0;
@@ -146,6 +150,8 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
             if (const size_t n = staves++; n < above.size()) {
                 for (auto& chord : above[n]) {
                     chord.x = chord.x * page.scaleX + page.cropOrigin.x;
+                    chord.left = chord.left * page.scaleX + page.cropOrigin.x;
+                    chord.right = chord.right * page.scaleX + page.cropOrigin.x;
                     chord.unit *= page.scaleX;
                     chord.system = last;
                     chords.push_back(std::move(chord));

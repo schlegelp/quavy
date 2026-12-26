@@ -28,6 +28,10 @@ struct PrintedChord {
     double x = 0;
     /** The distance between two staff lines there. */
     double unit = 1;
+    /** Where the staff below it begins and ends. */
+    double left = 0, right = 0;
+    /** Only a letter and a number, such as "C5". */
+    bool isNumbered = false;
     /** The staves that are played together have the same number. */
     int system = 0;
 };
@@ -38,7 +42,7 @@ std::optional<ChordName> parseChordName(const std::string& text);
 /** The names above the top staff of each system, with their places in the picture of the page. */
 std::vector<std::vector<PrintedChord>> readChordNames(const ModelLoader& load, const cv::Mat& page, const std::vector<System>& systems);
 
-/** Looks at all names of a piece. Removes them if they are something else, and understands German ones, in which B is H. */
+/** Looks at all names of a piece, in their order. Removes what is something else, and understands German names, in which B is H. */
 void checkChordNames(std::vector<PrintedChord>& names);
 
 }  // namespace quavy

@@ -407,8 +407,8 @@ function placeOf(tick: number): Place {
 
 function goTo(tick: number) {
     const range = loopRange();
-    // The player would stand still behind the end of a loop.
-    if (range && tick >= range.endTick) setLoop(null);
+    // The player cannot play outside of a loop. Its position is not exact.
+    if (range && (tick + 10 < range.startTick || tick >= range.endTick)) setLoop(null);
     putAt(tick);
     if (startAt !== null) startAt = tick;
     if (api.isReadyForPlayback) api.tickPosition = tick;
@@ -612,7 +612,8 @@ function beginMove(): Track | null {
     const nearest = (tick: number) => good.reduce((a, b) => (Math.abs(b - tick) < Math.abs(a - tick) ? b : a));
     const rest = (tick: number) => {
         state.moved = null;
-        if (listener) {
+        // Listening may have ended meanwhile.
+        if (listener && state.listener) {
             putAt(tick);
             listener.goTo(tick);
         } else goTo(tick);
@@ -633,25 +634,25 @@ function beginMove(): Track | null {
     }
     const { slots, slot } = slotsNow();
     const { line } = timeline.at(start);
-    const from = line - slotOf(line, slots);
-    const isBack = (y: number) => Math.abs(y / slot - from) < 0.5;
-    const lineOf = (y: number) => Math.max(0, Math.round(y / slot));
-    /** The line at the top is the one to go on from. Its first beat, or the same place as before. */
+    /** The line to go on from stays where it is on the screen, with so many lines above it. */
+    const above = slotOf(line, slots);
+    const lineOf = (y: number) => Math.round(y / slot) + above;
+    /** Its first beat, or the same place as before. */
     const tickOf = (y: number) => {
-        const top = lineOf(y);
-        return isBack(y) || top === line ? start : (timeline.points.find(p => p.line === top)?.tick ?? start);
+        const next = lineOf(y);
+        return next === line ? start : (timeline.points.find(p => p.line === next)?.tick ?? start);
     };
     return {
-        from: from * slot,
-        least: Math.min(0, from) * slot,
-        most: (timeline.lines.length - 1) * slot,
-        restAt: y => (isBack(y) ? from : lineOf(y)) * slot,
+        from: (line - above) * slot,
+        least: -above * slot,
+        most: (timeline.lines.length - 1 - above) * slot,
+        restAt: y => Math.round(y / slot) * slot,
         onMove(y) {
             moved.top = y / slot;
             putAt(tickOf(y));
         },
         onRest(y) {
-            if (!isBack(y)) state.firstLine = lineOf(y);
+            state.firstLine = lineOf(y) - above;
             const tick = tickOf(y);
             rest(listener ? bars[barAt(tick)].start : tick);
         }

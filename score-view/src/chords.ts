@@ -77,7 +77,10 @@ const isName = ({ node }: Extra) => (node as Element).tagName === 'harmony';
 export function printedChords(parts: Element[][]): Placed[] {
     const found: Placed[] = [];
     for (const measures of parts) {
+        // Another part often has the same names again. But a scan has them in the top part of each line, which may change.
+        const known = new Set(found.map(p => p.bar));
         for (const [bar, measure] of measures.entries()) {
+            if (known.has(bar)) continue;
             for (const { at, node } of readBar(measure).extras.filter(isName)) {
                 const harmony = node as Element;
                 const root = child(harmony, 'root');
@@ -88,11 +91,16 @@ export function printedChords(parts: Element[][]): Placed[] {
                 found.push({ bar, at: Math.max(0, at + (Number(textOf(harmony, 'offset')) || 0)), chord: kind && { root: inOctave(pitch), kind } });
             }
         }
-        // Another part would only have the same ones again.
-        if (found.length) break;
     }
-    return found.some(p => p.chord) ? found : [];
+    return found.some(p => p.chord) ? found.sort((a, b) => a.bar - b.bar || a.at - b.at) : [];
 }
+
+/** The signs of all other kinds in MusicXML that have one. */
+const otherSigns: Record<string, string> = {
+    'half-diminished': 'm7b5', 'diminished-seventh': 'dim7', augmented: 'aug', 'augmented-seventh': 'aug7', 'suspended-second': 'sus2', 'major-sixth': '6', 'minor-sixth': 'm6',
+    'dominant-ninth': '9', 'major-ninth': 'maj9', 'minor-ninth': 'm9', 'dominant-11th': '11', 'major-11th': 'maj11', 'minor-11th': 'm11', 'dominant-13th': '13', 'major-13th': 'maj13', 'minor-13th': 'm13',
+    'major-minor': 'm(maj7)', power: '5'
+};
 
 /** alphaTab leaves out the bass, and would show the note C with "N.C.", for no chord. */
 function completeName(harmony: Element) {
@@ -104,7 +112,7 @@ function completeName(harmony: Element) {
         kind.setAttribute('text', 'N.C.');
         return;
     }
-    let text = kind.getAttribute('text') ?? (name in kinds ? kinds[name as Kind].sign : null);
+    let text = kind.getAttribute('text') ?? (name in kinds ? kinds[name as Kind].sign : (otherSigns[name] ?? null));
     if (text === null && !bass) return;
     text ??= '';
     if (bass) text += `/${textOf(bass, 'bass-step')}${{ '-1': 'b', '1': '#' }[textOf(bass, 'bass-alter')] ?? ''}`;
