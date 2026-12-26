@@ -122,7 +122,7 @@ def run_engine(photo: Path) -> tuple[Page, float]:
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder)
         done = subprocess.run(
-            [args.engine.absolute(), "--no-chords", args.models, photo, path / "score.musicxml", folder], capture_output=True, text=True, check=False
+            [args.engine.absolute(), "--no-text", args.models, photo, path / "score.musicxml", folder], capture_output=True, text=True, check=False
         )
         if not done.stdout:
             raise RuntimeError(done.stderr)

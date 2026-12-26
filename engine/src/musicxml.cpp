@@ -14,6 +14,19 @@ namespace {
 /** Adds elements to a text. Closing tags follow from the nesting of the calls. */
 class Writer {
 public:
+    /** Text from a page, in which some signs have a meaning of their own in XML. */
+    static std::string escaped(const std::string& plain) {
+        std::string result;
+        for (char c : plain) {
+            if (c == '&') result += "&amp;";
+            else if (c == '<') result += "&lt;";
+            else if (c == '>') result += "&gt;";
+            else if (c == '"') result += "&quot;";
+            else result += c;
+        }
+        return result;
+    }
+
     std::string text;
 
     using Attributes = std::vector<std::pair<const char*, std::string>>;
@@ -118,6 +131,12 @@ void writeNote(Writer& out, const Note& n) {
         out.value("staff", n.staff);
         for (const auto& [level, beam] : n.beams) out.value("beam", beam, {{"number", std::to_string(level)}});
         writeNotations(out, n);
+        for (const auto& l : n.lyrics) {
+            out.element("lyric", {{"number", std::to_string(l.verse)}}, [&] {
+                out.value("syllabic", l.continues ? (l.goesOn ? "middle" : "end") : l.goesOn ? "begin" : "single");
+                out.value("text", Writer::escaped(l.text));
+            });
+        }
         // Lets the app find the note on the photo.
         if (n.onPhoto) out.text += "<!-- imgpos: " + std::to_string(n.onPhoto->x) + ", " + std::to_string(n.onPhoto->y) +
                                      (n.page ? " page: " + std::to_string(n.page + 1) : "") + " -->";
@@ -331,7 +350,7 @@ std::string write(const std::vector<Part>& parts) {
 
 }  // namespace xml
 
-std::string toMusicXml(const std::vector<Part>& symbols, const std::vector<PrintedChord>& chords) {
+std::string toMusicXml(const std::vector<Part>& symbols, const std::vector<PrintedChord>& chords, const std::vector<Syllable>& syllables) {
     std::vector<xml::Part> parts;
     for (const auto& part : symbols) {
         parts.push_back(xml::layOut(part));
@@ -340,6 +359,7 @@ std::string toMusicXml(const std::vector<Part>& symbols, const std::vector<Print
     if (parts.empty()) return "";
     xml::shortenPickupRests(parts);
     xml::placeChords(parts, chords);
+    xml::placeLyrics(parts, syllables);
     return xml::write(parts);
 }
 

@@ -128,9 +128,8 @@ FoundText readLine(Model& reader, const std::vector<std::string>& alphabet, cons
     for (int64_t strip = 0; strip < shape[1]; strip++, chances += classes) {
         const auto best = static_cast<size_t>(std::max_element(chances, chances + classes) - chances);
         if (best != 0 && best != last) {
-            if (alphabet[best] != " " && (result.text.empty() || result.text.back() == ' '))
-                result.words.push_back((static_cast<double>(strip) + 0.5) / static_cast<double>(shape[1]) * full / width);
             result.text += alphabet[best];
+            result.places.resize(result.text.size(), (static_cast<double>(strip) + 0.5) / static_cast<double>(shape[1]) * full / width);
             sum += chances[best];
             count++;
         }
@@ -141,6 +140,16 @@ FoundText readLine(Model& reader, const std::vector<std::string>& alphabet, cons
 }
 
 }  // namespace
+
+std::vector<std::pair<size_t, std::string>> wordsOf(const std::string& text) {
+    std::vector<std::pair<size_t, std::string>> result;
+    for (size_t at = 0; (at = text.find_first_not_of(' ', at)) != std::string::npos;) {
+        const size_t end = std::min(text.find(' ', at), text.size());
+        result.emplace_back(at, text.substr(at, end - at));
+        at = end;
+    }
+    return result;
+}
 
 void readTexts(const ModelLoader& load, const std::vector<cv::Mat>& images, const std::function<bool(size_t, const Corners&)>& isWanted, const std::function<void(size_t, FoundText)>& onFound) {
     std::vector<std::vector<Corners>> lines;

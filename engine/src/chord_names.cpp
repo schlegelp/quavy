@@ -7,7 +7,7 @@
 #include <set>
 #include <sstream>
 
-#include "above.h"
+#include "strip.h"
 #include "maths.h"
 #include "text.h"
 
@@ -91,16 +91,15 @@ struct Word {
 /** The names in one line of text. Empty if anything else is in it, apart from numbers for the fingers. */
 std::vector<Word> namesIn(const FoundText& found) {
     std::vector<Word> result;
-    std::istringstream words(found.text);
     /** The last name as it is printed, or "N." until its other half comes. */
     std::string last;
-    double x = 0;
-    size_t i = 0;
-    for (std::string word; words >> word; i++) {
+    double x = 0, before = 0;
+    for (auto [at, word] : wordsOf(found.text)) {
+        const double place = found.places[at], distance = (place - before) * static_cast<double>(found.text.size());
+        before = place;
         if (std::all_of(word.begin(), word.end(), [](unsigned char c) { return std::isdigit(c) || std::ispunct(c); })) continue;
-        if (i >= found.words.size()) return {};
         const auto& c = found.corners;
-        const double here = c[0].x + (c[1].x - c[0].x) * std::clamp(found.words[i], 0.0, 1.0);
+        const double here = c[0].x + (c[1].x - c[0].x) * std::clamp(place, 0.0, 1.0);
         if (last == "N.") word = last + word;
         else x = here;
         if (word == "N.") {
@@ -113,7 +112,7 @@ std::vector<Word> namesIn(const FoundText& found) {
             continue;
         }
         // Some print has a little room within a name, such as "C7 (b9)". But "dim." means to play softer.
-        const double letters = static_cast<double>(last.size()) + 2.5, distance = i ? (found.words[i] - found.words[i - 1]) * static_cast<double>(found.text.size()) : 0;
+        const double letters = static_cast<double>(last.size()) + 2.5;
         last += word;
         const auto whole = result.empty() || distance > letters || word == "dim." ? std::nullopt : parseChordName(last);
         if (!whole || whole->root != result.back().name.root) return {};
@@ -176,7 +175,7 @@ void addNames(std::vector<std::vector<PrintedChord>>& result, const ModelLoader&
         const double unit = staff.unit;
         double room = most * unit;
         if (i > 0) {
-            const auto above = lineAlong(systems[i - 1].staves.back(), page.cols, false), here = lineAlong(staff, page.cols, true);
+            const auto above = lineAlong(systems[i - 1].staves.back(), page.cols, bottomLine(systems[i - 1].staves.back())), here = lineAlong(staff, page.cols, 0);
             std::vector<double> gaps;
             for (size_t x = 0; x < here.size(); x++) gaps.push_back(here[x] - above[x]);
             room = std::min(room, median(gaps));

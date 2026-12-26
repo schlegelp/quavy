@@ -8,6 +8,7 @@
 
 #include "chord_names.h"
 #include "heading.h"
+#include "lyrics.h"
 #include "maths.h"
 #include "model.h"
 #include "notes.h"
@@ -109,7 +110,7 @@ Heading Engine::readHeading(const Page& page) {
     return quavy::readHeading([&](const char* name) { return models->load(name); }, page);
 }
 
-std::string Engine::read(const std::vector<Page>& pages, const Progress& progress, Trace* trace, bool withChords) {
+std::string Engine::read(const std::vector<Page>& pages, const Progress& progress, Trace* trace, bool withText) {
     std::vector<std::vector<System>> systems;
     size_t total = 0, done = 0;
     for (const auto& page : pages) {
@@ -120,13 +121,27 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
 
     // For each page and system, and before the other models need the memory.
     std::vector<std::vector<std::vector<PrintedChord>>> names(pages.size());
-    for (size_t i = 0; withChords && i < pages.size(); i++) {
+    std::vector<Syllable> syllables;
+    const auto load = [&](const char* name) { return models->load(name); };
+    for (size_t i = 0; withText && i < pages.size(); i++) {
         // It shows nothing new, but the user may have cancelled.
         if (progress) progress(0);
         try {
-            names[i] = readChordNames([&](const char* name) { return models->load(name); }, pages[i].image, systems[i]);
+            names[i] = readChordNames(load, pages[i].image, systems[i]);
         } catch (const std::exception&) {
             // The music can be read without them.
+        }
+        if (progress) progress(0);
+        try {
+            for (Syllable s : readLyrics(load, pages[i].image, systems[i])) {
+                s.x = s.x * pages[i].scaleX + pages[i].cropOrigin.x;
+                s.left = s.left * pages[i].scaleX + pages[i].cropOrigin.x;
+                s.staffY = s.staffY * pages[i].scaleY + pages[i].cropOrigin.y;
+                s.unit *= pages[i].scaleX;
+                s.page = static_cast<int>(i);
+                syllables.push_back(std::move(s));
+            }
+        } catch (const std::exception&) {
         }
     }
     std::vector<PrintedChord> chords;
@@ -179,7 +194,9 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
         rows = last + 1;
     }
     checkChordNames(chords);
-    return toMusicXml(joinPages(read), chords);
+    // A few words on the pages of a whole piece are something else.
+    if (syllables.size() < 8) syllables.clear();
+    return toMusicXml(joinPages(read), chords, syllables);
 }
 
 }  // namespace quavy

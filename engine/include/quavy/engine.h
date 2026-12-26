@@ -121,8 +121,8 @@ public:
         std::vector<std::string> symbols;
     };
 
-    /** Reads the pages of one piece, with the names of chords above the music. Returns MusicXML, or an empty text when there are no staves. */
-    std::string read(const std::vector<Page>& pages, const Progress& progress = {}, Trace* trace = nullptr, bool withChords = true);
+    /** Reads the pages of one piece, with the names of chords and the lyrics. Returns MusicXML, or an empty text when there are no staves. */
+    std::string read(const std::vector<Page>& pages, const Progress& progress = {}, Trace* trace = nullptr, bool withText = true);
 
 private:
     struct Models;

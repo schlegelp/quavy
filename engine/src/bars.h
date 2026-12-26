@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "chord_names.h"
+#include "lyrics.h"
 #include "parts.h"
 
 namespace quavy::xml {
@@ -18,6 +19,15 @@ struct Pitch {
     /** 1 for sharp, -1 for flat. */
     std::optional<int> alter;
     bool operator==(const Pitch&) const = default;
+};
+
+/** One syllable below a note. */
+struct Lyric {
+    /** Counted from 1. */
+    int verse = 1;
+    std::string text;
+    /** Whether the word began before, and whether it goes on after this syllable. */
+    bool continues = false, goesOn = false;
 };
 
 /** Times are counted in divisions from the start of the bar. */
@@ -40,6 +50,7 @@ struct Note {
     bool tremolo = false;
     bool tieStarts = false, tieStops = false, slurStarts = false, slurStops = false, tupletStarts = false, tupletStops = false;
     std::vector<std::string> ornaments, articulations, direct;
+    std::vector<Lyric> lyrics;
     std::optional<cv::Point> onPhoto;
     int page = 0;
     /** As in PrintedChord. */
@@ -98,6 +109,9 @@ void shortenPickupRests(std::vector<Part>& parts);
 
 /** Writes the names of chords into the parts. The places of the names and of the notes have to be on the same photo. */
 void placeChords(std::vector<Part>& parts, const std::vector<PrintedChord>& names);
+
+/** Writes syllables below the notes that they belong to. Their places have to be on the same photo. */
+void placeLyrics(std::vector<Part>& parts, const std::vector<Syllable>& syllables);
 
 std::string write(const std::vector<Part>& parts);
 

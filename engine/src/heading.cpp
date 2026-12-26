@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "above.h"
+#include "strip.h"
 #include "text.h"
 
 namespace quavy {

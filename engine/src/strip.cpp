@@ -1,4 +1,4 @@
-#include "above.h"
+#include "strip.h"
 
 #include <opencv2/imgproc.hpp>
 
@@ -6,17 +6,14 @@
 
 namespace quavy {
 
-std::vector<double> lineAlong(const Staff& staff, int columns, bool top) {
+std::vector<double> lineAlong(const Staff& staff, int columns, size_t line) {
     const auto& grid = staff.grid;
     const auto count = static_cast<std::ptrdiff_t>(grid.size());
     std::vector<double> smooth;
     for (std::ptrdiff_t i = 0; i < count; i++) {
         const std::ptrdiff_t reach = std::min({std::ptrdiff_t(2), i, count - 1 - i});
         double sum = 0;
-        for (std::ptrdiff_t k = i - reach; k <= i + reach; k++) {
-            const auto& y = grid[static_cast<size_t>(k)].y;
-            sum += top ? y.front() : y.back();
-        }
+        for (std::ptrdiff_t k = i - reach; k <= i + reach; k++) sum += grid[static_cast<size_t>(k)].y[line];
         smooth.push_back(sum / static_cast<double>(2 * reach + 1));
     }
     const size_t last = grid.size() - 1, part = std::min(last, std::max<size_t>(1, grid.size() / 10));
@@ -33,14 +30,11 @@ std::vector<double> lineAlong(const Staff& staff, int columns, bool top) {
     return result;
 }
 
-Strip cutAbove(const cv::Mat& page, const Staff& staff, int height) {
-    const double unit = staff.unit;
-    if (unit <= 0) return {};
-    const auto line = lineAlong(staff, page.cols, true);
-    const double level = median(line);
-    const int bottom = std::min(page.rows, static_cast<int>(level + unit)), top = std::max(0, bottom - height);
-    if (bottom - top < 2 * unit) return {};
-    // On a curled page the text bends like the staff below it, so this straightens both.
+namespace {
+
+/** The rows from "top" to "bottom", counted from the page's first one where the line is at its usual height. */
+Strip straighten(const cv::Mat& page, const std::vector<double>& line, double level, int top, int bottom) {
+    // On a curled page the text bends like the staff next to it, so this straightens both.
     cv::Mat across(bottom - top, page.cols, CV_32F), down(across.size(), CV_32F);
     for (int y = 0; y < across.rows; y++) {
         for (int x = 0; x < across.cols; x++) {
@@ -51,6 +45,25 @@ Strip cutAbove(const cv::Mat& page, const Staff& staff, int height) {
     Strip result{{}, level - top};
     cv::remap(page, result.image, across, down, cv::INTER_LINEAR, cv::BORDER_REPLICATE);
     return result;
+}
+
+}  // namespace
+
+Strip cutBelow(const cv::Mat& page, const std::vector<double>& line, double unit, int height) {
+    const double level = median(line);
+    const int top = std::max(0, static_cast<int>(level - unit / 2)), bottom = std::min(page.rows, top + height);
+    if (bottom - top < 2 * unit) return {};
+    return straighten(page, line, level, top, bottom);
+}
+
+Strip cutAbove(const cv::Mat& page, const Staff& staff, int height) {
+    const double unit = staff.unit;
+    if (unit <= 0) return {};
+    const auto line = lineAlong(staff, page.cols, 0);
+    const double level = median(line);
+    const int bottom = std::min(page.rows, static_cast<int>(level + unit)), top = std::max(0, bottom - height);
+    if (bottom - top < 2 * unit) return {};
+    return straighten(page, line, level, top, bottom);
 }
 
 }  // namespace quavy
