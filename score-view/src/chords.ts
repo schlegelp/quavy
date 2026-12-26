@@ -3,7 +3,7 @@ import { barLength, type Event, type Extra, isRest, midiOf, midiOfLine, put, QUA
 import type { Chord, Kind, Placed } from './messages';
 import { isStrummed, mayBeShort } from './score';
 import { barLengthIn, fifthsIn, readTime, stateAtStart, statesIn } from './signs';
-import { child, children, make, textOf } from './xml';
+import { all, child, children, make, textOf } from './xml';
 
 /** The sign is what musicians write after the root. "notes" counts semitones from the root. */
 export const kinds: Record<Kind, { sign: string; notes: number[] }> = {
@@ -157,14 +157,19 @@ export function placeNames(measure: Element, mayAdd = true): boolean {
     return true;
 }
 
-/** The same for a whole piece, as the last step before it is shown. "named" tells which bars got such rests. */
+/** The same for a whole piece, as the last step before it is shown. "named" tells which bars got such rests. Parts are counted as in the list at the start of the file. */
 export function placeAllNames(xml: string): { xml: string; named: { part: number; bar: number }[] } {
     const unchanged = { xml, named: [] };
     if (!xml.includes('<harmony')) return unchanged;
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     // There, every name stands on a stroke.
     if (isStrummed(doc.documentElement)) return unchanged;
-    const named = children(doc.documentElement, 'part').flatMap((el, part) => children(el, 'measure').flatMap((measure, bar) => (placeNames(measure) ? [{ part, bar }] : [])));
+    const ids = all(doc.documentElement, 'score-part').map(p => p.getAttribute('id'));
+    const named = children(doc.documentElement, 'part').flatMap(el => {
+        const part = ids.indexOf(el.getAttribute('id'));
+        // alphaTab leaves out parts that are not in the list.
+        return part < 0 ? [] : children(el, 'measure').flatMap((measure, bar) => (placeNames(measure) ? [{ part, bar }] : []));
+    });
     return { xml: new XMLSerializer().serializeToString(doc), named };
 }
 

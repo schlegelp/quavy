@@ -112,11 +112,13 @@ std::vector<Word> namesIn(const FoundText& found) {
             last = word;
             continue;
         }
-        // Some print has room within a name, such as "C7 (b9)".
+        // Some print has a little room within a name, such as "C7 (b9)". But "dim." means to play softer.
+        const double letters = static_cast<double>(last.size()) + 2.5, distance = i ? (found.words[i] - found.words[i - 1]) * static_cast<double>(found.text.size()) : 0;
         last += word;
-        const auto whole = result.empty() ? std::nullopt : parseChordName(last);
+        const auto whole = result.empty() || distance > letters || word == "dim." ? std::nullopt : parseChordName(last);
         if (!whole || whole->root != result.back().name.root) return {};
         result.back().name = *whole;
+        result.back().isNumbered = false;
     }
     return last == "N." ? std::vector<Word>{} : result;
 }
@@ -273,26 +275,26 @@ void checkChordNames(std::vector<PrintedChord>& names) {
     for (const auto& p : names) letters.insert(p.name.root.first);
     if (!letters.empty() && *letters.begin() == 'A' && *letters.rbegin() - 'A' + 1 == static_cast<int>(letters.size()) && std::all_of(names.begin(), names.end(), isLetter)) names.clear();
     std::vector<size_t> sections;
-    for (size_t i = 0; i < names.size(); i++)
-        if (isLetter(names[i]) && names[i].x < names[i].left + 2.5 * names[i].unit && names[i].name.root.first == static_cast<char>('A' + sections.size())) sections.push_back(i);
+    // The name for the first note follows closely.
+    for (size_t i = 0; i + 1 < names.size(); i++)
+        if (names[i + 1].system == names[i].system && names[i + 1].x < names[i].x + 10 * names[i].unit && isLetter(names[i]) && names[i].x < names[i].left + 2.5 * names[i].unit && names[i].name.root.first == static_cast<char>('A' + sections.size())) sections.push_back(i);
     if (sections.size() > 1)
         for (auto i = sections.rbegin(); i != sections.rend(); ++i) names.erase(names.begin() + static_cast<std::ptrdiff_t>(*i));
 
-    // On a guitar, "C5" can also mean to press down all strings at the fifth fret.
-    const auto canBeFret = [&](const PrintedChord& p) { return p.name.root == ChordName::Tone{'C', 0} && (p.isNumbered || isLetter(p)); };
-    if (std::all_of(names.begin(), names.end(), canBeFret) && std::any_of(names.begin(), names.end(), [](const PrintedChord& p) { return p.isNumbered; })) names.clear();
-
-    // One plain H can be a letter that was read wrong. B flat is never written as such in German.
-    const auto isH = [](const ChordName::Tone& t) { return t.first == 'H'; };
-    const auto hasH = [&](const PrintedChord& p) { return isH(p.name.root) || (p.name.bass && isH(*p.name.bass)); };
-    const bool isGerman = (std::count_if(names.begin(), names.end(), hasH) > 1 || std::any_of(names.begin(), names.end(), [&](const PrintedChord& p) { return hasH(p) && !isLetter(p); })) &&
-                          std::none_of(names.begin(), names.end(), [](const PrintedChord& p) { return p.name.root == ChordName::Tone{'B', -1}; });
-    if (!isGerman) std::erase_if(names, hasH);
+    // On a guitar, "C5" can also mean to press down all strings at the fifth fret. There is no chord "C3".
+    std::set<std::string> numbers;
+    for (const auto& p : names) numbers.insert(p.name.text);
+    const auto canBeFret = [](const PrintedChord& p) { return p.isNumbered && p.name.root == ChordName::Tone{'C', 0}; };
+    if (std::all_of(names.begin(), names.end(), canBeFret) && (numbers.size() > 1 || numbers.contains(""))) names.clear();
     if (names.size() < 2) names.clear();
-    if (!isGerman) return;
-    const auto translate = [](ChordName::Tone& tone) {
-        if (tone.first == 'B' && !tone.second) tone.second = -1;
-        else if (tone.first == 'H') tone.first = 'B';
+
+    // In German, H is B, and B is B flat. But one plain H can be a letter that was read wrong, and some write "Bb" to be clear.
+    const auto hasH = [](const PrintedChord& p) { return p.name.root.first == 'H' || (p.name.bass && p.name.bass->first == 'H'); };
+    const bool isGerman = std::count_if(names.begin(), names.end(), hasH) > 1 || std::any_of(names.begin(), names.end(), [&](const PrintedChord& p) { return hasH(p) && !isLetter(p); });
+    const bool hasFlat = std::any_of(names.begin(), names.end(), [](const PrintedChord& p) { return p.name.root == ChordName::Tone{'B', -1}; });
+    const auto translate = [&](ChordName::Tone& tone) {
+        if (tone.first == 'H') tone.first = 'B';
+        else if (tone == ChordName::Tone{'B', 0} && isGerman && !hasFlat) tone.second = -1;
     };
     for (auto& p : names) {
         translate(p.name.root);

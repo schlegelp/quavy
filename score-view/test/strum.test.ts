@@ -188,7 +188,7 @@ describe('showing printed names', () => {
     });
     it('finds the names of a scan in the top part of each line', () => {
         const parts = [['', name('G', 'dominant')], [name('C', 'major'), name('A', 'minor')]].map(bars => parseScore(piano(bars.map(b => b + whole))).bars[0]);
-        expect(printedChords(parts).map(p => [p.bar, chordName(p.chord!)])).toEqual([[0, 'C'], [1, 'G7']]);
+        expect(printedChords(parts).map(p => [p.bar, chordName(p.chord!, 0)])).toEqual([[0, 'C'], [1, 'G7']]);
     });
     it('knows the bars with such names in a whole piece, also after a tablature was merged', () => {
         const over = name('D', 'minor') + whole + '<backup><duration>4</duration></backup>' + name('C', 'dominant') + '<forward><duration>4</duration></forward>';
@@ -197,6 +197,9 @@ describe('showing printed names', () => {
         const { xml, named } = placeAllNames(addStrings(unfold(piano([clefs + name('D', 'minor') + whole + tab, over + tab])).xml, 'guitar'));
         expect(named).toEqual([{ part: 0, bar: 1 }]);
         expect(readBar(parseScore(xml).bars[0][1]).extras.filter(e => (e.node as Element).tagName === 'harmony').map(e => e.at / QUARTER)).toEqual([0, 2]);
+        const two = (list: string[]) => `<score-partwise><part-list>${list.map(id => `<score-part id="${id}"><part-name/></score-part>`).join('')}</part-list><part id="B"><measure>${over}</measure></part><part id="A"><measure>${whole}</measure></part></score-partwise>`;
+        expect(placeAllNames(unfold(two(['A', 'B'])).xml).named).toEqual([{ part: 1, bar: 0 }]);
+        expect(placeAllNames(unfold(two(['A'])).xml).named).toEqual([]);
         const plain = piano([whole]);
         expect(placeAllNames(plain)).toEqual({ xml: plain, named: [] });
     });
