@@ -24,7 +24,7 @@ public final class EngineModule: Module {
   private let isStopped = OSAllocatedUnfairLock(initialState: false)
   private let work = BackgroundWork()
   /** Where the library is. */
-  private let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+  private let documents = URL.documentsDirectory
 
   public func definition() -> ModuleDefinition {
     Name("QuavyEngine")

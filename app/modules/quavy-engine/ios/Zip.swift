@@ -104,7 +104,6 @@ final class ZipReader {
   private var size = 0
 
   init(_ file: FileHandle) { self.file = file }
-  deinit { try? file.close() }
 
   private func take(_ count: Int) throws -> Data {
     while ahead.count < count {

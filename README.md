@@ -34,7 +34,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 The first build also compiles OpenCV, which takes several minutes. The app is about 220 MB, mostly models, and runs on phones with a 64-bit ARM processor. It is signed with a test key, which is fine for your own phone but not for a store.
 
-The app has no internet permission, so photos can't leave the phone unless you share them. The microphone is used only while the score follows your playing, and the sound is not stored.
+The app has no internet permission, so photos can't leave the phone unless you share them or turn on the [backup](#backups). The microphone is used only while the score follows your playing, and the sound is not stored.
 
 ## Build the iPhone app
 

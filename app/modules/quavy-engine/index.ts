@@ -77,7 +77,7 @@ type AndroidEvents = Events & {
     received(): void;
 };
 
-/** What is not written for iPhones yet, or not needed there. */
+/** What only Android has, or does in another way. Opening files from other apps is not written for iPhones yet. */
 declare class AndroidEngineModule extends EngineModule<AndroidEvents> {
     /** The files that other apps have passed on since the last call. */
     takeReceived(): Promise<ReceivedFile[]>;
