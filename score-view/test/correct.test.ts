@@ -5,6 +5,7 @@ import * as alphaTab from '@coderline/alphatab';
 import { QUARTER } from '../src/bar';
 import { placeAllNames } from '../src/chords';
 import { Correction, type Place } from '../src/correct';
+import { syllablesIn } from '../src/lyrics';
 import { readMusicXml } from '../src/musicxml';
 import { nameKinds, nameText } from '../src/names';
 import { unfold } from '../src/unfold';
@@ -537,5 +538,75 @@ describe('names of chords', () => {
             c.setName(0, 0, { ...am7, text, kind });
             expect(c.names(0)[0].name).toEqual({ ...am7, text, kind });
         }
+    });
+});
+
+describe('lyrics', () => {
+    const first = { part: 0, staff: 1 };
+    /** All words of a verse: the text with its hyphen and what the file says, for each note of each bar. */
+    const sung = (c: Correction, verse = 1) =>
+        Array.from({ length: c.count }, (_, b) =>
+            c.slots(b, first).map(s => (s.words.has(verse) ? s.words.get(verse)!.text + (s.words.get(verse)!.goesOn ? '-' : '') : s.step ? '.' : 'r')).join(' ')
+        ).join(' | ');
+    const syllabic = (c: Correction) => [...new DOMParser().parseFromString(c.toXml(), 'application/xml').getElementsByTagName('syllabic')].map(s => s.textContent![0]).join('');
+    const type = (c: Correction, bar: number, index: number, text: string, verse = 1) => c.setWords(bar, index, first, verse, syllablesIn(text));
+
+    it('reads what was typed as syllables', () => expect(syllablesIn(" Morn-ing has  bro - ken, it's ")).toEqual([['Morn', true], ['ing', false], ['has', false], ['bro', true], ['ken,', false], ["it's", false]].map(([text, goesOn]) => ({ text, goesOn }))));
+    it('writes words below the notes, also into the next bar', () => {
+        const c = score(bar('C4/2 r/2 D4/4', undefined, header()), bar('E4/4 F4/4'));
+        expect(type(c, 0, 0, 'Morn-ing has')).toEqual({ bar: 1, index: 1 });
+        expect(sung(c)).toBe('Morn- r ing | has .');
+        expect(syllabic(c)).toBe('bes');
+        expect(c.canUndo).toBe(true);
+        c.undo();
+        expect(sung(c)).toBe('. r . | . .');
+    });
+    it('changes, joins and removes words', () => {
+        const c = score(bar('C4/4 D4/4', undefined, header()), bar('E4/4 F4/4'));
+        type(c, 0, 0, 'one two three four');
+        type(c, 0, 1, 'to-');
+        expect(sung(c)).toBe('one to- | three four');
+        expect(syllabic(c)).toBe('sbes');
+        type(c, 0, 1, '');
+        expect(sung(c)).toBe('one . | three four');
+        expect(syllabic(c)).toBe('sss');
+    });
+    it('changes nothing if the word stays the same', () => {
+        const c = score(bar('C4/4 D4/4', undefined, header()));
+        expect(type(c, 0, 0, '')).toEqual({ bar: 0, index: 0 });
+        expect(c.canUndo).toBe(false);
+        type(c, 0, 0, 'one');
+        type(c, 0, 0, 'one');
+        c.undo();
+        expect(c.canUndo).toBe(false);
+    });
+    it('keeps verses apart', () => {
+        const c = score(bar('C4/4 D4/4', undefined, header()));
+        type(c, 0, 0, 'one two');
+        type(c, 0, 1, 'zwei', 2);
+        expect([sung(c, 1), sung(c, 2), c.verses]).toEqual(['one two', '. zwei', 2]);
+    });
+    it('moves words as far as the first note without one', () => {
+        const c = score(bar('C4/4 D4/4', undefined, header()), bar('E4/2 F4/2 G4/4'));
+        type(c, 0, 0, 'a b- c');
+        type(c, 1, 2, 'd');
+        expect(c.moveWords(0, 1, first, 1, 1)).toEqual({ bar: 1, index: 0 });
+        expect(sung(c)).toBe('a . | b- c d');
+        expect(c.moveWords(1, 0, first, 1, 1)).toBeNull();
+        expect(c.moveWords(1, 0, first, 1, -1)).toEqual({ bar: 0, index: 1 });
+        expect(sung(c)).toBe('a b- | c d .');
+        expect(c.moveWords(0, 1, first, 1, -1)).toBeNull();
+        expect(syllabic(c)).toBe('sbes'.slice(0, 4));
+    });
+    it('leaves out notes that are held on', () => {
+        const c = score(bar('C4/4 C4/4', undefined, header()), bar('C4/8'));
+        c.toggleTie(0, at(0));
+        type(c, 0, 0, 'long next');
+        expect(sung(c)).toBe('long | next');
+    });
+    it('puts new words where the others of the line are', () => {
+        const c = score(bar('C4/8', undefined, header()), bar('C4/8'));
+        c.setWords(0, 0, { part: 0, staff: 2 }, 1, syllablesIn('low'));
+        expect(c.staffForWords(1)).toEqual({ part: 0, staff: 2 });
     });
 });

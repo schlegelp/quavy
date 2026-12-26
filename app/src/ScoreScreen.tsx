@@ -1,6 +1,6 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import type { ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { KeyboardAvoidingView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { goBack } from './actions';
 import { Button } from './Button';
@@ -20,7 +20,10 @@ export function ScoreScreen({ background, problem, children }: Props) {
     const { top, bottom, left, right } = useSafeAreaInsets();
     return (
         <View style={{ flex: 1, backgroundColor: background, paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right }}>
-            {children}
+            {/* Lyrics are typed inside of the score view, which does not see the keyboard. */}
+            <KeyboardAvoidingView behavior="padding" style={{ flex: problem ? 0 : 1 }}>
+                {children}
+            </KeyboardAvoidingView>
             {!!problem && (
                 <View style={styles.problem}>
                     <Text style={styles.text}>{problem}</Text>

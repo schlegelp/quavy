@@ -79,8 +79,8 @@ export class PhotoView {
 
     constructor(private readonly canvas: HTMLCanvasElement) {}
 
-    /** Marks a note, or a column with more room above it, where the names of chords are. */
-    draw({ image, turns }: Picture, region: Region, isWide: boolean, marked: PhotoPoint | null, column?: number | null) {
+    /** Marks a note, or a column with more room on one side, where the names of chords or the words are. */
+    draw({ image, turns }: Picture, region: Region, isWide: boolean, marked: PhotoPoint | null, column?: { x: number | null; side: 'above' | 'below' }) {
         const { canvas } = this;
         const ratio = window.devicePixelRatio || 1;
         const [width, height] = [canvas.clientWidth, canvas.clientHeight];
@@ -89,7 +89,8 @@ export class PhotoView {
         const context = canvas.getContext('2d')!;
         if (!width) return;
         const own = isWide ? region.line : region.bar;
-        const view = column === undefined ? own : { ...own, top: own.top - region.gap * 0.35 };
+        const more = region.gap * 0.35;
+        const view = { ...own, top: own.top - (column?.side === 'above' ? more : 0), bottom: own.bottom + (column?.side === 'below' ? more : 0) };
         this.scale = Math.min(width / (view.right - view.left), height / (view.bottom - view.top));
         this.x = width / 2 - ((view.left + view.right) / 2) * this.scale;
         this.y = height / 2 - ((view.top + view.bottom) / 2) * this.scale;
@@ -113,11 +114,11 @@ export class PhotoView {
         context.fillRect(right, -far, far, 2 * far);
         context.strokeStyle = '#d9480f';
         context.lineWidth = 2.5 / this.scale;
-        if (typeof column === 'number') {
+        if (column && column.x !== null) {
             context.setLineDash([6 / this.scale, 5 / this.scale]);
             context.beginPath();
-            context.moveTo(column, view.top);
-            context.lineTo(column, view.bottom);
+            context.moveTo(column.x, view.top);
+            context.lineTo(column.x, view.bottom);
             context.stroke();
             context.setLineDash([]);
         }

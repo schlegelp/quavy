@@ -8,7 +8,7 @@ import {
     midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, setLength, setPitch, staffOf, type Voice, writeBar, handOver
 } from './bar';
 import { findProblem } from './check';
-import { showLyrics } from './lyrics';
+import { connect, setWord, showLyrics, verseOf, type Word, wordsOf } from './lyrics';
 import { mayBeShort, parseScore, writeScore } from './score';
 import {
     addRepeat, barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, followOctaves, lengthOfTime, readTime,
@@ -54,6 +54,16 @@ interface Signs {
     clefs: Clef[][];
     repeatStart: boolean;
     repeatEnd: boolean;
+}
+
+/** A note that can have words, or a rest. */
+export interface Slot extends Place {
+    staff: number;
+    start: number;
+    /** The name of its highest note, or null for a rest. */
+    step: string | null;
+    /** By verse. */
+    words: Map<number, Word>;
 }
 
 type Bars = Element[][];
@@ -736,15 +746,145 @@ export class Correction {
     private partForNames(bar: number): number {
         const [own] = this.names(bar);
         if (own) return own.part;
-        let first = bar;
-        while (first > 0 && !this.startsNewLine(first)) first--;
-        let end = bar + 1;
-        while (end < this.count && !this.startsNewLine(end)) end++;
-        const line = Array.from({ length: end - first }, (_, i) => first + i);
+        const line = this.lineOf(bar);
         const named = line.flatMap(b => this.names(b).map(n => n.part));
         const played = line.flatMap(b => this.notes(b).flatMap(n => (n.midi === null ? [] : [n.part])));
         const parts = named.length ? named : played;
         return parts.length ? Math.min(...parts) : 0;
+    }
+
+    // ----------------------------------------------------------------- Lyrics
+
+    /** The staff that has words in this bar or line, or anywhere, or else the first one with notes. */
+    staffForWords(bar: number): { part: number; staff: number } {
+        const worded = (bars: number[]) => {
+            for (const b of bars) {
+                for (const [part, measures] of this.bars.entries()) {
+                    const note = children(measures[b], 'note').find(n => child(n, 'lyric'));
+                    if (note) return { part, staff: staffOf(note) };
+                }
+            }
+            return null;
+        };
+        const line = this.lineOf(bar);
+        const all = Array.from({ length: this.count }, (_, b) => b);
+        const played = line.flatMap(b => this.notes(b)).filter(n => n.midi !== null);
+        return worded([bar]) ?? worded(line) ?? worded(all) ?? played.sort((a, b) => a.part - b.part || a.staff - b.staff)[0] ?? { part: 0, staff: 1 };
+    }
+
+    /** The bars that are printed in the same line as this one. */
+    private lineOf(bar: number): number[] {
+        let first = bar;
+        while (first > 0 && !this.startsNewLine(first)) first--;
+        let end = bar + 1;
+        while (end < this.count && !this.startsNewLine(end)) end++;
+        return Array.from({ length: end - first }, (_, i) => first + i);
+    }
+
+    /** Where words can stand in a bar, in the order of time. A note that is only held on has none of its own. */
+    slots(bar: number, { part, staff }: { part: number; staff: number }): Slot[] {
+        const found = new Map<number, Slot>();
+        const { voices } = readBar(this.bars[part][bar]);
+        for (const [voice, { events }] of voices.entries()) {
+            for (const [event, { start, isGrace, notes }] of events.entries()) {
+                if (isGrace || !notes.length || staffOf(notes[0]) !== staff) continue;
+                const note = Math.max(0, notes.findIndex(n => child(n, 'lyric')));
+                const words = wordsOf(notes[note]);
+                const isHeld = notes.every(n => hasTie(n, 'stop'));
+                if (isHeld && !words.size) continue;
+                const step = isRest(notes[0]) ? null : textOf(child(notes.at(-1)!, 'pitch') ?? notes[0], 'step');
+                const other = found.get(start);
+                // The upper voice sings, unless only the other one has words or notes.
+                if (other && (other.words.size || !words.size) && (other.step || !step)) continue;
+                found.set(start, { part, voice, event, note, staff, start, step, words });
+            }
+        }
+        return [...found.values()].sort((a, b) => a.start - b.start);
+    }
+
+    /** How many verses there are. */
+    get verses(): number {
+        return Math.max(0, ...this.bars.flat().flatMap(m => (m.getElementsByTagName('lyric').length ? all(m, 'lyric').map(verseOf) : [])));
+    }
+
+    /** Writes words below the notes from this one on, or removes the one that is there. Rests are left out. Returns the bar and the number of the next slot. */
+    setWords(bar: number, index: number, staff: { part: number; staff: number }, verse: number, words: Word[]): { bar: number; index: number } {
+        let at = { bar, index };
+        const next = () => {
+            do at = at.index + 1 < this.slots(at.bar, staff).length ? { ...at, index: at.index + 1 } : { bar: at.bar + 1, index: 0 };
+            while (at.bar < this.count && !this.slots(at.bar, staff)[at.index]?.step);
+        };
+        this.step(() => {
+            let isChanged = false;
+            for (const word of words.length ? words : [null]) {
+                const slot = at.bar < this.count ? this.slots(at.bar, staff)[at.index] : undefined;
+                if (!slot) break;
+                const old = slot.words.get(verse);
+                if (old?.text !== word?.text || old?.goesOn !== word?.goesOn) {
+                    isChanged = true;
+                    this.writeWord(at.bar, slot, verse, word);
+                }
+                if (word) next();
+            }
+            if (isChanged) this.connectWords(bar, Math.min(at.bar, this.count - 1), staff, verse);
+            return isChanged;
+        });
+        return at;
+    }
+
+    private writeWord(bar: number, slot: Slot, verse: number, word: Word | null) {
+        this.open(slot.part, bar);
+        setWord(this.elementAt(bar, slot)!, verse, word);
+    }
+
+    /**
+     * Moves a word and those directly after it to the next or previous notes, as far
+     * as the first note without a word in this bar or the next. Words over rests stay, apart
+     * from the chosen one. Returns the new place, or null if there is no room.
+     */
+    moveWords(bar: number, index: number, staff: { part: number; staff: number }, verse: number, by: 1 | -1): { bar: number; index: number } | null {
+        return this.step(() => {
+            const slots: { bar: number; index: number; slot: Slot }[] = [];
+            const collect = (b: number) => this.slots(b, staff).flatMap((slot, i) => (slot.step || (b === bar && i === index) ? [{ bar: b, index: i, slot }] : []));
+            for (let b = bar - 1; b >= 0 && !slots.length; b--) slots.unshift(...collect(b));
+            let start = -1;
+            let end = -1;
+            for (let b = bar; b < Math.min(this.count, bar + 2) && end < 0; b++) {
+                slots.push(...collect(b));
+                if (b === bar) start = slots.findIndex(s => s.bar === bar && s.index === index);
+                if (start >= 0) end = slots.findIndex((s, i) => i >= start && !s.slot.words.has(verse));
+            }
+            if (start < 0 || end === start) return null;
+            if (end < 0) end = slots.length;
+            const [first, last] = by > 0 ? [start, end] : [start - 1, end - 1];
+            if (first < 0 || last >= slots.length || (by < 0 && slots[first].slot.words.has(verse))) return null;
+            const words = slots.slice(start, end).map(s => s.slot.words.get(verse)!);
+            for (let i = first; i <= last; i++) this.writeWord(slots[i].bar, slots[i].slot, verse, words[i - start - by] ?? null);
+            this.connectWords(slots[first].bar, slots[last].bar, staff, verse);
+            return { bar: slots[start + by].bar, index: slots[start + by].index };
+        });
+    }
+
+    /** After words were changed in these bars: brings the signs for "begins" and "ends" in line, up to the first word after them. */
+    private connectWords(first: number, last: number, staff: { part: number; staff: number }, verse: number) {
+        const lastWord = (b: number) => this.slots(b, staff).findLast(s => s.words.has(verse))?.words.get(verse);
+        let isOpen = false;
+        for (let b = first - 1; b >= 0; b--) {
+            const word = lastWord(b);
+            if (!word) continue;
+            isOpen = word.goesOn;
+            break;
+        }
+        for (let b = first; b < this.count; b++) {
+            for (const slot of this.slots(b, staff)) {
+                const word = slot.words.get(verse);
+                if (!word) continue;
+                this.open(slot.part, b);
+                connect(this.elementAt(b, slot)!, verse, isOpen);
+                isOpen = word.goesOn;
+                if (b > last) return;
+            }
+        }
     }
 
     // ---------------------------------------------------------- Changing bars

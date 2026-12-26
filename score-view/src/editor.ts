@@ -4,7 +4,8 @@ import { applyLook, hideNameRests, loadButtonFont, makeSettings, setStartTempo, 
 import { type Length, QUARTER } from './bar';
 import { handName } from './check';
 import { placeAllNames } from './chords';
-import { Correction, isSame, type NoteInfo, type Place } from './correct';
+import { Correction, isSame, type NoteInfo, type Place, type Slot } from './correct';
+import { LYRIC_END, syllablesIn } from './lyrics';
 import type { LookState, ToView } from './messages';
 import { type ChordName, nameKinds, nameText, noChord, toneText, type Tone } from './names';
 import { $, send } from './page';
@@ -24,11 +25,16 @@ let score: Correction;
 let bar = 0;
 let notes: NoteInfo[] = [];
 let selected: Place | null = null;
-let mode: 'notes' | 'names' | 'signs' = 'notes';
+let mode: 'notes' | 'names' | 'words' | 'signs' = 'notes';
 /** For the names of chords: the chosen time in the bar, and the times that can be chosen. */
 let time = 0;
 let times: number[] = [];
 let names: { at: number; name: ChordName }[] = [];
+/** For the lyrics: the staff, the notes of the bar that can have words, the chosen one, and the verse. */
+let staff = { part: 0, staff: 1 };
+let slots: Slot[] = [];
+let slot = 0;
+let verse = 1;
 let turns: (number | null)[] = [];
 let problems = new Map<number, string>();
 let region: Region | null = null;
@@ -80,6 +86,7 @@ function showBar(index: number, select: Place | null = null) {
     bar = index;
     selected = select;
     time = 0;
+    slot = 0;
     isWide = false;
     refresh();
 }
@@ -98,6 +105,10 @@ function refresh() {
     notes = score.notes(bar);
     if (!selected || !notes.some(n => isSame(n, selected!))) selected = firstNote();
     names = score.names(bar);
+    // The user may have chosen another staff that has notes here too.
+    if (mode !== 'words') staff = score.staffForWords(bar);
+    slots = score.slots(bar, staff);
+    slot = Math.max(0, Math.min(slots.length - 1, slot));
     times = score.nameTimes(bar);
     time = times.findLast(t => t <= time) ?? 0;
     region = turns.length ? findOnPhoto(score, bar) : null;
@@ -168,6 +179,7 @@ function showTools() {
     seek.value = String(bar);
     $<HTMLButtonElement>('e-remove').disabled = score.count < 2;
     showNameTools();
+    showWordTools();
     showClefs(signs.clefs.flatMap((staves, part) => staves.map((clef, i) => ({ part, staff: i + 1, clef }))));
 }
 
@@ -314,19 +326,165 @@ function timeNear(x: number, all: typeof columns): number {
     return times.reduce((a, b) => (distance(b) < distance(a) ? b : a));
 }
 
-/** alphaTab does not tell where it drew the names, so look for their texts. Those of the top part come first. */
+/** alphaTab does not tell where it drew names and words, so look for their texts. */
+function textBoxes(isWanted: (text: string) => boolean) {
+    const origin = scoreEl.getBoundingClientRect();
+    return [...scoreEl.querySelectorAll('text')].flatMap(el => {
+        if (!isWanted(el.textContent ?? '')) return [];
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return [{ x: (left - origin.left) / scale, y: (top - origin.top) / scale, w: width / scale, h: height / scale }];
+    });
+}
+
+/** Those of the top part come first. */
 function nameBox(at: number): { x: number; y: number; w: number; h: number } | null {
     const name = nameAt(at);
     const column = columnOf(at, columns);
     if (!name || column === null) return null;
-    const origin = scoreEl.getBoundingClientRect();
-    const found = [...scoreEl.querySelectorAll('text')].flatMap(el => {
-        if (el.textContent !== nameText(name)) return [];
-        const { left, top, width, height } = el.getBoundingClientRect();
-        return [{ x: (left - origin.left) / scale, y: (top - origin.top) / scale, w: width / scale, h: height / scale }];
-    });
+    const found = textBoxes(text => text === nameText(name));
     const distance = (box: { x: number; y: number }) => Math.abs(box.x - column) + box.y / 10;
     return found.length ? found.reduce((a, b) => (distance(b) < distance(a) ? b : a)) : null;
+}
+
+// ---------------------------------------------------------------- Lyrics
+
+const wordField = $<HTMLInputElement>('e-word');
+const verseSelect = $<HTMLSelectElement>('e-verse');
+const wordAt = (index: number) => slots[index]?.words.get(verse) ?? null;
+
+function showWordTools() {
+    if (mode !== 'words') return;
+    const word = wordAt(slot);
+    fill(
+        'e-slots',
+        slots.map((s, i) => {
+            const own = wordAt(i);
+            const text = own ? own.text + (own.goesOn ? '-' : '') : '·';
+            const button = radio(text, `${s.step ? `Note ${s.step}` : 'Rest'}: ${own ? text : 'nothing'}`, i === slot, () => selectSlot(i));
+            button.append(Object.assign(document.createElement('small'), { textContent: s.step ?? 'rest' }));
+            return button;
+        })
+    );
+    wordField.value = word ? word.text + (word.goesOn ? '-' : '') : '';
+    typed = wordField.value;
+    wordField.placeholder = slots.length ? 'Type words' : 'No notes in this bar';
+    wordField.disabled = !slots.length;
+    const count = Math.max(score.verses, verse);
+    // One more can be added, but not after an empty one.
+    const last = count + (count === score.verses ? 1 : 0);
+    verseSelect.replaceChildren(...Array.from({ length: last }, (_, i) => new Option(`Verse ${i + 1}`, String(i + 1))));
+    verseSelect.value = String(verse);
+    for (const id of ['e-words-earlier', 'e-words-later', 'e-remove-word']) $<HTMLButtonElement>(id).disabled = !word;
+}
+
+function selectSlot(index: number) {
+    slot = index;
+    showWordTools();
+    showMark();
+    drawPhoto();
+}
+
+function goToSlot(to: { bar: number; index: number }) {
+    if (to.bar === bar) selectSlot(to.index);
+    else if (to.bar < score.count) {
+        showBar(to.bar);
+        selectSlot(to.index);
+    }
+}
+
+/** What was in the field after the last change. */
+let typed = '';
+/** Left the field without going on, so this still has to be written. */
+let unwritten: { bar: number; index: number; text: string } | null = null;
+let writeTimer = 0;
+
+function writeUnwritten() {
+    clearTimeout(writeTimer);
+    const it = unwritten;
+    unwritten = null;
+    if (it) change(() => void score.setWords(it.bar, it.index, staff, verse, syllablesIn(it.text)));
+}
+
+/** The next note. A rest is only for words that are there already. */
+function nextSlot(): { bar: number; index: number } {
+    const next = slots.findIndex((s, i) => i > slot && (s.step || s.words.has(verse)));
+    if (next >= 0) return { bar, index: next };
+    return bar + 1 < score.count ? { bar: bar + 1, index: 0 } : { bar, index: slot };
+}
+
+/** Writes what is in the field, and goes on to the next note. */
+function writeAndGoOn() {
+    const words = syllablesIn(wordField.value);
+    const old = wordAt(slot);
+    const isSame = words.length === 1 ? old?.text === words[0].text && old.goesOn === words[0].goesOn : !words.length && !old;
+    let to = nextSlot();
+    if (!isSame) {
+        change(() => {
+            const after = score.setWords(bar, slot, staff, verse, words);
+            if (words.length) to = after;
+        });
+    }
+    goToSlot(to);
+    // What is typed next takes the place of a word that is there.
+    wordField.select();
+    typed = wordField.value;
+}
+
+wordField.addEventListener('input', () => {
+    const { value } = wordField;
+    // As in other notation programs, a space or a hyphen goes on to the next note. Several words at once were pasted, or one was divided.
+    const isEnd = /[\s-]$/;
+    const goesOn = (isEnd.test(value) && !isEnd.test(typed) && value.length > typed.length) || syllablesIn(value).length > Math.max(1, syllablesIn(typed).length) || /^\s+$/.test(value);
+    typed = value;
+    if (goesOn) writeAndGoOn();
+});
+wordField.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    writeAndGoOn();
+});
+const showTyping = (isTyping: boolean) => {
+    $('editor').classList.toggle('typing', isTyping);
+    fitSheet();
+    drawPhoto();
+};
+let typingTimer = 0;
+wordField.addEventListener('focus', () => {
+    clearTimeout(typingTimer);
+    showTyping(true);
+});
+wordField.addEventListener('blur', () => {
+    // The tools must not move away below the finger that taps one of them.
+    typingTimer = window.setTimeout(() => showTyping(false), 250);
+    const word = wordAt(slot);
+    if (wordField.value.trim() === (word ? word.text + (word.goesOn ? '-' : '') : '')) return;
+    unwritten = { bar, index: slot, text: wordField.value };
+    writeTimer = window.setTimeout(writeUnwritten, 300);
+});
+// Before anything else that the tap does.
+document.addEventListener('click', writeUnwritten, true);
+verseSelect.addEventListener('change', () => {
+    verse = Number(verseSelect.value);
+    selectSlot(slot);
+});
+for (const [id, by] of [['e-words-earlier', -1], ['e-words-later', 1]] as const) {
+    $(id).addEventListener('click', () => {
+        let to: { bar: number; index: number } | null = null;
+        if (change(() => (to = score.moveWords(bar, slot, staff, verse, by)))) goToSlot(to!);
+        else hint(by < 0 ? 'The note before has a word already, or there is none.' : 'There is no free note in this bar or the next.');
+    });
+}
+$('e-remove-word').addEventListener('click', () => change(() => void score.setWords(bar, slot, staff, verse, [])));
+
+/** Where a word was drawn. Those of one note stand below each other. */
+function wordBox(index: number): { x: number; y: number; w: number; h: number } | null {
+    const found = slots[index];
+    const column = found && columnOf(found.start, columns);
+    if (!found?.words.has(verse) || column === null) return null;
+    const line = [...found.words.keys()].sort((a, b) => a - b).indexOf(verse);
+    const own = textBoxes(text => text.endsWith(LYRIC_END)).filter(box => Math.abs(box.x + box.w / 2 - column) < box.w / 2 + 12);
+    const rows = own.sort((a, b) => a.y - b.y);
+    return rows[line] ?? rows.at(-1) ?? null;
 }
 
 // ------------------------------------------------------- Notes on the screen
@@ -388,11 +546,12 @@ function fitSheet() {
 }
 
 function showMark() {
-    const named = mode === 'names' ? nameBox(time) : null;
+    const text = mode === 'names' ? nameBox(time) : mode === 'words' ? wordBox(slot) : null;
     const column = columnOf(time, columns) ?? 0;
-    const found = mode === 'names' ? (named ?? { x: column - 4, y: Math.max(4, staffTop - 34), w: 20, h: 24 }) : selected && drawn.find(d => isSame(d.place, selected!));
+    const place = mode === 'words' ? slots[slot] : selected;
+    const found = text ?? (mode === 'names' ? { x: column - 4, y: Math.max(4, staffTop - 34), w: 20, h: 24 } : place && drawn.find(d => isSame(d.place, place)));
     mark.hidden = !found;
-    mark.classList.toggle('empty', mode === 'names' && !named);
+    mark.classList.toggle('empty', (mode === 'names' || mode === 'words') && !text);
     if (!found) return;
     const pad = 4;
     Object.assign(mark.style, {
@@ -410,10 +569,39 @@ stage.addEventListener('click', e => {
     const near = drawn.filter(d => Math.abs(d.x + d.w / 2 - x) < 24).map(d => d.y);
     // Above the staff, and above any high notes there.
     const isAbove = y < Math.min(staffTop, ...near) - 8;
+    const isWord = textBoxes(text => text.endsWith(LYRIC_END)).some(b => x > b.x - 4 && x < b.x + b.w + 4 && y > b.y - 2 && y < b.y + b.h + 2);
     if (isAbove && mode !== 'names') showMode('names');
+    else if (isWord && mode !== 'words') showMode('words');
     if (mode === 'names') selectTime(timeNear(x, columns));
+    else if (mode === 'words') selectWord(x, y);
     else select(nearest(drawn.map(d => ({ place: d.place, x: d.x + d.w / 2, y: d.y + d.h / 2 })), x, y));
 });
+
+/** The word that was tapped, or the note. A tap on a note of another staff goes over to that one. */
+function selectWord(x: number, y: number) {
+    const note = drawn.find(d => Math.hypot(d.x + d.w / 2 - x, d.y + d.h / 2 - y) < 16)?.place as NoteInfo | undefined;
+    if (note && (note.part !== staff.part || note.staff !== staff.staff)) {
+        staff = { part: note.part, staff: note.staff };
+        slots = score.slots(bar, staff);
+    }
+    const index = slotNear(x, columns);
+    // Another verse may have been tapped.
+    const own = [...(slots[index]?.words.keys() ?? [])];
+    const tapped = own.find(v => {
+        const before = verse;
+        verse = v;
+        const box = wordBox(index);
+        verse = before;
+        return box && y > box.y - 2 && y < box.y + box.h + 2;
+    });
+    if (tapped) verse = tapped;
+    selectSlot(index);
+}
+
+function slotNear(x: number, all: typeof columns): number {
+    const distance = (i: number) => Math.abs((columnOf(slots[i].start, all) ?? 0) - x);
+    return slots.reduce((best, _, i) => (distance(i) < distance(best) ? i : best), 0);
+}
 
 function nearest(all: { place: Place; x: number; y: number }[], x: number, y: number): Place | null {
     const distance = (p: { x: number; y: number }) => Math.hypot(p.x - x, p.y - y);
@@ -466,7 +654,9 @@ function drawPhoto() {
     $('e-wide').setAttribute('aria-pressed', String(isWide));
     if (picture) {
         $('e-photo-note').textContent = '';
-        photoView.draw(picture, region!, isWide, mode === 'names' ? null : (notes.find(n => selected && isSame(n, selected))?.photo ?? null), mode === 'names' ? columnOf(time, photoColumns) : undefined);
+        const at = mode === 'names' ? time : mode === 'words' ? slots[slot]?.start : undefined;
+        const column = at === undefined ? undefined : { x: columnOf(at, photoColumns), side: mode === 'names' ? ('above' as const) : ('below' as const) };
+        photoView.draw(picture, region!, isWide, column ? null : (notes.find(n => selected && isSame(n, selected))?.photo ?? null), column);
     }
 }
 
@@ -474,6 +664,7 @@ canvas.addEventListener('click', e => {
     const at = canvas.getBoundingClientRect();
     const { x, y } = photoView.toPhoto(e.clientX - at.left, e.clientY - at.top);
     if (mode === 'names') selectTime(timeNear(x, photoColumns));
+    else if (mode === 'words') selectSlot(slotNear(x, photoColumns));
     else select(nearest(notes.flatMap(n => (n.photo ? [{ place: n, x: n.photo.x, y: n.photo.y }] : [])), x, y));
 });
 $('e-wide').addEventListener('click', () => {
@@ -564,17 +755,19 @@ $('e-fine').addEventListener('click', () => change(() => score.markChecked(bar))
 function showMode(next: typeof mode) {
     mode = next;
     $('e-note-tools').hidden = mode !== 'notes';
-    for (const [id, own, tools, label] of [['e-names', 'names', 'e-name-tools', 'Chords'], ['e-signs', 'signs', 'e-bar-tools', 'Clef, key…']] as const) {
+    for (const [id, own, tools, label] of [['e-names', 'names', 'e-name-tools', 'Chords'], ['e-words', 'words', 'e-word-tools', 'Lyrics'], ['e-signs', 'signs', 'e-bar-tools', 'Clef…']] as const) {
         $(tools).hidden = mode !== own;
         $(id).setAttribute('aria-pressed', String(mode === own));
         $(id).textContent = mode === own ? 'Notes' : label;
     }
     showNameTools();
+    showWordTools();
     // The tools differ in height.
     fitSheet();
     drawPhoto();
 }
 $('e-names').addEventListener('click', () => showMode(mode === 'names' ? 'notes' : 'names'));
+$('e-words').addEventListener('click', () => showMode(mode === 'words' ? 'notes' : 'words'));
 $('e-signs').addEventListener('click', () => showMode(mode === 'signs' ? 'notes' : 'signs'));
 $('e-flatter').addEventListener('click', () => change(() => score.setKey(bar, score.signs(bar).fifths - 1)));
 $('e-sharper').addEventListener('click', () => change(() => score.setKey(bar, score.signs(bar).fifths + 1)));
@@ -616,7 +809,11 @@ listen.addEventListener('click', () => {
 api.error.on(error => hint(`Something went wrong: ${error.message}`));
 
 let resizeTimer = 0;
+let height = window.innerHeight;
 window.addEventListener('resize', () => {
+    // Android can close the keyboard without telling the field.
+    if (window.innerHeight > height + 100) wordField.blur();
+    height = window.innerHeight;
     clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
         fitSheet();
@@ -624,6 +821,6 @@ window.addEventListener('resize', () => {
     }, 100);
 });
 
-Object.assign(window, { correction: { get score() { return score; }, get drawn() { return drawn; }, get notes() { return notes; }, get names() { return names; }, get time() { return time; }, api } });
+Object.assign(window, { correction: { get score() { return score; }, get drawn() { return drawn; }, get notes() { return notes; }, get names() { return names; }, get time() { return time; }, get slots() { return slots; }, get slot() { return slot; }, get verse() { return verse; }, api } });
 loadButtonFont();
 api.loadSoundFont(soundFont());

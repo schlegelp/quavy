@@ -105,7 +105,7 @@ function Form({ piece }: { piece: Piece }) {
                     <Button label="Try again" onPress={() => saveAnd(() => void readAgain(piece.id))} />
                 </>
             )}
-            {!piece.unread && <Button label="Correct notes and chords" onPress={() => void correct()} />}
+            {!piece.unread && <Button label="Correct notes, chords and lyrics" onPress={() => void correct()} />}
             {piece.corrected && <Button label="Undo all corrections" onPress={() => void restore()} />}
             {piece.scan?.seconds !== undefined && (
                 <Text style={texts.quiet}>

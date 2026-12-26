@@ -246,7 +246,8 @@ The engine reads the words printed below a staff, in several verses, and the pla
 - **Other languages:** drawn text in German, French, Spanish, Italian and Polish was read correctly, with all accents. No photo of such a page was tested.
 - **Cost:** about 2.5 seconds for a page with lyrics on a virtual Pixel, and no more memory than before.
 - **Limits of the test:** nine pages from five songs, all in English and with the text between the hands. It was judged by eye, and the rules were made with these pages. A separate staff for the voice was not tested.
-- **Not yet:** correcting the words, and lyrics below the lowest staff of a choir.
+- **Correcting:** "Lyrics" on the correction screen, or a tap on a word. As in other notation programs, a space or a hyphen goes on to the next note, also into the next bar. Words can be moved by one note together with those after them, as far as the first note without a word. New verses can be added, and words can be typed into pieces that have none.
+- **Not yet:** lyrics below the lowest staff of a choir.
 
 ### Chords to strum: status on 25 December 2026
 
@@ -393,11 +394,12 @@ The first version of the correction screen is built. It shows one bar at a time:
 | Pitch, sharps and flats, length, dots, triplets, rests, ties | Built |
 | Adding and deleting notes, chords and bars | Built |
 | Names of chords | Built: letter, kind, bass and beat |
+| Lyrics | Built: typing, removing and moving words, in several verses |
 | Clef and key | Built. Changing one also corrects the notes that follow from it |
 | Time signature and repeat signs | Built |
 | Marking bars that don't add up | Built. The user can confirm that a bar is right |
 | Undo, listening to a bar, going back to the first version | Built |
-| Adding a second voice, moving notes to the other hand, slurs, dynamics, lyrics | Not yet |
+| Adding a second voice, moving notes to the other hand, slurs, dynamics | Not yet |
 | Joining or splitting wrongly read lines of music | Not yet. Such pages are better photographed again |
 
 - **The bar check** flags 4 of the 434 bars from the twenty new photos, and all four are real mistakes. The simpler check used before flagged 22. It finds wrong lengths only, not wrong pitches.
@@ -476,7 +478,7 @@ In rough order of priority:
    Improvements go back to homr where possible, so that we don't maintain a separate version of its models.
 2. **F-Droid.** See below.
 3. **More instruments:** guitar and ukulele have begun, see [above](#guitar-and-ukulele-status-on-25-december-2026). Then other single-staff instruments, then ensembles with a choice of which parts to show. Transposing instruments such as clarinet need separate handling of written and sounding pitch.
-4. **Lyrics.** The engine can read text now. They are read and shown, see [above](#lyrics-status-on-26-december-2026). What is missing is correcting them.
+4. **Lyrics.** Built, see [above](#lyrics-status-on-26-december-2026). Not tested yet with a separate staff for the voice, or with a photo in another language.
 5. **Following other instruments** by microphone. The first version is for piano.
 
 ### What F-Droid would take

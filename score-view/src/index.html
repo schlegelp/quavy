@@ -65,7 +65,7 @@
     <button id="e-wide" aria-pressed="false">Whole line</button>
   </div>
   <p id="e-problem" role="status"><span></span><button id="e-fine">It’s right</button></p>
-  <div id="e-stage" aria-label="Notes of this bar. Tap a note to select it, or above the staff to change the chords.">
+  <div id="e-stage" aria-label="Notes of this bar. Tap a note to select it, above the staff to change the chords, or a word to change the lyrics.">
     <div id="e-sheet"><div id="e-score"></div><div id="e-mark" hidden></div></div>
   </div>
   <div id="e-tools">
@@ -93,6 +93,16 @@
         <button id="e-no-chord">No chord</button><button id="e-remove-name">Remove</button>
       </div>
     </div>
+    <div class="tools" id="e-word-tools" hidden>
+      <div class="keys words" id="e-slots" role="radiogroup" aria-label="Notes of this bar"></div>
+      <div class="keys words">
+        <input id="e-word" type="text" aria-label="Words. A space or a hyphen goes on to the next note." autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="next">
+        <select id="e-verse" aria-label="Verse"></select>
+      </div>
+      <div class="keys words" id="e-move-words">
+        <button id="e-words-earlier">← Move words</button><button id="e-words-later">Move words →</button><button id="e-remove-word">Remove</button>
+      </div>
+    </div>
     <div class="tools" id="e-bar-tools" hidden>
       <div class="keys words" id="e-clefs"></div>
       <div class="keys words">
@@ -106,8 +116,8 @@
         <button id="e-insert">+ Bar after</button><button id="e-remove">Delete bar</button>
       </div>
     </div>
-    <div class="keys words">
-      <button id="e-back" aria-label="Previous bar">‹ Bar</button><button id="e-listen">Listen</button><button id="e-names" aria-pressed="false">Chords</button><button id="e-signs" aria-pressed="false">Clef, key…</button><button id="e-forward" aria-label="Next bar">Bar ›</button>
+    <div class="keys words" id="e-nav">
+      <button id="e-back" aria-label="Previous bar">‹ Bar</button><button id="e-listen">Listen</button><button id="e-names" aria-pressed="false">Chords</button><button id="e-words" aria-pressed="false">Lyrics</button><button id="e-signs" aria-pressed="false" aria-label="Clef, key, time and repeats">Clef…</button><button id="e-forward" aria-label="Next bar">Bar ›</button>
     </div>
   </div>
 </section>
