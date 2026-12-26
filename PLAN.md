@@ -138,7 +138,7 @@ A test page for the two playback layouts is in [prototypes/playback](prototypes/
 | Ribbon and lines playback, sound, tempo and note size remembered for each piece | Built |
 | Jumping to a bar, repeating a section | Built |
 | Sharing a piece as `.mxl` | Built |
-| Opening a file directly from another app, such as a chat | Not yet. Possible now that we have our own Android build |
+| Opening a file directly from another app, such as a chat | Built, on Android and iPhones |
 | Test on real phones | Started on a Pixel: importing works. Playing, the share menu and restarting work on a virtual Pixel |
 
 The screens and player were also tested in Chrome and WebKit (the engine behind Safari) at phone sizes. Nothing has been tested on an iPhone.
@@ -172,7 +172,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 | Library in the phone's own backup | Built, off until the user turns it on. Google takes 25 MB per app, so a larger library goes there with only some of its photos |
 | Looks: light, sepia, dark, or as the phone is | Built, for the whole app with the sheet music. Chosen in the settings or in the player |
 | PDF import | Not yet |
-| iPhone | Begun. The app with scanning runs in Apple's simulator (26 December 2026). The engine gave exactly the same scores there as on the Mac for 18 test pages. Saving the library as one file, and adding one, works as on Android, with the same kind of file. Not yet: opening files from other apps, a list of licences for this version, and a test on a real iPhone |
+| iPhone | Begun. The app with scanning runs in Apple's simulator (26 December 2026). The engine gave exactly the same scores there as on the Mac for 18 test pages. Saving the library as one file, and adding one, works as on Android, with the same kind of file. Files from other apps can be opened too, one at a time. Not yet: a list of licences for this version, and a test on a real iPhone |
 
 On a real Pixel, two pages took 56 seconds and 518 MB of memory, so about half a minute per page. On a virtual Pixel, a two-page song gave the same 32 bars as on the Mac.
 
@@ -376,7 +376,7 @@ Someone without Quavy can still open the file in MuseScore and similar apps.
 | 3. Share button in the player, with the hint | Easy to find | |
 | 4. Share a whole collection as one file, with the pieces in their order | A teacher can hand over a whole programme | |
 | 5. QR codes, for pairs of phones that the table leaves out | Works between any two phones with a camera | Only if step 1 shows that people need it |
-| 6. The same on iPhone. The app cannot open files from other apps there yet. The menu of a piece must be closed completely before the share menu opens | iPhone to iPhone, and iPhone to Android | |
+| 6. The same on iPhone. Opening received files and the share menu work in the simulator, which has no AirDrop | iPhone to iPhone, and iPhone to Android | |
 
 **QR codes (step 5).** One phone shows a series of codes, and the other films them with Quavy until it has them all. This needs no connection at all. In a first test on drawn codes, altered to look like photos, codes with 400 to 700 bytes were read in 6 to 8 of 10 single pictures, and those with 1,000 bytes or more never. At 600 bytes each, a typical page needs 6 codes and the longest example 21. With several codes a second, that should take a few seconds, but this is an estimate and not a measurement. The app would need a live camera view, which it does not have yet.
 

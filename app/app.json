@@ -8,7 +8,36 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#fffdf8",
     "icon": "./assets/icon/icon.png",
-    "ios": { "supportsTablet": true, "bundleIdentifier": "app.quavy" },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.quavy",
+      "infoPlist": {
+        "LSSupportsOpeningDocumentsInPlace": true,
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "MusicXML score",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Default",
+            "LSItemContentTypes": ["com.recordare.musicxml", "com.recordare.musicxml.uncompressed"]
+          },
+          { "CFBundleTypeName": "XML file", "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate", "LSItemContentTypes": ["public.xml"] }
+        ],
+        "UTImportedTypeDeclarations": [
+          {
+            "UTTypeIdentifier": "com.recordare.musicxml",
+            "UTTypeDescription": "Compressed MusicXML score",
+            "UTTypeConformsTo": ["public.data", "public.content"],
+            "UTTypeTagSpecification": { "public.filename-extension": ["mxl"], "public.mime-type": ["application/vnd.recordare.musicxml"] }
+          },
+          {
+            "UTTypeIdentifier": "com.recordare.musicxml.uncompressed",
+            "UTTypeDescription": "MusicXML score",
+            "UTTypeConformsTo": ["public.xml", "public.content"],
+            "UTTypeTagSpecification": { "public.filename-extension": ["musicxml"], "public.mime-type": ["application/vnd.recordare.musicxml+xml"] }
+          }
+        ]
+      }
+    },
     "android": {
       "package": "app.quavy",
       "adaptiveIcon": {

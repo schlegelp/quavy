@@ -49,7 +49,7 @@ npx expo run:ios --configuration Release
 
 The first build also compiles OpenCV and downloads ONNX Runtime (139 MB). No Apple account is needed for the simulator. If the Mac still uses Apple's small set of command-line tools, choose Xcode first: `sudo xcode-select -s /Applications/Xcode.app`.
 
-Still missing on iPhones: opening music files from other apps. When the user leaves the app, iPhones only let it read on for about half a minute. After that, reading waits until the app is opened again.
+Music files from other apps open in Quavy from the preview in the Files app or from the "Share" menu. iPhones pass on only the first if several are shared at once, but "Import a file" in the app takes several. When the user leaves the app, iPhones only let it read on for about half a minute. After that, reading waits until the app is opened again.
 
 ## Backups
 

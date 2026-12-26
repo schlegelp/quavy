@@ -1,5 +1,5 @@
 {
   "platforms": ["apple", "android"],
-  "apple": { "modules": ["EngineModule"], "podspecPath": "QuavyEngine.podspec" },
+  "apple": { "modules": ["EngineModule"], "appDelegateSubscribers": ["ReceivingSubscriber"], "podspecPath": "QuavyEngine.podspec" },
   "android": { "modules": ["app.quavy.engine.EngineModule"] }
 }

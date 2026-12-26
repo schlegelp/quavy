@@ -45,9 +45,11 @@ type Events = {
     progress(event: { share: number }): void;
     /** Comes early in a reading: the text above the first staff, as the JSON of a Heading. */
     heading(event: { json: string }): void;
+    /** Another app has passed on files. */
+    received(): void;
 };
 
-declare class EngineModule<E extends Events = Events> extends NativeModule<E> {
+declare class EngineModule extends NativeModule<Events> {
     /** Converts photos in other formats, such as HEIC. Returns the address of the new file, or the same one if nothing had to be done. */
     asJpeg(uri: string): Promise<string>;
     isSideways(uri: string): Promise<boolean>;
@@ -63,6 +65,8 @@ declare class EngineModule<E extends Events = Events> extends NativeModule<E> {
     endWork(): void;
     /** Unpacks a copy of a library into a folder next to the library. Fails if it is anything else, or not complete. */
     unpackLibrary(uri: string, folder: string): Promise<void>;
+    /** The files that other apps have passed on since the last call. */
+    takeReceived(): Promise<ReceivedFile[]>;
 }
 
 declare class IphoneEngineModule extends EngineModule {
@@ -72,15 +76,8 @@ declare class IphoneEngineModule extends EngineModule {
     setInBackup(isIn: boolean): void;
 }
 
-type AndroidEvents = Events & {
-    /** Another app has passed on files. */
-    received(): void;
-};
-
-/** What only Android has, or does in another way. Opening files from other apps is not written for iPhones yet. */
-declare class AndroidEngineModule extends EngineModule<AndroidEvents> {
-    /** The files that other apps have passed on since the last call. */
-    takeReceived(): Promise<ReceivedFile[]>;
+/** What only Android has, or does in another way. */
+declare class AndroidEngineModule extends EngineModule {
     /** Opens Android's share menu for a file, given by its "content" address. */
     share(contentUri: string, mimeType: string): void;
     /** Asks the user where to put a new zip file. Null if the user has changed their mind. The answer may never come if another app is opened meanwhile. */

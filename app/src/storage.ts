@@ -51,7 +51,7 @@ export const storage = {
             // They only waste space, and the phone clears this place from time to time.
         }
     },
-    /** iPhones make a copy of each file that the user picks. */
+    /** iPhones make a copy of each file that the user picks, or passes on from another app. */
     removePicked(uri: string): void {
         if (Platform.OS !== 'ios') return;
         try {
@@ -92,5 +92,5 @@ export async function shareFile(name: string, data: Uint8Array, mimeType: string
     const file = new File(folder, name);
     file.writeSync(data);
     if (androidEngine) androidEngine.share(file.contentUri, mimeType);
-    else await Sharing.shareAsync(file.uri, { mimeType, UTI: 'com.recordare.musicxml.compressed' });
+    else await Sharing.shareAsync(file.uri, { mimeType, UTI: 'com.recordare.musicxml' });
 }

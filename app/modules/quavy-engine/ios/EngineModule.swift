@@ -28,7 +28,11 @@ public final class EngineModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("QuavyEngine")
-    Events("progress", "heading")
+    Events("progress", "heading", "received")
+
+    OnCreate { ReceivedFiles.tellOnArrival { [weak self] in self?.sendEvent("received") } }
+
+    AsyncFunction("takeReceived") { ReceivedFiles.takeAll() }
 
     AsyncFunction("asJpeg") { (uri: URL) in try asJpeg(uri) }.runOnQueue(checking)
 
@@ -99,6 +103,7 @@ public final class EngineModule: Module {
     OnAppEntersForeground { work.wakeUp() }
 
     OnDestroy {
+      ReceivedFiles.tellOnArrival(nil)
       isStopped.withLock { $0 = true }
       work.end()
     }

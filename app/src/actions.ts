@@ -1,6 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
-import { Platform } from 'react-native';
 import { ask, attempt, messageOf, tell } from './dialogs';
 import { addScore, fileNameFor, type Piece, readScoreFile, removePiece } from './library';
 import { stopReading } from './reader';
@@ -18,9 +17,8 @@ export async function importFiles(): Promise<void> {
     const picked = await DocumentPicker.getDocumentAsync({
         type: '*/*',
         multiple: true,
-        // On Android, read the chosen file directly. The copy would land in a
-        // folder that Expo Go shares between projects and does not let us read.
-        copyToCacheDirectory: Platform.OS !== 'android'
+        // The chosen file can be read directly.
+        copyToCacheDirectory: false
     });
     if (picked.canceled) return;
     await openFiles(picked.assets, 'Could not import', score => addScore(score));

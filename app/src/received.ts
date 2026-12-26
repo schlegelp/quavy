@@ -1,9 +1,9 @@
 /** Music files that come from other apps: tapped in the list of downloads, or passed on through their "Share" menu. */
 import { router } from 'expo-router';
-import { androidEngine } from '../modules/quavy-engine';
+import { engine } from '../modules/quavy-engine';
 import { ask, messageOf, tell } from './dialogs';
 import { addScore, loadLibrary, openScore, type Piece, type Score } from './library';
-import { readPicked } from './storage';
+import { readPicked, storage } from './storage';
 
 /** Any kind of file can be chosen, also huge ones. */
 const LARGEST = 50_000_000;
@@ -17,6 +17,8 @@ export async function openFiles(files: { uri: string; name: string; size?: numbe
             use(openScore(await readPicked(uri), name));
         } catch (error) {
             problems.push(name ? `${name}: ${messageOf(error)}` : messageOf(error));
+        } finally {
+            storage.removePicked(uri);
         }
     }
     if (problems.length) await tell(problem, problems.join('\n\n'));
@@ -25,7 +27,7 @@ export async function openFiles(files: { uri: string; name: string; size?: numbe
 async function addReceived(): Promise<void> {
     await loadLibrary();
     const scores: Score[] = [];
-    await openFiles(await androidEngine!.takeReceived(), 'Could not open', score => scores.push(score));
+    await openFiles(await engine!.takeReceived(), 'Could not open', score => scores.push(score));
     if (!scores.length) return;
     const names = scores.map(({ title, composer }) => (composer ? `${title}\n${composer}` : title));
     const question = scores.length === 1 ? 'Add this piece to your library?' : `Add these ${scores.length} pieces to your library?`;
@@ -52,8 +54,8 @@ const openReceived = () => (last = last.then(addReceived).catch(error => tell('C
 
 /** Also looks for files that the app was started with. Returns how to stop. */
 export function watchForFiles(): () => void {
-    if (!androidEngine) return () => {};
-    const watch = androidEngine.addListener('received', openReceived);
+    if (!engine) return () => {};
+    const watch = engine.addListener('received', openReceived);
     void openReceived();
     return () => watch.remove();
 }
