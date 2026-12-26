@@ -147,7 +147,7 @@ private final class BackgroundWork: Sendable {
 /** Lets the user choose where to put a file, for example in the Files app. */
 @MainActor
 private final class PlacePicker: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
-  private var answer: CheckedContinuation<Bool, Never>?
+  private var answer: CheckedContinuation<Bool, Error>?
 
   /** False if the user has changed their mind. The file then stays where it is. */
   func move(_ file: URL, from app: Utilities?) async throws -> Bool {
@@ -155,20 +155,25 @@ private final class PlacePicker: NSObject, UIDocumentPickerDelegate, UIAdaptiveP
     let picker = UIDocumentPickerViewController(forExporting: [file])
     picker.delegate = self
     picker.presentationController?.delegate = self
-    return await withCheckedContinuation {
+    return try await withCheckedThrowingContinuation {
       answer = $0
       screen.present(picker, animated: true)
+      Task {
+        // It opens after a moment. But iOS refuses while another screen is just opening or closing, and then no answer would ever come.
+        for _ in 0..<100 where picker.presentingViewController == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        if picker.presentingViewController == nil { finish(.failure(CopyError("Please try again."))) }
+      }
     }
   }
 
-  private func finish(_ isMoved: Bool) {
-    answer?.resume(returning: isMoved)
+  private func finish(_ result: Result<Bool, Error>) {
+    answer?.resume(with: result)
     answer = nil
   }
 
-  func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt _: [URL]) { finish(true) }
-  func documentPickerWasCancelled(_: UIDocumentPickerViewController) { finish(false) }
-  func presentationControllerDidDismiss(_: UIPresentationController) { finish(false) }
+  func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt _: [URL]) { finish(.success(true)) }
+  func documentPickerWasCancelled(_: UIDocumentPickerViewController) { finish(.success(false)) }
+  func presentationControllerDidDismiss(_: UIPresentationController) { finish(.success(false)) }
 }
 
 private func longestSide(_ photo: CGImageSource) -> Int {

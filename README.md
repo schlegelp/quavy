@@ -56,7 +56,7 @@ Still missing on iPhones: opening music files from other apps. When the user lea
 The phone's own backup leaves the library out, unless you turn that on in the app's settings:
 
 - **iPhones** then back up the whole library, in iCloud or on a computer.
-- **Android** backs up to Google, which accepts 25 MB for each app. If the library is larger, its photos stay out. The same setting decides what Android copies when a new phone is set up directly from an old one. We have not tested that yet.
+- **Android** backs up to Google, which accepts 25 MB for each app. If the library is larger, the scores go first, and only as many photos as there is room for. The same setting decides what Android copies when a new phone is set up directly from an old one. We have not tested that yet.
 
 On either phone, "Save a copy" in the settings writes the whole library into one file. Android phones and iPhones can both add its pieces to their library.
 

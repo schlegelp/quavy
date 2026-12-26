@@ -18,8 +18,8 @@ const looks: [LookChoice, string][] = [
 
 const aboutBackup =
     Platform.OS === 'ios'
-        ? 'On adds your pieces and photos to the backup that this phone makes in iCloud or on a computer, if you use one.'
-        : 'On adds your pieces and photos to the backup that this phone makes with Google, if you use one. Google has room for 25 MB for each app. If your library is larger, its photos stay out. A copy that you save below has no such limit.';
+        ? 'On adds your pieces and photos to the backup that this phone makes in iCloud or on a computer, if you use one. With Off, save a copy before you change to a new phone.'
+        : 'On adds your pieces and photos to the backup that this phone makes with Google, if you use one. Google allows 25 MB for each app, which is enough for the scores, but not for many photos. With Off, the library also stays behind when you set up a new phone from this one, so save a copy before.';
 
 export default function Settings() {
     const padding = usePagePadding();

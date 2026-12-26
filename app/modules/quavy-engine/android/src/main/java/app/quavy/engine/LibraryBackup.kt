@@ -17,12 +17,26 @@ class LibraryBackup : BackupAgentHelper() {
     // Also if it says "off", because this replaces an earlier backup.
     fullBackupFile(choice, data)
     if (choice.readText() != "on") return
-    val files = LibraryCopy.filesIn(filesDir)
-    // Google keeps 25 MB for an app, and nothing at all if there is more. Then the scores matter most.
-    val room = if (Build.VERSION.SDK_INT >= 26) data.quota else 25_000_000L
-    // The rest is for the choice itself and the end of the backup.
-    val fits = files.sumOf(::sizeInBackup) + 100_000 <= room
-    for (file in files) if (fits || file.extension != "jpg") fullBackupFile(file, data)
+    // Google keeps 25 MB for an app, and nothing at all if there is more. So stop before that. The rest is for the choice itself and the end of the backup.
+    var room = (if (Build.VERSION.SDK_INT >= 26) data.quota else 25_000_000L) - 100_000
+    for (file in inOrder(LibraryCopy.filesIn(filesDir))) {
+      room -= sizeInBackup(file)
+      if (room < 0) break
+      fullBackupFile(file, data)
+    }
+  }
+
+  /** What matters most comes first, and of that the newest pieces. A score comes before its details, because the app can make new details from a score. */
+  private fun inOrder(files: List<File>): List<File> {
+    val read = files.filter { it.name == "score.mxl" }.map { it.parentFile }.toSet()
+    fun rank(file: File) =
+      when {
+        file.parentFile == filesDir -> 0
+        file.extension == "jpg" -> if (file.parentFile in read) 4 else 2
+        file.name == "original.mxl" -> 3
+        else -> 1
+      }
+    return files.sortedWith(compareBy(::rank).thenByDescending { it.path })
   }
 
   /** Each file comes with up to three blocks about it, and fills its last block. */

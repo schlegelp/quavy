@@ -25,6 +25,8 @@ internal object LibraryCopy {
   fun filesIn(root: File) = root.walk().filter { it.isFile && known.matches(it.relativeTo(root).path) }.toList()
 
   fun write(root: File, to: OutputStream) {
+    // The app may finish reading a scan meanwhile. With the details from before, it is just read again from the copy. With later ones, its score would be missing.
+    val details = filesIn(root).filter { it.name == "details.json" }.associateWith { it.readBytes() }
     val files = filesIn(root)
     ZipOutputStream(to.buffered()).use { zip ->
       zip.putNextEntry(ZipEntry(MARK))
@@ -34,7 +36,7 @@ internal object LibraryCopy {
         // Photos and scores are compressed already.
         zip.setLevel(if (file.extension == "jpg" || file.extension == "mxl") Deflater.NO_COMPRESSION else Deflater.DEFAULT_COMPRESSION)
         zip.putNextEntry(ZipEntry(file.relativeTo(root).path))
-        file.inputStream().use { it.copyTo(zip) }
+        (details[file]?.inputStream() ?: file.inputStream()).use { it.copyTo(zip) }
         zip.closeEntry()
       }
     }
