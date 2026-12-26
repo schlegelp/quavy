@@ -104,7 +104,7 @@ Photos are left out unless the user adds them. Much sheet music is under copyrig
 - **Apple's App Store:** still open, for two separate reasons.
   - **Code:** the Free Software Foundation says Apple's usage rules add limits that the GPL and AGPL forbid. The homr permission doesn't mention app stores, and homr's part stays under the AGPL. We can add a store permission for our own code, but not for homr's.
   - **Models:** CC BY-SA 4.0 forbids copy protection that limits what others may do with the files, and Apple applies its own protection to apps. Creative Commons itself calls this a possible violation. A statement like [Nextcloud's](https://github.com/nextcloud/ios/blob/master/COPYING.iOS) covers only the code, so homr would have to mention the models too.
-- **Actions:** follow homr's issue [#272](https://github.com/liebharc/homr/issues/272), where someone else asked this on 23 December 2026, instead of opening our own. Don't write emails about licences; homr asks for that. No iPhone release before there is an answer. Add our own store permission before accepting outside contributions.
+- **Actions:** follow homr's issue [#272](https://github.com/liebharc/homr/issues/272), where someone else asked this on 23 December 2026, instead of opening our own. Don't write emails about licences; homr asks for that. No iPhone release before there is an answer. There is no paid Apple account, so the App Store is not planned; a free account can put the app on one's own phone for 7 days at a time. Add our own store permission before accepting outside contributions.
 - **Credits:** the app has a screen for them ("About", at the top of the library). It names homr and its models in the words that homr asks for, and has the licence texts of all libraries in the Android app.
 - **alphaTab** wants its small "♪ alphaTab.net" note to stay visible in the score. [Credits elsewhere don't replace it](https://alphatab.net/docs/attribution), so don't hide, cover or crop it.
 - **Before any public release:** publish the source. The "About" screen links to the GitHub repository, which is still private. The iPhone version contains other libraries, so it needs its own list of licences.
@@ -171,7 +171,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 | Speed that fits the piece | Built. In this order: what the user chose, the tempo in the file, the mark printed on the page ("Andante", "= 80"), and otherwise a calm speed that depends on the time signature and how dense the notes are. The text model does not see which note a number counts, so this comes from the time signature. On 57 test pages it picked out all 35 marks that had been read, but missed the number of one, which was printed a little apart |
 | Looks: light, sepia, dark, or as the phone is | Built, for the whole app with the sheet music. Chosen in the settings or in the player |
 | PDF import | Not yet |
-| iPhone | Not yet |
+| iPhone | Begun. The app with scanning runs in Apple's simulator (26 December 2026). The engine gave exactly the same scores there as on the Mac for 18 test pages. Not yet: opening files from other apps, saving the library as one file, a list of licences for this version, and a test on a real iPhone |
 
 On a real Pixel, two pages took 56 seconds and 518 MB of memory, so about half a minute per page. On a virtual Pixel, a two-page song gave the same 32 bars as on the Mac.
 

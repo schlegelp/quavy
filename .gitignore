@@ -9,6 +9,7 @@ app/ios/
 app/android/
 app/expo-env.d.ts
 __pycache__/
-# Android build output of our own module
+# Build output of our own module
 app/modules/*/android/.cxx/
 app/modules/*/android/build/
+app/modules/*/ios/build/

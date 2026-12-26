@@ -2,11 +2,11 @@
 
 A C++ library that reads sheet music from a photo. It is a port of the parts of [homr](https://github.com/liebharc/homr) (AGPL-3.0) that the app needs, because Python is hard to ship on phones.
 
-It goes all the way from one or more photos to a MusicXML score. It can tell when a photo lies on its side, but not when it is upside down. It also reads the names of chords above the music, the lyrics below it, and the text above the first staff, from which [the app](../app/src/heading.ts) picks the title and the composer. Still missing is the build for iOS.
+It goes all the way from one or more photos to a MusicXML score. It can tell when a photo lies on its side, but not when it is upside down. It also reads the names of chords above the music, the lyrics below it, and the text above the first staff, from which [the app](../app/src/heading.ts) picks the title and the composer.
 
 ## Build
 
-You need CMake 3.24 or newer and a C++20 compiler. Macs with an Apple chip and 64-bit ARM Android phones are set up. The Android build runs as part of [the app](../README.md#build-the-android-app). The first build downloads and compiles OpenCV, which takes a few minutes.
+You need CMake 3.24 or newer and a C++20 compiler. Macs with an Apple chip, 64-bit ARM Android phones and iPhones are set up. The phone builds run as part of the app, for [Android](../README.md#build-the-android-app) and [iPhones](../README.md#build-the-iphone-app). The first build downloads and compiles OpenCV, which takes a few minutes.
 
 ```bash
 cmake -S . -B build/out

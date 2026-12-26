@@ -1,6 +1,6 @@
 # Quavy
 
-An open-source app for Android and iOS that turns photos of sheet music into scores you can play from on a small screen. It is at an early stage: the player, the library and scanning work on Android. It is made for piano first; guitar and ukulele have begun. The player can also listen to a piano and follow along. Mistakes in a scan can be corrected next to the photo. The iPhone version can't scan yet. See the [plan](PLAN.md).
+An open-source app for Android and iOS that turns photos of sheet music into scores you can play from on a small screen. It is at an early stage: the player, the library and scanning work on Android. It is made for piano first; guitar and ukulele have begun. The player can also listen to a piano and follow along. Mistakes in a scan can be corrected next to the photo. The iPhone version is new, and has only run in Apple's simulator so far. See the [plan](PLAN.md).
 
 ## Try it without scanning
 
@@ -36,14 +36,29 @@ The first build also compiles OpenCV, which takes several minutes. The app is ab
 
 The app has no internet permission, so photos can't leave the phone unless you share them. For the same reason it takes no part in Android's own backup, so the library doesn't move to a new phone by itself. The microphone is used only while the score follows your playing, and the sound is not stored.
 
+## Build the iPhone app
+
+You need a Mac with an Apple chip, Xcode 26.4 or newer with the iOS platform, CMake, CocoaPods, and the recognition models as above. This builds the app for a simulator and starts it:
+
+```bash
+npm install
+cd app
+npx expo prebuild --platform ios
+npx expo run:ios --configuration Release
+```
+
+The first build also compiles OpenCV and downloads ONNX Runtime (139 MB). No Apple account is needed for the simulator. If the Mac still uses Apple's small set of command-line tools, choose Xcode first: `sudo xcode-select -s /Applications/Xcode.app`.
+
+Still missing on iPhones: opening music files from other apps, and saving the library as one file. When the user leaves the app, iPhones only let it read on for about half a minute. After that, reading waits until the app is opened again.
+
 ## Folders
 
 | Folder | Content |
 |---|---|
 | [app](app/) | The app: library, details, sharing (React Native, Expo) |
 | [score-view](score-view/) | The page that draws, scrolls, plays and corrects a score. It is packed into one file inside the app, so it works offline |
-| [engine](engine/) | C++ library that turns a photo into a MusicXML score. It runs on Macs and Android |
-| [app/modules/quavy-engine](app/modules/quavy-engine/) | Connects the engine to the app on Android |
+| [engine](engine/) | C++ library that turns a photo into a MusicXML score. It runs on Macs, Android and iPhones |
+| [app/modules/quavy-engine](app/modules/quavy-engine/) | Connects the engine to the app |
 | [prototypes](prototypes/) | Early experiments, not part of the app |
 
 `npm test` runs the tests and `npm run check` checks the types. After changing `score-view`, run `npm run build -w score-view` and reload the app. After adding or updating a library, make a release build and run `npm run licences -w app`, which [collects the licences](app/licences/README.md) for the "About" screen.

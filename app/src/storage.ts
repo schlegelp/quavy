@@ -1,8 +1,7 @@
 /** The app's own files. Paths are relative to its private folder. */
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { Platform } from 'react-native';
-import { engine } from '../modules/quavy-engine';
+import { androidEngine } from '../modules/quavy-engine';
 
 const at = (path: string) => new File(Paths.document, ...path.split('/'));
 
@@ -82,6 +81,6 @@ export async function shareFile(name: string, data: Uint8Array, mimeType: string
     folder.create({ intermediates: true, idempotent: true });
     const file = new File(folder, name);
     file.writeSync(data);
-    if (Platform.OS === 'android' && engine) engine.share(file.contentUri, mimeType);
+    if (androidEngine) androidEngine.share(file.contentUri, mimeType);
     else await Sharing.shareAsync(file.uri, { mimeType, UTI: 'com.recordare.musicxml.compressed' });
 }

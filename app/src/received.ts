@@ -1,6 +1,6 @@
 /** Music files that come from other apps: tapped in the list of downloads, or passed on through their "Share" menu. */
 import { router } from 'expo-router';
-import { engine } from '../modules/quavy-engine';
+import { androidEngine } from '../modules/quavy-engine';
 import { ask, messageOf, tell } from './dialogs';
 import { addScore, loadLibrary, openScore, type Piece, type Score } from './library';
 import { readPicked } from './storage';
@@ -25,7 +25,7 @@ export async function openFiles(files: { uri: string; name: string; size?: numbe
 async function addReceived(): Promise<void> {
     await loadLibrary();
     const scores: Score[] = [];
-    await openFiles(await engine!.takeReceived(), 'Could not open', score => scores.push(score));
+    await openFiles(await androidEngine!.takeReceived(), 'Could not open', score => scores.push(score));
     if (!scores.length) return;
     const names = scores.map(({ title, composer }) => (composer ? `${title}\n${composer}` : title));
     const question = scores.length === 1 ? 'Add this piece to your library?' : `Add these ${scores.length} pieces to your library?`;
@@ -52,8 +52,8 @@ const openReceived = () => (last = last.then(addReceived).catch(error => tell('C
 
 /** Also looks for files that the app was started with. Returns how to stop. */
 export function watchForFiles(): () => void {
-    if (!engine) return () => {};
-    const watch = engine.addListener('received', openReceived);
+    if (!androidEngine) return () => {};
+    const watch = androidEngine.addListener('received', openReceived);
     void openReceived();
     return () => watch.remove();
 }

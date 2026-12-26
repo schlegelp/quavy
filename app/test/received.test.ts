@@ -28,7 +28,7 @@ beforeEach(async () => {
     vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message, ask, tell }));
     vi.doMock('expo-router', () => ({ router: { push } }));
     vi.doMock('../modules/quavy-engine', () => ({
-        engine: { addListener: (_: string, listener: () => unknown) => (arrive = listener), takeReceived: async () => waiting.splice(0) }
+        androidEngine: { addListener: (_: string, listener: () => unknown) => (arrive = listener), takeReceived: async () => waiting.splice(0) }
     }));
     library = await import('../src/library');
 });

@@ -38,8 +38,8 @@ internal object Native {
     System.loadLibrary("quavy")
   }
 
-  /** "shrink" is 1, 2, 4 or 8, to open large photos at a part of their size. */
-  external fun isSideways(path: String, shrink: Int): Boolean
+  /** "longest" is the longer side of the photo, in pixels. */
+  external fun isSideways(path: String, longest: Int): Boolean
   external fun read(models: String, paths: Array<String>, turns: IntArray, strings: Boolean, listener: ReadingListener): String
 }
 
@@ -178,13 +178,10 @@ class EngineModule : Module() {
     activity.startActivity(menu)
   }
 
-  /** Another piece may be read at the same time, which needs most of the memory. */
   private fun isSideways(path: String): Boolean {
     val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, size)
-    val longest = maxOf(size.outWidth, size.outHeight)
-    // The engine looks at 1200 pixels, so twice as many are plenty.
-    return Native.isSideways(path, if (longest >= 19200) 8 else if (longest >= 9600) 4 else if (longest >= 4800) 2 else 1)
+    return Native.isSideways(path, maxOf(size.outWidth, size.outHeight))
   }
 
   private fun pathOf(uri: String) = Uri.parse(uri).path ?: uri

@@ -1,4 +1,5 @@
 import { type NativeModule, requireOptionalNativeModule } from 'expo';
+import { Platform } from 'react-native';
 
 export interface Photo {
     uri: string;
@@ -40,20 +41,35 @@ export interface ReceivedFile {
     size: number;
 }
 
-declare class EngineModule extends NativeModule<{
+type Events = {
     progress(event: { share: number }): void;
     /** Comes early in a reading: the text above the first staff, as the JSON of a Heading. */
     heading(event: { json: string }): void;
-    /** Another app has passed on files. */
-    received(): void;
-}> {
+};
+
+declare class EngineModule<E extends Events = Events> extends NativeModule<E> {
     /** Converts photos in other formats, such as HEIC. Returns the address of the new file, or the same one if nothing had to be done. */
     asJpeg(uri: string): Promise<string>;
     isSideways(uri: string): Promise<boolean>;
-    /** Reads the pages of one piece. The title is for the notification. "strings" means guitar or ukulele, and skips tablature. */
+    /** Reads the pages of one piece. The title is for Android's notification. "strings" means guitar or ukulele, and skips tablature. */
     read(photos: Photo[], title: string, strings: boolean): Promise<Reading>;
     /** Ends the reading within a few seconds. Its promise then fails. */
     stop(): void;
+    /**
+     * Between these two, reading goes on when the user leaves the app. It must start while the app is on the screen.
+     * iPhones only allow about half a minute. After that, reading waits until the user comes back.
+     */
+    startWork(): void;
+    endWork(): void;
+}
+
+type AndroidEvents = Events & {
+    /** Another app has passed on files. */
+    received(): void;
+};
+
+/** What is not written for iPhones yet, or not needed there. */
+declare class AndroidEngineModule extends EngineModule<AndroidEvents> {
     /** The files that other apps have passed on since the last call. */
     takeReceived(): Promise<ReceivedFile[]>;
     /** Opens Android's share menu for a file, given by its "content" address. */
@@ -66,10 +82,10 @@ declare class EngineModule extends NativeModule<{
     unpackLibrary(uri: string, folder: string): Promise<void>;
     /** Light or dark signs for Android's own buttons at the bottom edge. */
     setNightButtons(isNight: boolean): void;
-    /** Between these two, reading goes on when the user leaves the app. It must start while the app is on the screen. */
-    startWork(): void;
-    endWork(): void;
 }
 
-/** Null where the engine is not built in: in Expo Go, in a browser, and for now on iPhones. */
+/** Null where the engine is not built in: in Expo Go and in a browser. */
 export const engine = requireOptionalNativeModule<EngineModule>('QuavyEngine');
+
+/** The same engine, but null on iPhones. */
+export const androidEngine = Platform.OS === 'android' ? requireOptionalNativeModule<AndroidEngineModule>('QuavyEngine') : null;

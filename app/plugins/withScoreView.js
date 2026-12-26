@@ -1,8 +1,8 @@
 /**
- * Makes the Android build pack the score view, and pack it again when it has
- * changed. React Native only watches the scripts inside the app's own folder.
+ * Makes the Android and iPhone builds pack the score view, and pack it again when
+ * it has changed. React Native only watches the scripts inside the app's own folder.
  */
-const { withAppBuildGradle } = require('expo/config-plugins');
+const { withAppBuildGradle, withXcodeProject } = require('expo/config-plugins');
 
 const gradle = `
 def repository = file('../../..')
@@ -20,8 +20,30 @@ tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
 }
 `;
 
-module.exports = config =>
+const withAndroid = config =>
     withAppBuildGradle(config, mod => {
         if (!mod.modResults.contents.includes('buildScoreView')) mod.modResults.contents += gradle;
         return mod;
     });
+
+/** While developing, the scripts come from the Mac, so there is nothing to pack. */
+const shell = `if [[ "$CONFIGURATION" != *Debug* ]]; then
+  "$NODE_BINARY" "$PROJECT_DIR/../../score-view/build.mjs"
+fi
+
+`;
+/** Comes in Expo's script after it has found Node, and before it packs the app. */
+const place = '# The project root by default';
+
+const withIos = config =>
+    withXcodeProject(config, mod => {
+        const steps = Object.values(mod.modResults.hash.project.objects.PBXShellScriptBuildPhase).filter(step => step.shellScript);
+        if (steps.some(step => step.shellScript.includes('score-view/build.mjs'))) return mod;
+        const step = steps.find(({ shellScript }) => shellScript.includes(place));
+        if (!step) throw new Error('The Xcode project has changed. See plugins/withScoreView.js.');
+        // Stored as one quoted line.
+        step.shellScript = step.shellScript.replace(place, () => JSON.stringify(shell).slice(1, -1) + place);
+        return mod;
+    });
+
+module.exports = config => withIos(withAndroid(config));

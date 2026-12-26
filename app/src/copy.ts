@@ -2,7 +2,7 @@
 import { defaultSettings, type PlaySettings } from '@quavy/score-view/messages';
 import { looks, type LookChoice } from '@quavy/score-view/looks';
 import * as DocumentPicker from 'expo-document-picker';
-import { engine } from '../modules/quavy-engine';
+import { androidEngine } from '../modules/quavy-engine';
 import { addLists, listAll, piecesIn, removeCollection } from './collections';
 import { messageOf, tell } from './dialogs';
 import { addFolders, allPieces, type Details, findPiece, loadLibrary, type Piece, removePiece } from './library';
@@ -15,7 +15,7 @@ import { chooseLook } from './theme';
 /** Where a copy is unpacked, next to the library. */
 const INCOMING = 'incoming';
 
-export const canCopy = !!engine;
+export const canCopy = !!androidEngine;
 
 type Task = 'save' | 'add';
 const task = createStore<Task | null>(null);
@@ -46,9 +46,9 @@ async function alone(name: Task, problem: string, action: () => Promise<void>): 
 }
 
 export async function saveLibrary(): Promise<void> {
-    const place = await choose(() => engine!.askWhereToSave(`Quavy library ${new Date().toISOString().slice(0, 10)}.zip`));
+    const place = await choose(() => androidEngine!.askWhereToSave(`Quavy library ${new Date().toISOString().slice(0, 10)}.zip`));
     if (place) await alone('save', 'Could not save the copy', async () => {
-        await engine!.saveLibrary(place);
+        await androidEngine!.saveLibrary(place);
         await tell('Copy saved', 'It has all your pieces with their photos, collections and settings.');
     });
 }
@@ -57,7 +57,7 @@ export async function saveLibrary(): Promise<void> {
 export async function addFromCopy(): Promise<void> {
     const file = await choose(async () => (await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: false })).assets?.[0].uri);
     if (file) await alone('add', 'Could not add the pieces', async () => {
-        await engine!.unpackLibrary(file, INCOMING);
+        await androidEngine!.unpackLibrary(file, INCOMING);
         const { added, known } = await addIncoming();
         const pieces = (n: number) => `${n} ${n === 1 ? 'piece' : 'pieces'}`;
         await tell('Pieces added', `${pieces(added)} added.${known ? ` ${pieces(known)} ${known === 1 ? 'was' : 'were'} in your library already and stayed as ${known === 1 ? 'it was' : 'they were'}.` : ''}`);
