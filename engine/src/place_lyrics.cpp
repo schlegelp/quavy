@@ -56,6 +56,14 @@ std::vector<Event> eventsAt(std::vector<Part>& parts, const Syllable& where) {
             isSlurred = starts || (isSlurred && !stops);
         }
     }
+    // Notes stand from left to right. If one does not, its place was read wrong, and is somewhere between the others.
+    std::vector<double> xs;
+    for (const auto& e : events) xs.push_back(e.x);
+    const auto right = longestRise(xs);
+    for (size_t i = 1; i < right.size(); i++) {
+        const size_t from = right[i - 1], to = right[i];
+        for (size_t k = from + 1; k < to; k++) events[k].x = xs[from] + (xs[to] - xs[from]) * static_cast<double>(k - from) / static_cast<double>(to - from);
+    }
     return events;
 }
 

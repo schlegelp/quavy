@@ -12,7 +12,7 @@ Quavy is an open-source app for Android and iOS. You photograph your sheet music
 |---|---|
 | Android and iOS | Tablet-specific layouts, web version |
 | Piano music, both hands | Other instruments, ensembles |
-| Scan from camera, photos or PDF, with printed chord names | Handwritten music, lyrics |
+| Scan from camera, photos or PDF, with printed chord names and lyrics | Handwritten music |
 | Recognition on the phone, offline | Cloud recognition |
 | Check and correct the result | Full notation editor |
 | Library with search, favourites, collections and setlists | Sync between devices |
@@ -21,7 +21,7 @@ Quavy is an open-source app for Android and iOS. You photograph your sheet music
 
 The app needs no account and no server.
 
-**Piano comes first:** printed music on two joined staves, with the left and right hands shown and played together. I found no support for lyrics or chord symbols in homr's code. Our engine now reads chord names with other models; lyrics are still missing. The original photo is always kept, so nothing is lost for good.
+**Piano comes first:** printed music on two joined staves, with the left and right hands shown and played together. I found no support for lyrics or chord symbols in homr's code. Our engine reads both with other models. The original photo is always kept, so nothing is lost for good.
 
 **Room for other instruments:** the library, player and engine must accept any number of instruments and staves from the start, even though we only test piano. This avoids a rewrite later.
 
@@ -191,7 +191,7 @@ On a real Pixel, two pages took 56 seconds and 518 MB of memory, so about half a
 | 16 modern pages from Mutopia | 15 right, 1 without its "º" | 16 right |
 | 11 pages printed around 1870 | 7 right, 2 with a wrong letter, 2 empty | 8 right, 2 with wrong letters, 1 empty |
 
-Titles printed along a curve are the main gap. The same two models read chord names, see [below](#printed-chord-names-status-on-26-december-2026). Lyrics could use them too.
+Titles printed along a curve are the main gap. The same two models read chord names, see [below](#printed-chord-names-status-on-26-december-2026). They read [lyrics](#lyrics-status-on-26-december-2026) too.
 
 ### Guitar and ukulele: status on 25 December 2026
 
@@ -234,19 +234,19 @@ The engine reads names such as "Bbm", "D/F#" and "N.C." above the music, finds t
 - **Correcting:** "Chords" on the correction screen, or a tap above the staff. A name can be changed, removed, added, or moved to another beat, next to the photo. This also works for pieces without any names, so older scans can get theirs by hand.
 - **Not yet:** adding names to older scans automatically (they have to be read again), and names between two staves.
 
-### Lyrics: test on 26 December 2026
+### Lyrics: status on 26 December 2026
 
-Not in the app yet. A test program read the space between the two staves of twenty photographed pages. Nine have full lyrics, in one to three verses, and a tenth has a single word.
+The engine reads the words printed below a staff, in several verses, and the player shows them below the notes. They also appear in arrangements for guitar and ukulele, and next to chords to strum.
 
-- **Reading:** the two text models that the app already has are enough. Of about 650 syllables, 4 were missed, all short ones, and about 8 have a small mistake, such as "SO" for "so" or a full stop too many.
-- **Finding the note:** each syllable is matched to a note by its place, and all syllables of a line keep their order. No wrong match was found when looking at all lines. Words that are called out over a rest have no note to belong to.
-- **Hyphens** between syllables are often far away from both, and then the model misses about one in six. Looking for the short dash in the picture finds nearly all of them.
-- **Pages without lyrics:** seven wrong words on ten pages, mostly playing instructions such as "ten.". A list of such words and a minimum number of syllables should remove them.
+- **Reading:** the space below each staff is straightened and read with the two text models that the app already has. Pages with words are read a second time at another size, which finds a few more short ones. On nine photographed pages, about 640 syllables were found, and 2 short ones were missed.
+- **Finding the note:** by the place of each syllable, while all syllables of a line keep their order. A few places of notes are read wrong, and are then taken from the notes around them. No wrong match was found when looking at all lines. Words that are called out over a rest go to the rest.
+- **Hyphens:** from the text, or from the short dash in the picture, which can be far away from both syllables.
+- **Verses:** from the lines that stand below each other. When repeats are written out in the player, each time shows its own verse. Bars that are played once show all verses.
+- **What is left out:** playing instructions, stains, noteheads, and scans with fewer than eight syllables. On ten pages without lyrics, none were added.
 - **Other languages:** drawn text in German, French, Spanish, Italian and Polish was read correctly, with all accents. No photo of such a page was tested.
-- **Cost:** probably less than for the chord names, because the text can be read at a smaller size. Not measured on a phone.
-- **Limits of the test:** nine pages from five songs, all in English and with the text between the hands. It was judged by eye. A separate staff for the voice was not tested.
-
-The steps, in this order: lyrics in the engine and in the score file, showing them in the player with a switch, correcting them, and lyrics in "Chords to strum".
+- **Cost:** about 2.5 seconds for a page with lyrics on a virtual Pixel, and no more memory than before.
+- **Limits of the test:** nine pages from five songs, all in English and with the text between the hands. It was judged by eye, and the rules were made with these pages. A separate staff for the voice was not tested.
+- **Not yet:** correcting the words, and lyrics below the lowest staff of a choir.
 
 ### Chords to strum: status on 25 December 2026
 
@@ -476,7 +476,7 @@ In rough order of priority:
    Improvements go back to homr where possible, so that we don't maintain a separate version of its models.
 2. **F-Droid.** See below.
 3. **More instruments:** guitar and ukulele have begun, see [above](#guitar-and-ukulele-status-on-25-december-2026). Then other single-staff instruments, then ensembles with a choice of which parts to show. Transposing instruments such as clarinet need separate handling of written and sounding pitch.
-4. **Lyrics.** The engine can read text now. A test on photos went well, see [above](#lyrics-test-on-26-december-2026).
+4. **Lyrics.** The engine can read text now. They are read and shown, see [above](#lyrics-status-on-26-december-2026). What is missing is correcting them.
 5. **Following other instruments** by microphone. The first version is for piano.
 
 ### What F-Droid would take

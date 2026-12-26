@@ -42,24 +42,6 @@ std::vector<Metre> metresOf(const std::vector<Part>& parts, const Part& own) {
     return result;
 }
 
-/** The most moments that go from left to right. A few places are read wrong, and must not push out all that follow. */
-std::vector<Moment> inOrder(const std::vector<Moment>& all) {
-    std::vector<size_t> length(all.size(), 1), before(all.size(), all.size());
-    size_t last = all.size();
-    for (size_t i = 0; i < all.size(); i++) {
-        for (size_t k = 0; k < i; k++) {
-            if (all[k].x >= all[i].x || length[k] < length[i]) continue;
-            length[i] = length[k] + 1;
-            before[i] = k;
-        }
-        if (last == all.size() || length[i] > length[last]) last = i;
-    }
-    std::vector<Moment> result;
-    for (; last < all.size(); last = before[last]) result.push_back(all[last]);
-    std::reverse(result.begin(), result.end());
-    return result;
-}
-
 /** In the order of time. The notes of other parts count too, as long as they have the same bars as this one. The staff goes from "left" to "right". */
 std::vector<Moment> momentsOf(std::vector<Part>& parts, const Part& own, const std::vector<Metre>& metres, int system, double left, double right) {
     std::map<std::pair<size_t, int>, std::vector<double>> places;
@@ -83,7 +65,10 @@ std::vector<Moment> momentsOf(std::vector<Part>& parts, const Part& own, const s
     // A rest for a whole bar stands in its middle.
     for (auto& [bar, xs] : rests) all.push_back({bar, metres[bar].bar / 2, median(xs), false});
     sortBy(all, [](const Moment& m) { return std::pair(m.bar, m.time); });
-    auto result = inOrder(all);
+    std::vector<double> xs;
+    for (const auto& m : all) xs.push_back(m.x);
+    std::vector<Moment> result;
+    for (size_t i : longestRise(xs)) result.push_back(all[i]);
     if (result.empty()) return result;
     if (const Moment first = result.front(); !first.isEvent && left < first.x) result.insert(result.begin(), {first.bar, 0, left, false});
     if (right > result.back().x) result.push_back({result.back().bar, metres[result.back().bar].bar, right, false});

@@ -40,6 +40,23 @@ void sortBy(std::vector<T>& items, Key key) {
     std::stable_sort(items.begin(), items.end(), [&](const T& a, const T& b) { return key(a) < key(b); });
 }
 
+/** The numbers of the most values that rise from each to the next. A few places of notes are read wrong, and must not push out all that follow. */
+inline std::vector<size_t> longestRise(const std::vector<double>& values) {
+    std::vector<size_t> length(values.size(), 1), before(values.size(), values.size()), result;
+    size_t last = values.size();
+    for (size_t i = 0; i < values.size(); i++) {
+        for (size_t k = 0; k < i; k++) {
+            if (values[k] >= values[i] || length[k] < length[i]) continue;
+            length[i] = length[k] + 1;
+            before[i] = k;
+        }
+        if (last == values.size() || length[i] > length[last]) last = i;
+    }
+    for (; last < values.size(); last = before[last]) result.push_back(last);
+    std::reverse(result.begin(), result.end());
+    return result;
+}
+
 /** The distance between staff lines, for each of some staves or parts of them. */
 template <typename T>
 std::vector<double> unitsOf(const std::vector<T>& items) {
