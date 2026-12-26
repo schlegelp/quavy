@@ -234,6 +234,20 @@ The engine reads names such as "Bbm", "D/F#" and "N.C." above the music, finds t
 - **Correcting:** "Chords" on the correction screen, or a tap above the staff. A name can be changed, removed, added, or moved to another beat, next to the photo. This also works for pieces without any names, so older scans can get theirs by hand.
 - **Not yet:** adding names to older scans automatically (they have to be read again), and names between two staves.
 
+### Lyrics: test on 26 December 2026
+
+Not in the app yet. A test program read the space between the two staves of twenty photographed pages. Nine have full lyrics, in one to three verses, and a tenth has a single word.
+
+- **Reading:** the two text models that the app already has are enough. Of about 650 syllables, 4 were missed, all short ones, and about 8 have a small mistake, such as "SO" for "so" or a full stop too many.
+- **Finding the note:** each syllable is matched to a note by its place, and all syllables of a line keep their order. No wrong match was found when looking at all lines. Words that are called out over a rest have no note to belong to.
+- **Hyphens** between syllables are often far away from both, and then the model misses about one in six. Looking for the short dash in the picture finds nearly all of them.
+- **Pages without lyrics:** seven wrong words on ten pages, mostly playing instructions such as "ten.". A list of such words and a minimum number of syllables should remove them.
+- **Other languages:** drawn text in German, French, Spanish, Italian and Polish was read correctly, with all accents. No photo of such a page was tested.
+- **Cost:** probably less than for the chord names, because the text can be read at a smaller size. Not measured on a phone.
+- **Limits of the test:** nine pages from five songs, all in English and with the text between the hands. It was judged by eye. A separate staff for the voice was not tested.
+
+The steps, in this order: lyrics in the engine and in the score file, showing them in the player with a switch, correcting them, and lyrics in "Chords to strum".
+
 ### Chords to strum: status on 25 December 2026
 
 The third version of an arrangement has two parts: chords to strum, with their names, finger diagrams and arrows for the strokes, and below them the melody for a voice or another instrument.
@@ -462,7 +476,7 @@ In rough order of priority:
    Improvements go back to homr where possible, so that we don't maintain a separate version of its models.
 2. **F-Droid.** See below.
 3. **More instruments:** guitar and ukulele have begun, see [above](#guitar-and-ukulele-status-on-25-december-2026). Then other single-staff instruments, then ensembles with a choice of which parts to show. Transposing instruments such as clarinet need separate handling of written and sounding pitch.
-4. **Lyrics.** The engine can read text now. What is missing is matching each word to its note.
+4. **Lyrics.** The engine can read text now. A test on photos went well, see [above](#lyrics-test-on-26-december-2026).
 5. **Following other instruments** by microphone. The first version is for piano.
 
 ### What F-Droid would take
