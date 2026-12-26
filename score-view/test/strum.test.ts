@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { arrange } from '../src/arrange';
 import { barLength, isRest, midiOf, QUARTER, readBar } from '../src/bar';
-import { chordAt, chordName, kinds, notesOf, placeAllNames, placeNames, printedChords } from '../src/chords';
+import { chordAt, chordName, chordsOf, kinds, notesOf, placeAllNames, placeNames, printedChords } from '../src/chords';
 import type { Kind, Placed, StringInstrument } from '../src/messages';
 import { hasStrumming, readInstrument } from '../src/musicxml';
 import { parseScore } from '../src/score';
@@ -182,6 +182,13 @@ describe('showing printed names', () => {
         const measure = measureOf('<harmony><root><root-step>C</root-step></root><kind>minor-ninth</kind><bass><bass-step>E</bass-step><bass-alter>-1</bass-alter></bass></harmony>' + whole);
         placeNames(measure);
         expect(child(all(measure, 'harmony')[0], 'kind')!.getAttribute('text')).toBe('m9/Eb');
+    });
+    it('finds chords from the notes far from the only name', () => {
+        const bars = parseScore(piano([C, C, C, C, C, name('D', 'minor') + Am, G, G, G, G, G, C])).bars;
+        const text = (bar: number) => chordName(chordAt(chordsOf(bars), bar, 0)!, 0);
+        expect([0, 4, 5, 6, 10, 11].map(text)).toEqual(['C', 'C', 'Dm', 'G', 'G', 'C']);
+        const near = parseScore(piano([C, name('D', 'minor') + Am, G, G, G])).bars;
+        expect(chordsOf(near)).toHaveLength(1);
     });
     it('finds the names of a scan in the top part of each line', () => {
         const parts = [['', name('G', 'dominant')], [name('C', 'major'), name('A', 'minor')]].map(bars => parseScore(piano(bars.map(b => b + whole))).bars[0]);

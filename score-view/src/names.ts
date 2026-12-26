@@ -12,7 +12,7 @@ export interface ChordName {
     root: Tone;
     /** Named as in MusicXML. "none" where nothing is to be played. */
     kind: string;
-    /** What is printed after the root, such as "m7". */
+    /** What is printed after the root, such as "m7", with any notes that are added to the chord or changed in it. */
     text: string;
     bass: Tone | null;
 }
@@ -43,16 +43,23 @@ function readTone(harmony: Element, name: 'root' | 'bass'): Tone | null {
     return step ? { step, alter: Number(textOf(el, `${name}-alter`)) || 0 } : null;
 }
 
+/** Such as "add9" or "b5". Files can have these apart from the kind. */
+const degreeText = (degree: Element) => {
+    const type = textOf(degree, 'degree-type');
+    const alter = { '-1': 'b', '1': '#' }[textOf(degree, 'degree-alter')] ?? '';
+    return `${type === 'subtract' ? 'no' : type === 'add' && !alter ? 'add' : ''}${alter}${textOf(degree, 'degree-value')}`;
+};
+
 /** Null if it has no root, as in an analysis with Roman numerals. */
 export function readName(harmony: Element): ChordName | null {
     const kind = textOf(harmony, 'kind');
     if (kind === 'none') return noChord;
     const root = readTone(harmony, 'root');
     if (!root) return null;
-    return { root, kind, text: child(harmony, 'kind')?.getAttribute('text') ?? usualText(kind) ?? '', bass: readTone(harmony, 'bass') };
+    return { root, kind, text: (child(harmony, 'kind')?.getAttribute('text') ?? usualText(kind) ?? '') + children(harmony, 'degree').map(degreeText).join(''), bass: readTone(harmony, 'bass') };
 }
 
-/** Writes a name in place of an old one, if there is any. What else the old one says about the chord stays only as long as it can be right. */
+/** Writes a name in place of an old one, if there is any. */
 export function writeName(parent: Element, { root, kind, text, bass }: ChordName, old?: Element): Element {
     const harmony = make(parent, 'harmony');
     const add = (name: 'root' | 'bass', { step, alter }: Tone) => {
@@ -62,14 +69,14 @@ export function writeName(parent: Element, { root, kind, text, bass }: ChordName
         harmony.append(el);
     };
     add('root', root);
-    const kindEl = make(harmony, 'kind', kind);
-    kindEl.setAttribute('text', text);
+    const before = old && readName(old);
+    // Then its parts may say more than the text.
+    const isSameKind = before?.kind === kind && before.text === text && kind !== 'none';
+    const kindEl = isSameKind ? child(old!, 'kind')! : make(harmony, 'kind', kind);
+    if (!isSameKind) kindEl.setAttribute('text', text);
     harmony.append(kindEl);
     if (bass) add('bass', bass);
-    if (old) {
-        const before = readName(old);
-        if (before?.kind === kind && before.text === text) harmony.append(...children(old, 'degree'));
-        harmony.append(...children(old, 'staff'));
-    }
+    if (isSameKind) harmony.append(...children(old!, 'degree'));
+    if (old) harmony.append(...children(old, 'staff'));
     return harmony;
 }

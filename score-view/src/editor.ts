@@ -101,7 +101,7 @@ function refresh() {
     times = score.nameTimes(bar);
     time = times.findLast(t => t <= time) ?? 0;
     region = turns.length ? findOnPhoto(score, bar) : null;
-    photoColumns = inColumns(notes.flatMap(n => (n.photo && n.photo.page === region?.page && !n.isGrace ? [{ at: n.start, x: n.photo.x }] : [])), region?.bar.right);
+    photoColumns = inColumns(notes.flatMap(n => (n.photo && n.photo.page === region?.page && !n.isGrace && !n.isBarRest ? [{ at: n.start, x: n.photo.x }] : [])), region?.bar);
     api.stop();
     drawn = [];
     mark.hidden = true;
@@ -290,14 +290,15 @@ function selectTime(at: number) {
     drawPhoto();
 }
 
-/** In the order of time, with one place for each time. "right" is where the bar ends. */
-function inColumns(all: typeof columns, right?: number): typeof columns {
+/** In the order of time, with one place for each time, from the start of the bar to its end. */
+function inColumns(all: typeof columns, edges?: { left: number; right: number }): typeof columns {
+    const { length } = score.beatsIn(bar);
     const byTime = new Map<number, number[]>();
     for (const { at, x } of all) byTime.set(at, [...(byTime.get(at) ?? []), x]);
     const result = [...byTime].map(([at, xs]) => ({ at, x: Math.min(...xs) })).sort((a, b) => a.at - b.at);
-    const { length } = score.beatsIn(bar);
-    if (result.length && right !== undefined) result.push({ at: length, x: right });
-    return result;
+    if (!edges) return result;
+    if (result[0]?.at !== 0) result.unshift({ at: 0, x: edges.left });
+    return [...result, { at: length, x: edges.right }];
 }
 
 /** Between two notes, the time goes on evenly. */
@@ -337,7 +338,7 @@ api.postRenderFinished.on(() => {
     const box = staves[0]?.visualBounds;
     staffTop = box?.y ?? 0;
     const beats = staves.flatMap(b => b.beats).filter(b => b.beat.graceType === 0 && !b.beat.isEmpty && !b.beat.isFullBarRest);
-    columns = box ? inColumns([...(beats.length ? [] : [{ at: 0, x: box.x + 16 }]), ...beats.map(b => ({ at: (b.beat.displayStart * QUARTER) / 960, x: b.onNotesX }))], box.x + box.w) : [];
+    columns = box ? inColumns(beats.map(b => ({ at: (b.beat.displayStart * QUARTER) / 960, x: b.onNotesX })), { left: box.x + 16, right: box.x + box.w }) : [];
     fitSheet();
 });
 

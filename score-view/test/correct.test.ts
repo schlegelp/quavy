@@ -508,6 +508,29 @@ describe('names of chords', () => {
         c.setName(0, 0, am7);
         expect(c.names(0).map(n => n.part)).toEqual([1]);
     });
+    it('shows added notes in the text, and drops them with another kind', () => {
+        const degree = '<degree><degree-value>9</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree>';
+        const c = score(bar('C4/8', undefined, header() + printed('C', '', 'major', degree)));
+        expect(shown(c)).toBe('Cadd9@0');
+        expect(c.setName(0, 0, { root: { step: 'C', alter: 0 }, kind: 'major', text: '', bass: null })).toBe(true);
+        expect(shown(c)).toBe('C@0');
+    });
+    it('moves a name back into a bar that is too short', () => {
+        const c = score(bar('C4/2 D4/2 E4/2 F4/2', 'C3/2 C3/2 C3/2 C3/2', header()));
+        c.setName(0, 3 * QUARTER, am7);
+        for (const v of [0, 1]) for (let i = 0; i < 3; i++) c.deleteNote(0, at(0, 0, v));
+        expect(c.moveName(0, 3 * QUARTER, 1)).toBeNull();
+        expect(c.moveName(0, 3 * QUARTER, -1)).toBe(QUARTER / 2);
+        expect(shown(c)).toBe('Am7@0.5');
+    });
+    it('adds a name to the part that has names in the same bar', () => {
+        const part = (id: string, ...bars: string[]) => `<part id="${id}">${bars.join('')}</part>`;
+        const g = printed('G', '', 'major');
+        const c = new Correction(`<score-partwise><part-list/>${part('P1', bar('C4/8', undefined, header()), bar('C4/8', undefined, g))}${part('P2', bar('C4/8', undefined, header() + g), bar('C4/8'))}</score-partwise>`);
+        c.setName(0, 2 * QUARTER, am7);
+        expect(c.names(0).map(n => n.part)).toEqual([1, 1]);
+        expect(c.canUndo).toBe(true);
+    });
     it('gives every known text a kind that reads back the same', () => {
         const c = score(bar('C4/8', undefined, header()));
         for (const [text, kind] of nameKinds.slice(1)) {

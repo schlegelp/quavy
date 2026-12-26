@@ -34,6 +34,8 @@ export interface NoteInfo extends Place {
     /** Null for rests. */
     midi: number | null;
     isGrace: boolean;
+    /** A rest in the middle of its bar. */
+    isBarRest: boolean;
     photo: PhotoPoint | null;
 }
 
@@ -248,7 +250,7 @@ export class Correction {
             readBar(measures[bar]).voices.flatMap((v, voice) =>
                 v.events.flatMap((e, event) =>
                     e.notes.map((el, note) => ({
-                        part, voice, event, note, staff: staffOf(el), start: e.start, midi: midiOf(el), isGrace: e.isGrace, photo: photoPoint(el)
+                        part, voice, event, note, staff: staffOf(el), start: e.start, midi: midiOf(el), isGrace: e.isGrace, isBarRest: isBarRest(el), photo: photoPoint(el)
                     }))
                 )
             )
@@ -692,7 +694,7 @@ export class Correction {
         return this.step(() => {
             const here = this.names(bar).filter(n => n.at === at);
             if (!here.length && !name) return false;
-            if (here.length === 1 && name && here[0].name.kind === name.kind && nameText(here[0].name) === nameText(name)) return false;
+            if (here.length && name && here.every(n => n.name.kind === name.kind && nameText(n.name) === nameText(name))) return false;
             for (const part of here.length ? new Set(here.map(n => n.part)) : [this.partForNames(bar)]) {
                 this.rewrite(part, bar, content => {
                     const old = content.extras.filter(e => isName(e) && timeOfName(e) === at);
@@ -710,7 +712,8 @@ export class Correction {
             const names = this.names(bar);
             const { beat, length } = this.beatsIn(bar);
             const size = beat / (Number.isInteger(Math.log2(beat / QUARTER)) ? 2 : 3);
-            let to = at;
+            // A name can wait behind the end of a bar that is too short for now.
+            let to = by < 0 ? Math.min(at, Math.ceil(length / size) * size) : at;
             do to = (by > 0 ? Math.floor(to / size) + 1 : Math.ceil(to / size) - 1) * size;
             while (names.some(n => n.at === to));
             if (to < 0 || to >= length || !names.some(n => n.at === at)) return null;
@@ -727,8 +730,10 @@ export class Correction {
         });
     }
 
-    /** The part that has names in this line, or else the first one with notes. A scan has them above the top staff of the line. */
+    /** The part that has names in this bar or line, or else the first one with notes. A scan has them above the top staff of the line. */
     private partForNames(bar: number): number {
+        const [own] = this.names(bar);
+        if (own) return own.part;
         let first = bar;
         while (first > 0 && !this.startsNewLine(first)) first--;
         let end = bar + 1;

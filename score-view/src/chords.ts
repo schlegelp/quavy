@@ -47,10 +47,25 @@ export function tidy(placed: Placed[]): Placed[] {
 /** What is in force at some place. */
 export const chordAt = (placed: Placed[], bar: number, at: number): Chord | null => placed.findLast(p => p.bar < bar || (p.bar === bar && p.at <= at))?.chord ?? null;
 
+/** Printed names seldom count for more bars than this. */
+const LONG = 4;
+
+/** Some pieces have only a few names, such as those that the user added. Far from them, the notes decide. */
+function fillGaps(printed: Placed[], parts: Element[][]): Placed[] {
+    const bars = [...new Set(printed.map(p => p.bar))];
+    const gaps = [-1, ...bars].flatMap((bar, i) => {
+        const next = bars[i] ?? parts[0].length;
+        const isSilent = bar >= 0 && !printed.findLast(p => p.bar === bar)!.chord;
+        return next - Math.max(0, bar) > LONG && !isSilent ? [{ from: bar + 1, to: next }] : [];
+    });
+    if (!gaps.length) return printed;
+    return [...printed, ...findChords(parts).filter(p => gaps.some(g => p.bar >= g.from && p.bar < g.to))];
+}
+
 /** "parts" has the bars of each part. */
 export function chordsOf(parts: Element[][]): Placed[] {
     const printed = printedChords(parts);
-    const chords = printed.length ? printed : findChords(parts);
+    const chords = printed.length ? fillGaps(printed, parts) : findChords(parts);
     // An upbeat is for the melody alone.
     const expected = barLengthIn(stateAtStart(parts[0][0]));
     const isUpbeat = parts[0].length > 1 && mayBeShort(parts, 0) && !!expected && Math.max(...parts.map(p => barLength(readBar(p[0])))) < expected;
@@ -102,6 +117,8 @@ function completeName(harmony: Element) {
     const { root, bass } = name;
     // Without a sign that we know, alphaTab may know one.
     if (!kind.hasAttribute('text') && usualText(name.kind) === null && !bass && name.kind !== 'none') return;
+    // They are in the text now.
+    for (const degree of children(harmony, 'degree')) degree.remove();
     if (name.kind === 'none') child(harmony, 'root')?.remove();
     kind.setAttribute('text', name.kind === 'none' ? nameText(name) : nameText(name).slice(toneText(root).length));
 }
