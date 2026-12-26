@@ -56,6 +56,18 @@ interface Signs {
     repeatEnd: boolean;
 }
 
+export interface StaffPlace {
+    part: number;
+    /** Counted from 1. */
+    staff: number;
+}
+
+/** A place in the slots of a bar. */
+export interface SlotPlace {
+    bar: number;
+    index: number;
+}
+
 /** A note that can have words, or a rest. */
 export interface Slot extends Place {
     staff: number;
@@ -748,7 +760,7 @@ export class Correction {
     private partForNames(bar: number): number {
         const [own] = this.names(bar);
         if (own) return own.part;
-        const line = this.lineOf(bar);
+        const line = this.barsInLine(bar);
         const named = line.flatMap(b => this.names(b).map(n => n.part));
         const played = line.flatMap(b => this.notes(b).flatMap(n => (n.midi === null ? [] : [n.part])));
         const parts = named.length ? named : played;
@@ -758,24 +770,21 @@ export class Correction {
     // ----------------------------------------------------------------- Lyrics
 
     /** The staff that has words in this bar or line, or anywhere, or else the first one with notes. */
-    staffForWords(bar: number): { part: number; staff: number } {
-        const worded = (bars: number[]) => {
-            for (const b of bars) {
-                for (const [part, measures] of this.bars.entries()) {
-                    const note = children(measures[b], 'note').find(n => child(n, 'lyric'));
-                    if (note) return { part, staff: staffOf(note) };
-                }
+    staffForWords(bar: number): StaffPlace {
+        const line = this.barsInLine(bar);
+        for (const b of [bar, ...line, ...this.bars[0].keys()]) {
+            for (const [part, measures] of this.bars.entries()) {
+                if (!measures[b].getElementsByTagName('lyric').length) continue;
+                const note = children(measures[b], 'note').find(n => child(n, 'lyric'));
+                if (note) return { part, staff: staffOf(note) };
             }
-            return null;
-        };
-        const line = this.lineOf(bar);
-        const all = Array.from({ length: this.count }, (_, b) => b);
+        }
         const played = line.flatMap(b => this.notes(b)).filter(n => n.midi !== null);
-        return worded([bar]) ?? worded(line) ?? worded(all) ?? played.sort((a, b) => a.part - b.part || a.staff - b.staff)[0] ?? { part: 0, staff: 1 };
+        return played.sort((a, b) => a.part - b.part || a.staff - b.staff)[0] ?? { part: 0, staff: 1 };
     }
 
     /** The bars that are printed in the same line as this one. */
-    private lineOf(bar: number): number[] {
+    barsInLine(bar: number): number[] {
         let first = bar;
         while (first > 0 && !this.startsNewLine(first)) first--;
         let end = bar + 1;
@@ -784,7 +793,7 @@ export class Correction {
     }
 
     /** Where words can stand in a bar, in the order of time. A note that is only held on has none of its own. */
-    slots(bar: number, { part, staff }: { part: number; staff: number }): Slot[] {
+    slots(bar: number, { part, staff }: StaffPlace): Slot[] {
         const found = new Map<number, Slot>();
         const { voices } = readBar(this.bars[part][bar]);
         for (const [voice, { events }] of voices.entries()) {
@@ -811,7 +820,7 @@ export class Correction {
     }
 
     /** The next note, also in the bars after this one. Rests count only if they have a word of this verse. Null after the last one. */
-    nextSlot({ bar, index }: { bar: number; index: number }, staff: { part: number; staff: number }, verse: number | null): { bar: number; index: number } | null {
+    nextSlot({ bar, index }: SlotPlace, staff: StaffPlace, verse: number | null): SlotPlace | null {
         for (let b = bar; b < this.count; b++) {
             const next = this.slots(b, staff).findIndex((s, i) => (b > bar || i > index) && (s.step || (verse !== null && s.words.has(verse))));
             if (next >= 0) return { bar: b, index: next };
@@ -819,8 +828,8 @@ export class Correction {
         return null;
     }
 
-    /** Writes words below the notes from this one on, or removes the one that is there. Rests are left out. Returns the place after them, or the last one. */
-    setWords(bar: number, index: number, staff: { part: number; staff: number }, verse: number, words: Word[]): { bar: number; index: number } {
+    /** Writes words below the notes from this one on, or removes the one that is there. Rests are left out. Returns the next place, or the last one. */
+    setWords(bar: number, index: number, staff: StaffPlace, verse: number, words: Word[]): SlotPlace {
         let at = { bar, index };
         this.step(() => {
             let isChanged = false;
@@ -832,7 +841,9 @@ export class Correction {
                     isChanged = true;
                     this.writeWord(at.bar, slot, verse, word);
                 }
-                const next = word && this.nextSlot(at, staff, null);
+                // A note that is held on is left out once it has no word.
+                const isGone = !word && this.slots(at.bar, staff)[at.index]?.start !== slot.start;
+                const next = this.nextSlot(isGone ? { ...at, index: at.index - 1 } : at, staff, word ? null : verse);
                 if (!next) break;
                 at = next;
             }
@@ -852,20 +863,15 @@ export class Correction {
      * as the first note without a word in this bar or the next. Words over rests stay, apart
      * from the chosen one. Returns the new place, or null if there is no room.
      */
-    moveWords(bar: number, index: number, staff: { part: number; staff: number }, verse: number, by: 1 | -1): { bar: number; index: number } | null {
+    moveWords(bar: number, index: number, staff: StaffPlace, verse: number, by: 1 | -1): SlotPlace | null {
         return this.step(() => {
-            const slots: { bar: number; index: number; slot: Slot }[] = [];
             const collect = (b: number) => this.slots(b, staff).flatMap((slot, i) => (slot.step || (b === bar && i === index) ? [{ bar: b, index: i, slot }] : []));
-            for (let b = bar - 1; b >= 0 && !slots.length; b--) slots.unshift(...collect(b));
-            let start = -1;
-            let end = -1;
-            for (let b = bar; b < Math.min(this.count, bar + 2) && end < 0; b++) {
-                slots.push(...collect(b));
-                if (b === bar) start = slots.findIndex(s => s.bar === bar && s.index === index);
-                if (start >= 0) end = slots.findIndex((s, i) => i >= start && !s.slot.words.has(verse));
-            }
-            if (start < 0 || end === start) return null;
-            if (end < 0) end = slots.length;
+            const slots = [...collect(bar), ...(bar + 1 < this.count ? collect(bar + 1) : [])];
+            for (let b = bar - 1; b >= 0 && slots[0]?.bar === bar; b--) slots.unshift(...collect(b));
+            const start = slots.findIndex(s => s.bar === bar && s.index === index);
+            const free = slots.findIndex((s, i) => i >= start && !s.slot.words.has(verse));
+            if (start < 0 || free === start) return null;
+            const end = free < 0 ? slots.length : free;
             const [first, last] = by > 0 ? [start, end] : [start - 1, end - 1];
             if (first < 0 || last >= slots.length || (by < 0 && slots[first].slot.words.has(verse))) return null;
             const words = slots.slice(start, end).map(s => s.slot.words.get(verse)!);
@@ -878,7 +884,7 @@ export class Correction {
     }
 
     /** After words were changed in these bars: brings the signs for "begins" and "ends" in line, up to the first word after them. */
-    private connectWords(first: number, last: number, staff: { part: number; staff: number }, verse: number) {
+    private connectWords(first: number, last: number, staff: StaffPlace, verse: number) {
         const lastWord = (b: number) => this.slots(b, staff).findLast(s => s.words.has(verse))?.words.get(verse);
         let isOpen = false;
         for (let b = first - 1; b >= 0; b--) {

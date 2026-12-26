@@ -222,11 +222,15 @@ export function unfold(source: string, mark?: string, withRepeats = true): Unfol
     // Each time, a repeated bar has the words of another verse.
     const passes = order.map((index, shown) => ({ number: order.slice(0, shown + 1).filter(i => i === index).length, isLast: !order.includes(index, shown + 1) }));
     const times = bars[0].map((_, i) => order.filter(index => index === i).length);
+    // For every bar, all those around it that are played equally often. They belong together.
+    const runs: number[][] = [];
+    for (const [i, count] of times.entries()) {
+        runs.push(count === times[i - 1] ? runs[i - 1] : []);
+        runs[i].push(i);
+    }
     for (const [p, part] of parts.entries()) {
         const before = states[p];
-        // Neighbouring bars that are played equally often belong together.
-        const starts = times.map((count, i) => times.findLastIndex((other, k) => k < i && other !== count) + 1);
-        const verses = starts.map((start, i) => (starts[i - 1] === start ? null : versesIn(bars[p].slice(start, starts.findLastIndex(s => s === start) + 1))));
+        const verses = new Map([...new Set(runs)].map(run => [run, versesIn(run.map(i => bars[p][i]))]));
         let current: State = new Map();
         let previous = -1;
         const result = order.map((index, shown) => {
@@ -238,7 +242,7 @@ export function unfold(source: string, mark?: string, withRepeats = true): Unfol
             removeRepeatSigns(copy);
             copy.setAttribute('number', String(numbers[index]));
             if (short.has(index)) copy.setAttribute('implicit', 'yes');
-            showLyrics(copy, versesFor(verses[starts[index]]!, passes[shown]));
+            showLyrics(copy, versesFor(verses.get(runs[index])!, versesIn([copy]), passes[shown]));
             previous = index;
             return copy;
         });

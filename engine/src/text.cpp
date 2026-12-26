@@ -126,7 +126,10 @@ FoundText readLine(Model& reader, const std::vector<std::string>& alphabet, cons
     size_t last = 0, count = 0;
     const auto* chances = output[0].GetTensorData<float>();
     for (int64_t strip = 0; strip < shape[1]; strip++, chances += classes) {
-        const auto best = static_cast<size_t>(std::max_element(chances, chances + classes) - chances);
+        // They add up to 1, so one above a half is the largest. This saves looking at all of the 18,710 characters.
+        const auto* top = std::find_if(chances, chances + classes, [](float c) { return c > 0.51f; });
+        if (top == chances + classes) top = std::max_element(chances, chances + classes);
+        const auto best = static_cast<size_t>(top - chances);
         if (best != 0 && best != last) {
             result.text += alphabet[best];
             result.places.resize(result.text.size(), (static_cast<double>(strip) + 0.5) / static_cast<double>(shape[1]) * full / width);
@@ -141,40 +144,39 @@ FoundText readLine(Model& reader, const std::vector<std::string>& alphabet, cons
 
 }  // namespace
 
-std::vector<std::pair<size_t, std::string>> wordsOf(const std::string& text) {
+std::vector<std::pair<size_t, std::string>> wordsOf(const std::string& text, const char* separators) {
     std::vector<std::pair<size_t, std::string>> result;
-    for (size_t at = 0; (at = text.find_first_not_of(' ', at)) != std::string::npos;) {
-        const size_t end = std::min(text.find(' ', at), text.size());
+    for (size_t at = 0; (at = text.find_first_not_of(separators, at)) != std::string::npos;) {
+        const size_t end = std::min(text.find_first_of(separators, at), text.size());
         result.emplace_back(at, text.substr(at, end - at));
         at = end;
     }
     return result;
 }
 
-void readTexts(const ModelLoader& load, const std::vector<cv::Mat>& images, const std::function<bool(size_t, const Corners&)>& isWanted, const std::function<void(size_t, FoundText)>& onFound) {
+void TextReader::read(const std::vector<cv::Mat>& images, const std::function<bool(size_t, const Corners&)>& isWanted, const std::function<void(size_t, FoundText)>& onFound) {
+    if (!finder) finder.emplace(load("text_finder"));
     std::vector<std::vector<Corners>> lines;
-    {
-        Model finder = load("text_finder");
-        for (const auto& image : images) lines.push_back(findLines(finder, image));
-    }
-    if (std::all_of(lines.begin(), lines.end(), [](const auto& found) { return found.empty(); })) return;
-    Model reader = load("text_reader");
-    const auto alphabet = alphabetOf(reader);
+    for (const auto& image : images) lines.push_back(findLines(*finder, image));
     for (size_t i = 0; i < images.size(); i++) {
         for (const auto& corners : lines[i]) {
             if (!isWanted(i, corners)) continue;
             const cv::Mat line = cutOut(images[i], corners);
             if (line.empty()) continue;
-            FoundText found = readLine(reader, alphabet, line);
+            if (!reader) {
+                reader.emplace(load("text_reader"));
+                alphabet = alphabetOf(*reader);
+            }
+            FoundText found = readLine(*reader, alphabet, line);
             found.corners = corners;
             if (!found.text.empty()) onFound(i, std::move(found));
         }
     }
 }
 
-std::vector<FoundText> readText(const ModelLoader& load, const cv::Mat& image) {
+std::vector<FoundText> TextReader::read(const cv::Mat& image) {
     std::vector<FoundText> result;
-    readTexts(load, {image}, [](size_t, const Corners&) { return true; }, [&](size_t, FoundText found) { result.push_back(std::move(found)); });
+    read({image}, [](size_t, const Corners&) { return true; }, [&](size_t, FoundText found) { result.push_back(std::move(found)); });
     return result;
 }
 

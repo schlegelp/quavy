@@ -39,6 +39,8 @@ struct Symbol {
     int page = 0;
     /** Counts the rows of staves, over all pages. */
     int system = -1;
+    /** The number of its staff, counted over all pages. The two staves of a grand staff count as one. */
+    int staffNumber = -1;
 
     bool is(const char* prefix) const { return rhythm.starts_with(prefix); }
     bool isTimed() const { return is("note") || is("rest"); }

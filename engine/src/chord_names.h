@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-#include "model.h"
+#include "text.h"
 #include "quavy/engine.h"
 
 namespace quavy {
@@ -40,7 +40,7 @@ struct PrintedChord {
 std::optional<ChordName> parseChordName(const std::string& text);
 
 /** The names above the top staff of each system, with their places in the picture of the page. */
-std::vector<std::vector<PrintedChord>> readChordNames(const ModelLoader& load, const cv::Mat& page, const std::vector<System>& systems);
+std::vector<std::vector<PrintedChord>> readChordNames(TextReader& reader, const cv::Mat& page, const std::vector<System>& systems);
 
 /** Looks at all names of a piece, in their order. Removes what is something else, and understands German names, in which B is H. */
 void checkChordNames(std::vector<PrintedChord>& names);

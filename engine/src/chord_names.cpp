@@ -79,7 +79,7 @@ double middleOf(const Corners& c) { return (c[0].y + c[2].y) / 2; }
 double heightOf(const Corners& c) { return c[3].y - c[0].y; }
 
 int lettersIn(const std::string& text) {
-    return static_cast<int>(std::count_if(text.begin(), text.end(), [](unsigned char c) { return std::isalpha(c) || c >= 0x80; }));
+    return static_cast<int>(std::count_if(text.begin(), text.end(), isLetter));
 }
 
 struct Word {
@@ -149,7 +149,7 @@ std::optional<ChordName> parseChordName(const std::string& printed) {
 namespace {
 
 /** Adds the names that can be read at one size, in pixels per space of the staff. "isThorough" also reads long lines of text that were cut in two. */
-void addNames(std::vector<std::vector<PrintedChord>>& result, const ModelLoader& load, const cv::Mat& page, const std::vector<System>& systems, double size, bool isThorough) {
+void addNames(std::vector<std::vector<PrintedChord>>& result, TextReader& reader, const cv::Mat& page, const std::vector<System>& systems, double size, bool isThorough) {
     // High notes push the names up, but rarely further than this, in spaces of the staff.
     constexpr double most = 8, largest = 4;
     // It needs memory for every pixel, so it gets the enlarged strip in pieces. They overlap by more than most names.
@@ -174,12 +174,7 @@ void addNames(std::vector<std::vector<PrintedChord>>& result, const ModelLoader&
         const Staff& staff = systems[i].staves.front();
         const double unit = staff.unit;
         double room = most * unit;
-        if (i > 0) {
-            const auto above = lineAlong(systems[i - 1].staves.back(), page.cols, bottomLine(systems[i - 1].staves.back())), here = lineAlong(staff, page.cols, 0);
-            std::vector<double> gaps;
-            for (size_t x = 0; x < here.size(); x++) gaps.push_back(here[x] - above[x]);
-            room = std::min(room, median(gaps));
-        }
+        if (i > 0) room = std::min(room, roomBetween(systems[i - 1].staves.back(), staff, page.cols));
         Row& row = rows.emplace_back();
         row.strip = cutAbove(page, staff, static_cast<int>(room + unit));
         if (row.strip.image.empty()) continue;
@@ -221,7 +216,7 @@ void addNames(std::vector<std::vector<PrintedChord>>& result, const ModelLoader&
             }
             return std::none_of(strips[system].begin(), strips[system].end(), [&](const FoundText& o) { return std::abs(middleOf(o.corners) - middleOf(own)) < heightOf(own) / 2 && o.corners[0].x < own[1].x && o.corners[1].x > own[0].x; });
         };
-        readTexts(load, pictures, isNew, [&](size_t p, FoundText found) {
+        reader.read(pictures, isNew, [&](size_t p, FoundText found) {
             found.corners = onStrip(p, found.corners);
             strips[pieces[p].system].push_back(std::move(found));
         });
@@ -256,13 +251,13 @@ void addNames(std::vector<std::vector<PrintedChord>>& result, const ModelLoader&
 
 }  // namespace
 
-std::vector<std::vector<PrintedChord>> readChordNames(const ModelLoader& load, const cv::Mat& page, const std::vector<System>& systems) {
+std::vector<std::vector<PrintedChord>> readChordNames(TextReader& reader, const cv::Mat& page, const std::vector<System>& systems) {
     std::vector<std::vector<PrintedChord>> result(systems.size());
     // The model finds single letters best at these sizes. Each misses a few that the other one finds.
-    addNames(result, load, page, systems, 75, false);
+    addNames(result, reader, page, systems, 75, false);
     // Most pages have no names at all.
     if (std::all_of(result.begin(), result.end(), [](const auto& row) { return row.empty(); })) return result;
-    addNames(result, load, page, systems, 55, true);
+    addNames(result, reader, page, systems, 55, true);
     for (auto& row : result) sortBy(row, [](const PrintedChord& c) { return c.x; });
     return result;
 }

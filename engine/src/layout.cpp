@@ -441,6 +441,7 @@ private:
         if (s.onPhoto) note.onPhoto = cv::Point(roundEven(s.onPhoto->x), roundEven(s.onPhoto->y));
         note.page = s.page;
         note.system = s.system;
+        note.staffNumber = s.staffNumber;
         return note;
     }
 

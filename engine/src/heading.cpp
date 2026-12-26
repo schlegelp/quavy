@@ -20,7 +20,7 @@ std::string quoted(const std::string& text) {
 
 }  // namespace
 
-Heading readHeading(const ModelLoader& load, const Page& page) {
+Heading readHeading(TextReader& reader, const Page& page) {
     if (page.systems.empty()) return {};
     const Staff& staff = page.systems.front().staves.front();
     const double unit = staff.unit;
@@ -30,7 +30,7 @@ Heading readHeading(const ModelLoader& load, const Page& page) {
 
     Heading heading;
     heading.width = (staff.maxX - staff.minX) / unit;
-    for (auto& found : readText(load, strip.image)) {
+    for (auto& found : reader.read(strip.image)) {
         const auto& c = found.corners;
         TextLine text;
         text.text = std::move(found.text);

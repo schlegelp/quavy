@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <opencv2/imgproc.hpp>
+#include <optional>
 #include <stdexcept>
 
 #include "chord_names.h"
@@ -107,7 +108,8 @@ Page Engine::findStaves(cv::Mat photo, bool strings) {
 }
 
 Heading Engine::readHeading(const Page& page) {
-    return quavy::readHeading([&](const char* name) { return models->load(name); }, page);
+    TextReader reader([&](const char* name) { return models->load(name); });
+    return quavy::readHeading(reader, page);
 }
 
 std::string Engine::read(const std::vector<Page>& pages, const Progress& progress, Trace* trace, bool withText) {
@@ -122,28 +124,31 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
     // For each page and system, and before the other models need the memory.
     std::vector<std::vector<std::vector<PrintedChord>>> names(pages.size());
     std::vector<Syllable> syllables;
-    const auto load = [&](const char* name) { return models->load(name); };
+    std::optional<TextReader> reader([&](const char* name) { return models->load(name); });
+    int staffCount = 0;
     for (size_t i = 0; withText && i < pages.size(); i++) {
+        const Page& page = pages[i];
         // It shows nothing new, but the user may have cancelled.
         if (progress) progress(0);
         try {
-            names[i] = readChordNames(load, pages[i].image, systems[i]);
+            names[i] = readChordNames(*reader, page.image, systems[i]);
         } catch (const std::exception&) {
             // The music can be read without them.
         }
         if (progress) progress(0);
         try {
-            for (Syllable s : readLyrics(load, pages[i].image, systems[i])) {
-                s.x = s.x * pages[i].scaleX + pages[i].cropOrigin.x;
-                s.left = s.left * pages[i].scaleX + pages[i].cropOrigin.x;
-                s.staffY = s.staffY * pages[i].scaleY + pages[i].cropOrigin.y;
-                s.unit *= pages[i].scaleX;
-                s.page = static_cast<int>(i);
+            for (Syllable s : readLyrics(*reader, page.image, systems[i])) {
+                s.x = page.photoX(s.x);
+                s.left = page.photoX(s.left);
+                s.unit *= page.scaleX;
+                s.staffNumber += staffCount;
                 syllables.push_back(std::move(s));
             }
         } catch (const std::exception&) {
         }
+        for (const auto& s : systems[i]) staffCount += static_cast<int>(s.staves.size());
     }
+    reader.reset();
     std::vector<PrintedChord> chords;
     int rows = 0;
 
@@ -159,14 +164,16 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
             above.resize(above.size() + systems[i][s].staves.size() - 1);
         }
         size_t staves = 0;
+        const auto firstStaff = static_cast<int>(done);
         int last = rows - 1;
         read.push_back(readParts(systems[i], [&](const Staff& staff, const std::vector<System>& all, size_t row) {
             last = rows + static_cast<int>(row);
-            if (const size_t n = staves++; n < above.size()) {
+            const size_t n = staves++;
+            if (n < above.size()) {
                 for (auto& chord : above[n]) {
-                    chord.x = chord.x * page.scaleX + page.cropOrigin.x;
-                    chord.left = chord.left * page.scaleX + page.cropOrigin.x;
-                    chord.right = chord.right * page.scaleX + page.cropOrigin.x;
+                    chord.x = page.photoX(chord.x);
+                    chord.left = page.photoX(chord.left);
+                    chord.right = page.photoX(chord.right);
                     chord.unit *= page.scaleX;
                     chord.system = last;
                     chords.push_back(std::move(chord));
@@ -179,9 +186,10 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
             for (auto& s : symbols) {
                 if (!s.place || s.is("chord")) continue;
                 const cv::Point2d p = image.toPage(*s.place);
-                s.onPhoto = {p.x * page.scaleX + page.cropOrigin.x, p.y * page.scaleY + page.cropOrigin.y};
+                s.onPhoto = {page.photoX(p.x), page.photoY(p.y)};
                 s.page = static_cast<int>(i);
                 s.system = last;
+                s.staffNumber = firstStaff + static_cast<int>(n);
             }
             if (trace) {
                 trace->staffImages.push_back(image.image);

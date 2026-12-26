@@ -57,6 +57,10 @@ struct Page {
     double scaleX = 1, scaleY = 1;
     /** From top to bottom. Empty when no staff was found. */
     std::vector<System> systems;
+
+    /** From places in the image to places on the photo. */
+    double photoX(double x) const { return x * scaleX + cropOrigin.x; }
+    double photoY(double y) const { return y * scaleY + cropOrigin.y; }
 };
 
 /** A line of text. Positions count in distances between two staff lines, from the left end of the top line of the first staff. */

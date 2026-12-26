@@ -6,14 +6,14 @@
 
 namespace quavy {
 
-std::vector<double> lineAlong(const Staff& staff, int columns, size_t line) {
+std::vector<double> lineAlong(const Staff& staff, int columns, bool top) {
     const auto& grid = staff.grid;
     const auto count = static_cast<std::ptrdiff_t>(grid.size());
     std::vector<double> smooth;
     for (std::ptrdiff_t i = 0; i < count; i++) {
         const std::ptrdiff_t reach = std::min({std::ptrdiff_t(2), i, count - 1 - i});
         double sum = 0;
-        for (std::ptrdiff_t k = i - reach; k <= i + reach; k++) sum += grid[static_cast<size_t>(k)].y[line];
+        for (std::ptrdiff_t k = i - reach; k <= i + reach; k++) sum += top ? grid[static_cast<size_t>(k)].y.front() : grid[static_cast<size_t>(k)].y.back();
         smooth.push_back(sum / static_cast<double>(2 * reach + 1));
     }
     const size_t last = grid.size() - 1, part = std::min(last, std::max<size_t>(1, grid.size() / 10));
@@ -30,10 +30,18 @@ std::vector<double> lineAlong(const Staff& staff, int columns, size_t line) {
     return result;
 }
 
+double roomBetween(const Staff& upper, const Staff& lower, int columns) {
+    const auto above = lineAlong(upper, columns, false), below = lineAlong(lower, columns, true);
+    std::vector<double> gaps;
+    for (size_t x = 0; x < below.size(); x++) gaps.push_back(below[x] - above[x]);
+    return median(gaps);
+}
+
 namespace {
 
 /** The rows from "top" to "bottom", counted from the page's first one where the line is at its usual height. */
-Strip straighten(const cv::Mat& page, const std::vector<double>& line, double level, int top, int bottom) {
+Strip straighten(const cv::Mat& page, const std::vector<double>& line, double level, double unit, int top, int bottom) {
+    if (bottom - top < 2 * unit) return {};
     // On a curled page the text bends like the staff next to it, so this straightens both.
     cv::Mat across(bottom - top, page.cols, CV_32F), down(across.size(), CV_32F);
     for (int y = 0; y < across.rows; y++) {
@@ -49,21 +57,20 @@ Strip straighten(const cv::Mat& page, const std::vector<double>& line, double le
 
 }  // namespace
 
-Strip cutBelow(const cv::Mat& page, const std::vector<double>& line, double unit, int height) {
+Strip cutBelow(const cv::Mat& page, const Staff& staff, int height) {
+    const auto line = lineAlong(staff, page.cols, false);
     const double level = median(line);
-    const int top = std::max(0, static_cast<int>(level - unit / 2)), bottom = std::min(page.rows, top + height);
-    if (bottom - top < 2 * unit) return {};
-    return straighten(page, line, level, top, bottom);
+    const int top = std::max(0, static_cast<int>(level - staff.unit / 2)), bottom = std::min(page.rows, top + height);
+    return straighten(page, line, level, staff.unit, top, bottom);
 }
 
 Strip cutAbove(const cv::Mat& page, const Staff& staff, int height) {
     const double unit = staff.unit;
     if (unit <= 0) return {};
-    const auto line = lineAlong(staff, page.cols, 0);
+    const auto line = lineAlong(staff, page.cols, true);
     const double level = median(line);
     const int bottom = std::min(page.rows, static_cast<int>(level + unit)), top = std::max(0, bottom - height);
-    if (bottom - top < 2 * unit) return {};
-    return straighten(page, line, level, top, bottom);
+    return straighten(page, line, level, unit, top, bottom);
 }
 
 }  // namespace quavy

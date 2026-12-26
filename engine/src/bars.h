@@ -55,6 +55,8 @@ struct Note {
     int page = 0;
     /** As in PrintedChord. */
     int system = -1;
+    /** As in Symbol. */
+    int staffNumber = -1;
 
     int end() const { return start + duration.value_or(0); }
     bool isRest() const { return !pitch; }

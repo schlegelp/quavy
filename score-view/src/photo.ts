@@ -28,11 +28,8 @@ const box = (points: PhotoPoint[]): Box => ({
 
 /** Finds a bar on the photo, from the places of its notes and of those around it. */
 export function findOnPhoto(score: Correction, bar: number): Region | null {
-    let first = bar;
-    while (first > 0 && !score.startsNewLine(first)) first--;
-    let end = bar + 1;
-    while (end < score.count && !score.startsNewLine(end)) end++;
-    const bars = Array.from({ length: end - first }, (_, i) => score.notes(first + i));
+    const line = score.barsInLine(bar);
+    const bars = line.map(b => score.notes(b));
     const lineNotes = bars.flat().filter(n => n.photo);
     if (!lineNotes.length) return null;
     const { page } = lineNotes[0].photo!;
@@ -44,7 +41,7 @@ export function findOnPhoto(score: Correction, bar: number): Region | null {
     const all = box(pointsOf(lineNotes));
     const gap = upper.length && lower.length ? Math.max(40, Math.abs(middle(lower) - middle(upper))) : Math.max(120, (all.right - all.left) / 12);
 
-    const here = bar - first;
+    const here = line.indexOf(bar);
     const own = pointsOf(bars[here]);
     const before = pointsOf(bars.slice(0, here).flat());
     const after = pointsOf(bars.slice(here + 1).flat());

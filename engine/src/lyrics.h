@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-#include "model.h"
 #include "quavy/engine.h"
+#include "text.h"
 
 namespace quavy {
 
@@ -14,20 +14,17 @@ struct Syllable {
     std::string text;
     /** Counted from 1. */
     int verse = 1;
-    /** Whether the word began before, and whether it goes on after this syllable. */
-    bool continues = false, goesOn = false;
+    /** Whether the word goes on after this syllable. */
+    bool goesOn = false;
     /** Its middle, and the middle of its first letter. */
     double x = 0, left = 0;
     /** The distance between two staff lines there. */
     double unit = 1;
-    /** The middle of the staff above it. */
-    double staffY = 0;
-    int page = 0;
-    /** Syllables with the same number stand below the same staff. */
-    int row = 0;
+    /** The staff above it, as in Symbol, and which of its hands: 1 or 2. */
+    int staffNumber = 0, hand = 1;
 };
 
-/** The words below each staff that can have some, from left to right and one verse after the other. All places are in the picture of the page. */
-std::vector<Syllable> readLyrics(const ModelLoader& load, const cv::Mat& page, const std::vector<System>& systems);
+/** The words below each staff that can have some, from left to right and one verse after the other. All places are in the picture of the page, and staves are counted from its first one. */
+std::vector<Syllable> readLyrics(TextReader& reader, const cv::Mat& page, const std::vector<System>& systems);
 
 }  // namespace quavy

@@ -4,8 +4,8 @@ import { applyLook, hideNameRests, loadButtonFont, makeSettings, setStartTempo, 
 import { type Length, QUARTER } from './bar';
 import { handName } from './check';
 import { placeAllNames } from './chords';
-import { Correction, isSame, type NoteInfo, type Place, type Slot } from './correct';
-import { LYRIC_END, syllablesIn } from './lyrics';
+import { Correction, isSame, type NoteInfo, type Place, type Slot, type SlotPlace, type StaffPlace } from './correct';
+import { isLyric, syllablesIn, wordText } from './lyrics';
 import type { LookState, ToView } from './messages';
 import { type ChordName, nameKinds, nameText, noChord, toneText, type Tone } from './names';
 import { $, send } from './page';
@@ -21,6 +21,13 @@ const timeSelect = $<HTMLSelectElement>('e-time');
 const seek = $<HTMLInputElement>('e-seek');
 const buttons = [...$('e-note-tools').querySelectorAll('button')];
 
+interface Box {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
+
 let score: Correction;
 let bar = 0;
 let notes: NoteInfo[] = [];
@@ -31,7 +38,7 @@ let time = 0;
 let times: number[] = [];
 let names: { at: number; name: ChordName }[] = [];
 /** For the lyrics: the staff, the notes of the bar that can have words, the chosen one, and the verse. */
-let staff = { part: 0, staff: 1 };
+let staff: StaffPlace = { part: 0, staff: 1 };
 let slots: Slot[] = [];
 let slot = 0;
 let verse = 1;
@@ -42,7 +49,7 @@ let isWide = false;
 /** The photo that was asked for last, with its picture once it has arrived. Only one is kept, because they are large. */
 let photo: { page: number; picture: Picture | null } | null = null;
 /** Where each note was drawn, before shrinking. */
-let drawn: { place: Place; x: number; y: number; w: number; h: number }[] = [];
+let drawn: ({ place: Place } & Box)[] = [];
 let scale = 1;
 /** Where each time of the bar is, on the screen before shrinking and on the photo. The times are in the units of QUARTER. */
 let [columns, photoColumns]: { at: number; x: number }[][] = [[], []];
@@ -213,8 +220,10 @@ function showClefs(staves: { part: number; staff: number; clef: string }[]) {
 const nameAt = (at: number) => names.find(n => n.at === at)?.name ?? null;
 const setName = (name: ChordName | null) => change(() => score.setName(bar, time, name));
 
-function radio(text: string, label: string, isChosen: boolean, onPress: () => void): HTMLButtonElement {
+/** "below" is a small text under the other one. */
+function radio(text: string, label: string, isChosen: boolean, onPress: () => void, below?: string): HTMLButtonElement {
     const button = Object.assign(document.createElement('button'), { textContent: text, role: 'radio', ariaChecked: String(isChosen), ariaLabel: label });
+    if (below) button.append(Object.assign(document.createElement('small'), { textContent: below }));
     button.addEventListener('click', onPress);
     return button;
 }
@@ -238,9 +247,7 @@ function showNameTools() {
         times.map(at => {
             const own = nameAt(at);
             const number = `${Math.floor(at / beat) + 1}${at % beat ? '+' : ''}`;
-            const button = radio(own ? nameText(own) : '·', `Beat ${number}: ${own ? nameText(own) : 'nothing'}`, at === time, () => selectTime(at));
-            button.append(Object.assign(document.createElement('small'), { textContent: number }));
-            return button;
+            return radio(own ? nameText(own) : '·', `Beat ${number}: ${own ? nameText(own) : 'nothing'}`, at === time, () => selectTime(at), number);
         })
     );
     for (const button of rootButtons) {
@@ -332,7 +339,7 @@ function timeNear(x: number, all: typeof columns): number {
 }
 
 /** alphaTab does not tell where it drew names and words, so look for their texts. */
-function textBoxes(isWanted: (text: string) => boolean) {
+function textBoxes(isWanted: (text: string) => boolean): Box[] {
     const origin = scoreEl.getBoundingClientRect();
     return [...scoreEl.querySelectorAll('text')].flatMap(el => {
         if (!isWanted(el.textContent ?? '')) return [];
@@ -342,7 +349,7 @@ function textBoxes(isWanted: (text: string) => boolean) {
 }
 
 /** Those of the top part come first. */
-function nameBox(at: number): { x: number; y: number; w: number; h: number } | null {
+function nameBox(at: number): Box | null {
     const name = nameAt(at);
     const column = columnOf(at, columns);
     if (!name || column === null) return null;
@@ -363,14 +370,11 @@ function showWordTools() {
     fill(
         'e-slots',
         slots.map((s, i) => {
-            const own = wordAt(i);
-            const text = own ? own.text + (own.goesOn ? '-' : '') : '·';
-            const button = radio(text, `${s.step ? `Note ${s.step}` : 'Rest'}: ${own ? text : 'nothing'}`, i === slot, () => selectSlot(i));
-            button.append(Object.assign(document.createElement('small'), { textContent: s.step ?? 'rest' }));
-            return button;
+            const text = wordText(wordAt(i));
+            return radio(text || '·', `${s.step ? `Note ${s.step}` : 'Rest'}: ${text || 'nothing'}`, i === slot, () => selectSlot(i), s.step ?? 'rest');
         })
     );
-    wordField.value = typed = shownWord = word ? word.text + (word.goesOn ? '-' : '') : '';
+    wordField.value = typed = wordText(word);
     wordField.placeholder = slots.length ? 'Type words' : 'No notes in this bar';
     wordField.disabled = !slots.length;
     const count = Math.max(score.verses, verse);
@@ -388,18 +392,15 @@ function selectSlot(index: number) {
     drawPhoto();
 }
 
-function goToSlot(to: { bar: number; index: number }) {
-    if (to.bar === bar) selectSlot(to.index);
-    else if (to.bar < score.count) {
-        showBar(to.bar);
-        selectSlot(to.index);
-    }
+function goToSlot(to: SlotPlace) {
+    if (to.bar !== bar) showBar(to.bar);
+    selectSlot(to.index);
 }
 
-/** What was in the field after the last change, and before the first one. */
-let [typed, shownWord] = ['', ''];
+/** What was in the field after the last change. */
+let typed = '';
 /** Left the field without going on, so this still has to be written. */
-let unwritten: { bar: number; index: number; text: string } | null = null;
+let unwritten: (SlotPlace & { text: string }) | null = null;
 let writeTimer = 0;
 
 function writeUnwritten() {
@@ -412,14 +413,9 @@ function writeUnwritten() {
 /** Writes what is in the field if it is new, and goes on to the next note. */
 function writeAndGoOn(isNew: boolean) {
     const words = syllablesIn(wordField.value);
-    const here = { bar, index: slot };
-    let to = score.nextSlot(here, staff, verse) ?? here;
-    if (isNew) {
-        change(() => {
-            const after = score.setWords(bar, slot, staff, verse, words);
-            if (words.length) to = after;
-        });
-    }
+    let to: SlotPlace = { bar, index: slot };
+    if (isNew) change(() => void (to = score.setWords(bar, slot, staff, verse, words)));
+    else to = score.nextSlot(to, staff, verse) ?? to;
     goToSlot(to);
     // What is typed next takes the place of a word that is there.
     wordField.select();
@@ -432,14 +428,14 @@ wordField.addEventListener('input', () => {
     const isOnlyEnd = /^[\s-]+$/.test(value);
     const goesOn = isOnlyEnd || (isEnd.test(value) && !isEnd.test(typed) && value.length > typed.length) || syllablesIn(value).length > Math.max(1, syllablesIn(typed).length);
     // In place of the whole word, a space skips it. After the word was deleted, there is nothing left to keep.
-    const isSkipped = isOnlyEnd && typed === shownWord;
+    const isSkipped = isOnlyEnd && typed === wordText(wordAt(slot));
     typed = value;
     if (goesOn) writeAndGoOn(!isSkipped);
 });
 wordField.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    writeAndGoOn(wordField.value !== shownWord);
+    writeAndGoOn(wordField.value !== wordText(wordAt(slot)));
 });
 const showTyping = (isTyping: boolean) => {
     $('editor').classList.toggle('typing', isTyping);
@@ -454,7 +450,7 @@ wordField.addEventListener('focus', () => {
 wordField.addEventListener('blur', () => {
     // The tools must not move away below the finger that taps one of them.
     typingTimer = window.setTimeout(() => showTyping(false), 250);
-    if (wordField.value.trim() === shownWord) return;
+    if (wordField.value.trim() === wordText(wordAt(slot))) return;
     unwritten = { bar, index: slot, text: wordField.value };
     writeTimer = window.setTimeout(writeUnwritten, 300);
 });
@@ -466,7 +462,7 @@ verseSelect.addEventListener('change', () => {
 });
 for (const [id, by] of [['e-words-earlier', -1], ['e-words-later', 1]] as const) {
     $(id).addEventListener('click', () => {
-        let to: { bar: number; index: number } | null = null;
+        let to: SlotPlace | null = null;
         if (change(() => (to = score.moveWords(bar, slot, staff, verse, by)))) goToSlot(to!);
         else hint(by < 0 ? 'The note before has a word already, or there is none.' : 'There is no free note in this bar or the next.');
     });
@@ -474,13 +470,13 @@ for (const [id, by] of [['e-words-earlier', -1], ['e-words-later', 1]] as const)
 $('e-remove-word').addEventListener('click', () => change(() => void score.setWords(bar, slot, staff, verse, [])));
 
 /** Where a word was drawn. Those of one note stand below each other. */
-function wordBox(index: number): { x: number; y: number; w: number; h: number } | null {
+function wordBox(index: number, ofVerse = verse): Box | null {
     const found = slots[index];
     const column = found && columnOf(found.start, columns);
-    if (!found?.words.has(verse) || column === null) return null;
-    const own = textBoxes(text => text.endsWith(LYRIC_END)).filter(box => Math.abs(box.x + box.w / 2 - column) < box.w / 2 + 12);
+    if (!found?.words.has(ofVerse) || column === null) return null;
+    const own = textBoxes(isLyric).filter(box => Math.abs(box.x + box.w / 2 - column) < box.w / 2 + 12);
     const rows = own.sort((a, b) => a.y - b.y);
-    return rows[verse - 1] ?? null;
+    return rows[ofVerse - 1] ?? null;
 }
 
 // ------------------------------------------------------- Notes on the screen
@@ -565,7 +561,7 @@ stage.addEventListener('click', e => {
     const near = drawn.filter(d => Math.abs(d.x + d.w / 2 - x) < 24).map(d => d.y);
     // Above the staff, and above any high notes there.
     const isAbove = y < Math.min(staffTop, ...near) - 8;
-    const isWord = textBoxes(text => text.endsWith(LYRIC_END)).some(b => x > b.x - 4 && x < b.x + b.w + 4 && y > b.y - 2 && y < b.y + b.h + 2);
+    const isWord = textBoxes(isLyric).some(b => x > b.x - 4 && x < b.x + b.w + 4 && y > b.y - 2 && y < b.y + b.h + 2);
     if (isAbove && mode !== 'names') showMode('names');
     else if (isWord && mode !== 'words') showMode('words');
     if (mode === 'names') selectTime(timeNear(x, columns));
@@ -584,10 +580,7 @@ function selectWord(x: number, y: number) {
     // Another verse may have been tapped.
     const own = [...(slots[index]?.words.keys() ?? [])];
     const tapped = own.find(v => {
-        const before = verse;
-        verse = v;
-        const box = wordBox(index);
-        verse = before;
+        const box = wordBox(index, v);
         return box && y > box.y - 2 && y < box.y + box.h + 2;
     });
     if (tapped) verse = tapped;
@@ -745,10 +738,17 @@ $('e-problems').addEventListener('click', () => {
     if (all.length) showBar(all.find(b => b > bar) ?? all[0]);
 });
 $('e-fine').addEventListener('click', () => change(() => score.markChecked(bar)));
+
+/** What can be corrected besides the notes: the button, the mode, its tools and the text of the button. */
+const otherModes = [
+    ['e-names', 'names', 'e-name-tools', 'Chords'],
+    ['e-words', 'words', 'e-word-tools', 'Lyrics'],
+    ['e-signs', 'signs', 'e-bar-tools', 'Clef…']
+] as const;
 function showMode(next: typeof mode) {
     mode = next;
     $('e-note-tools').hidden = mode !== 'notes';
-    for (const [id, own, tools, label] of [['e-names', 'names', 'e-name-tools', 'Chords'], ['e-words', 'words', 'e-word-tools', 'Lyrics'], ['e-signs', 'signs', 'e-bar-tools', 'Clef…']] as const) {
+    for (const [id, own, tools, label] of otherModes) {
         $(tools).hidden = mode !== own;
         $(id).setAttribute('aria-pressed', String(mode === own));
         $(id).textContent = mode === own ? 'Notes' : label;
@@ -759,9 +759,7 @@ function showMode(next: typeof mode) {
     fitSheet();
     drawPhoto();
 }
-$('e-names').addEventListener('click', () => showMode(mode === 'names' ? 'notes' : 'names'));
-$('e-words').addEventListener('click', () => showMode(mode === 'words' ? 'notes' : 'words'));
-$('e-signs').addEventListener('click', () => showMode(mode === 'signs' ? 'notes' : 'signs'));
+for (const [id, own] of otherModes) $(id).addEventListener('click', () => showMode(mode === own ? 'notes' : own));
 $('e-flatter').addEventListener('click', () => change(() => score.setKey(bar, score.signs(bar).fifths - 1)));
 $('e-sharper').addEventListener('click', () => change(() => score.setKey(bar, score.signs(bar).fifths + 1)));
 for (const time of ['2/4', '3/4', '4/4', '2/2', '3/8', '6/8', '9/8', '12/8', '5/4', '6/4']) timeSelect.add(new Option(time));

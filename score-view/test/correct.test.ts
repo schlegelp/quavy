@@ -5,7 +5,7 @@ import * as alphaTab from '@coderline/alphatab';
 import { QUARTER } from '../src/bar';
 import { placeAllNames } from '../src/chords';
 import { Correction, type Place } from '../src/correct';
-import { syllablesIn } from '../src/lyrics';
+import { syllablesIn, wordText } from '../src/lyrics';
 import { readMusicXml } from '../src/musicxml';
 import { nameKinds, nameText } from '../src/names';
 import { unfold } from '../src/unfold';
@@ -546,7 +546,7 @@ describe('lyrics', () => {
     /** All words of a verse: the text with its hyphen and what the file says, for each note of each bar. */
     const sung = (c: Correction, verse = 1) =>
         Array.from({ length: c.count }, (_, b) =>
-            c.slots(b, first).map(s => (s.words.has(verse) ? s.words.get(verse)!.text + (s.words.get(verse)!.goesOn ? '-' : '') : s.step ? '.' : 'r')).join(' ')
+            c.slots(b, first).map(s => (wordText(s.words.get(verse)) || (s.step ? '.' : 'r'))).join(' ')
         ).join(' | ');
     const syllabic = (c: Correction) => [...new DOMParser().parseFromString(c.toXml(), 'application/xml').getElementsByTagName('syllabic')].map(s => s.textContent![0]).join('');
     const type = (c: Correction, bar: number, index: number, text: string, verse = 1) => c.setWords(bar, index, first, verse, syllablesIn(text));
@@ -573,7 +573,7 @@ describe('lyrics', () => {
     });
     it('changes nothing if the word stays the same', () => {
         const c = score(bar('C4/4 D4/4', undefined, header()));
-        expect(type(c, 0, 0, '')).toEqual({ bar: 0, index: 0 });
+        expect(type(c, 0, 0, '')).toEqual({ bar: 0, index: 1 });
         expect(c.canUndo).toBe(false);
         type(c, 0, 0, 'one');
         type(c, 0, 0, 'one');
@@ -596,7 +596,7 @@ describe('lyrics', () => {
         expect(c.moveWords(1, 0, first, 1, -1)).toEqual({ bar: 0, index: 1 });
         expect(sung(c)).toBe('a b- | c d .');
         expect(c.moveWords(0, 1, first, 1, -1)).toBeNull();
-        expect(syllabic(c)).toBe('sbes'.slice(0, 4));
+        expect(syllabic(c)).toBe('sbes');
     });
     it('finds the next note, over rests and into the next bars', () => {
         const c = score(bar('C4/4 r/4', undefined, header()), bar('r/4 D4/4'), bar('r/8'));
@@ -613,6 +613,13 @@ describe('lyrics', () => {
         c.toggleTie(0, at(0));
         expect(c.moveWords(0, 1, first, 1, 1)).toEqual({ bar: 0, index: 1 });
         expect(sung(c)).toBe('. a');
+    });
+    it('goes on to the right note after a held note left the list', () => {
+        const c = score(bar('C4/4 C4/2 D4/2', undefined, header()));
+        type(c, 0, 0, 'a b c');
+        c.toggleTie(0, at(0));
+        expect(type(c, 0, 1, '')).toEqual({ bar: 0, index: 1 });
+        expect(sung(c)).toBe('a c');
     });
     it('prefers a rest with words to a note of another voice without any', () => {
         const two = bar('r/8', undefined, header()).replace('</note>', '<lyric number="1"><text>Hey!</text></lyric></note>').replace(backup, backup + voice('C4/8', 2, 1) + backup);

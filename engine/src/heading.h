@@ -2,10 +2,10 @@
 #pragma once
 
 #include "quavy/engine.h"
-#include "model.h"
+#include "text.h"
 
 namespace quavy {
 
-Heading readHeading(const ModelLoader& load, const Page& page);
+Heading readHeading(TextReader& reader, const Page& page);
 
 }  // namespace quavy

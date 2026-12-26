@@ -2,13 +2,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <opencv2/imgproc.hpp>
 #include <set>
 
 #include "chord_names.h"
 #include "maths.h"
+#include "repair.h"
 #include "strip.h"
-#include "text.h"
 
 namespace quavy {
 namespace {
@@ -17,8 +18,8 @@ namespace {
 struct Row {
     Strip strip;
     double unit = 1;
-    /** The middle of the staff. */
-    double staffY = 0;
+    /** As in Syllable. */
+    int staffNumber = 0, hand = 1;
     /** The columns of the page with the staff. */
     int start = 0, stop = 0;
     /** The last staff of a system. The names of chords for the next one can stand there too. */
@@ -34,56 +35,45 @@ struct Word {
 
 using Line = std::vector<Word>;
 
+/** A staff of five lines. */
+struct Single {
+    std::shared_ptr<const Staff> staff;
+    int number, hand;
+};
+
 /** The spaces below staves in which there can be words: between two staves of a system, or below a single one. */
 std::vector<Row> rowsOf(const cv::Mat& page, const std::vector<System>& systems) {
     // Three verses fit into this, in spaces of the staff.
     constexpr double most = 14;
-    std::vector<Row> rows;
-    /** "line" is the bottom line of the staff, and "next" the top line of the one below. */
-    const auto add = [&](const Staff& staff, size_t line, const std::vector<double>* next, bool isLast) {
-        const auto here = lineAlong(staff, page.cols, line);
-        // That of a grand staff counts the space between the hands too.
-        std::vector<double> units;
-        for (const auto& p : staff.grid) units.push_back((p.y[line] - p.y[line - 4]) / 4);
-        const double unit = median(units);
-        double room = most * unit;
-        if (next) {
-            std::vector<double> gaps;
-            for (size_t x = 0; x < here.size(); x++) gaps.push_back((*next)[x] - here[x]);
-            room = std::min(room, median(gaps));
+    std::vector<std::vector<Single>> singles;
+    int number = 0;
+    for (const auto& system : systems) {
+        auto& all = singles.emplace_back();
+        for (const auto& staff : system.staves) {
+            const auto hands = staff.grand ? split(staff) : std::vector{std::make_shared<const Staff>(staff)};
+            for (size_t h = 0; h < hands.size(); h++) all.push_back({hands[h], number, static_cast<int>(h) + 1});
+            number++;
         }
-        if (room < 3 * unit) return;
-        Row row;
-        row.unit = unit;
-        row.strip = cutBelow(page, here, unit, static_cast<int>(room + unit));
-        if (row.strip.image.empty()) return;
-        const auto first = lineAlong(staff, page.cols, line - 4);
-        row.staffY = (median(first) + median(here)) / 2;
-        row.start = std::max(0, static_cast<int>(staff.minX - unit));
-        row.stop = std::min(page.cols, static_cast<int>(staff.maxX + unit));
-        row.isLast = isLast;
-        rows.push_back(std::move(row));
-    };
-    for (size_t s = 0; s < systems.size(); s++) {
-        const auto& staves = systems[s].staves;
-        for (size_t i = 0; i < staves.size(); i++) {
-            const Staff& staff = staves[i];
-            // The ten lines of a grand staff are two staves of five.
-            if (bottomLine(staff) == 9) {
-                const auto lower = lineAlong(staff, page.cols, 5);
-                add(staff, 4, &lower, false);
-            }
-            const bool isLast = i + 1 == staves.size();
-            if (isLast && (staves.size() > 1 || bottomLine(staff) == 9)) continue;
-            const Staff* next = !isLast ? &staves[i + 1] : s + 1 < systems.size() ? &systems[s + 1].staves.front() : nullptr;
-            const auto nextLine = next ? lineAlong(*next, page.cols, 0) : std::vector<double>{};
-            add(staff, bottomLine(staff), next ? &nextLine : nullptr, isLast);
+    }
+    std::vector<Row> rows;
+    for (size_t s = 0; s < singles.size(); s++) {
+        for (size_t i = 0; i < singles[s].size(); i++) {
+            const Staff& staff = *singles[s][i].staff;
+            const bool isLast = i + 1 == singles[s].size();
+            if (isLast && i > 0) continue;
+            const Staff* next = !isLast ? singles[s][i + 1].staff.get() : s + 1 < singles.size() && !singles[s + 1].empty() ? singles[s + 1].front().staff.get() : nullptr;
+            const double unit = staff.unit, room = next ? std::min(most * unit, roomBetween(staff, *next, page.cols)) : most * unit;
+            if (room < 3 * unit) continue;
+            Row row{cutBelow(page, staff, static_cast<int>(room + unit)), unit, singles[s][i].number, singles[s][i].hand};
+            if (row.strip.image.empty()) continue;
+            row.start = std::max(0, static_cast<int>(staff.minX - unit));
+            row.stop = std::min(page.cols, static_cast<int>(staff.maxX + unit));
+            row.isLast = isLast;
+            rows.push_back(std::move(row));
         }
     }
     return rows;
 }
-
-bool isLetter(unsigned char c) { return std::isalpha(c) || c >= 0x80; }
 
 /** The model also knows Chinese, and sees its characters in some chords of notes. */
 bool isLatin(const std::string& text) {
@@ -113,27 +103,17 @@ void addWords(Line& to, const FoundText& found, double scale) {
     const auto& c = found.corners;
     const double left = c[0].x / scale, width = (c[1].x - c[0].x) / scale, middle = (c[0].y + c[3].y) / 2 / scale, slope = (c[1].y - c[0].y) / std::max(1.f, c[1].x - c[0].x);
     std::string text = found.text;
-    // One byte each, so that the places stay right.
-    const auto isBetween = [](char b) { return b == ' ' || b == '-' || b == '_'; };
+    // As many bytes, so that the places stay right.
     for (const char* dash : {"–", "—", "−"})
         for (size_t at; (at = text.find(dash)) != std::string::npos;) text.replace(at, 3, " - ");
-    for (size_t at = 0; at < text.size();) {
-        if (isBetween(text[at])) {
-            at++;
-            continue;
-        }
-        size_t end = at;
-        while (end < text.size() && !isBetween(text[end])) end++;
+    for (const auto& [at, whole] : wordsOf(text, " -_")) {
         // The number of a verse.
-        size_t first = at;
-        while (first < end && (std::isdigit(static_cast<unsigned char>(text[first])) || text[first] == '.' || text[first] == ',')) first++;
-        const std::string word = text.substr(first, end - first);
-        if (std::any_of(word.begin(), word.end(), [](char b) { return isLetter(static_cast<unsigned char>(b)); }) && std::none_of(word.begin(), word.end(), [](char b) { return std::isdigit(static_cast<unsigned char>(b)); }) && isLatin(word)) {
-            const double from = left + width * found.places[first], until = left + width * found.places[end - 1];
-            const size_t next = text.find_first_not_of(' ', end);
-            to.push_back({word, from, until, middle + slope * ((from + until) / 2 - left), next != std::string::npos && text[next] == '-'});
-        }
-        at = end;
+        const size_t first = std::min(whole.find_first_not_of("0123456789.,"), whole.size()), end = at + whole.size();
+        const std::string word = whole.substr(first);
+        if (std::none_of(word.begin(), word.end(), isLetter) || std::any_of(word.begin(), word.end(), [](unsigned char b) { return std::isdigit(b); }) || !isLatin(word)) continue;
+        const double from = left + width * found.places[at + first], until = left + width * found.places[end - 1];
+        const size_t next = text.find_first_not_of(' ', end);
+        to.push_back({word, from, until, middle + slope * ((from + until) / 2 - left), next != std::string::npos && text[next] == '-'});
     }
 }
 
@@ -203,111 +183,117 @@ void findHyphens(Line& line, const Row& row) {
     }
 }
 
+/** Leaves out what is no lyrics. */
+void keepLyrics(std::vector<Line>& lines, const Row& row) {
+    std::erase_if(lines, [&](Line& line) {
+        const auto isMost = [&](std::ptrdiff_t count) { return 2 * count >= static_cast<std::ptrdiff_t>(line.size()); };
+        const auto least = isMost(std::count_if(line.begin(), line.end(), [](const Word& w) { return meaningOf(w.text) != Meaning::Word; })) ? Meaning::Either : Meaning::Instruction;
+        std::erase_if(line, [&](const Word& w) { return meaningOf(w.text) >= least; });
+        const auto chords = std::count_if(line.begin(), line.end(), [](const Word& w) { return parseChordName(w.text).has_value(); });
+        // Stains and noteheads look like single letters.
+        size_t letters = 0;
+        for (const Word& w : line) letters += w.text.size();
+        return letters < 2 || (row.isLast && 2 * chords > static_cast<std::ptrdiff_t>(line.size()));
+    });
+}
+
 /** A part of a line without large gaps. */
 struct Stretch {
-    size_t line, first, last;
-    double y;
+    Line words;
+    /** Its middle, in spaces of the staff. */
+    double y = 0;
     int verse = 1;
 };
 
+/** From top to bottom. */
+std::vector<Stretch> stretchesOf(const std::vector<Line>& lines, const Row& row) {
+    std::vector<Stretch> result;
+    for (const Line& line : lines) {
+        for (size_t i = 0; i < line.size(); i++) {
+            if (i == 0 || line[i].left - line[i - 1].right > 8 * row.unit) result.emplace_back();
+            Stretch& s = result.back();
+            s.words.push_back(line[i]);
+            s.y += (line[i].y / row.unit - s.y) / static_cast<double>(s.words.size());
+        }
+    }
+    sortBy(result, [](const Stretch& s) { return s.y; });
+    return result;
+}
+
+void numberVerses(std::vector<Stretch>& stretches) {
+    const auto above = [&](const Stretch& s) {
+        const Stretch* closest = nullptr;
+        for (const auto& o : stretches)
+            if (o.y < s.y && o.words.front().left < s.words.back().right && o.words.back().right > s.words.front().left) closest = &o;
+        return closest;
+    };
+    /** Where the first verse is, and how far the next ones are apart. */
+    double top = 1e9;
+    std::vector<double> steps;
+    for (const auto& s : stretches) {
+        if (const auto* o = above(s)) {
+            top = std::min(top, o->y);
+            steps.push_back(s.y - o->y);
+        }
+    }
+    // Counted from the one above, which comes first here. Where the first verse has no words, the second one keeps its height. Words for both can stand between them.
+    for (auto& s : stretches) {
+        if (const auto* o = above(s)) s.verse = o->verse + 1;
+        else if (!steps.empty()) s.verse = 1 + std::max(0, static_cast<int>(std::lround((s.y - top) / median(steps) - 0.2)));
+    }
+}
+
+/** For each row. "size" is in pixels for each space of the staff. */
+std::vector<Line> readWords(TextReader& reader, const std::vector<Row>& rows, double size) {
+    constexpr double certain = 0.8;
+    std::vector<cv::Mat> pictures;
+    std::vector<double> scales;
+    for (const auto& row : rows) {
+        scales.push_back(std::clamp(size / row.unit, 1.0, 4.0));
+        cv::resize(row.strip.image.colRange(row.start, row.stop), pictures.emplace_back(), {}, scales.back(), scales.back(), cv::INTER_CUBIC);
+    }
+    const auto isWanted = [&](size_t i, const Corners& c) {
+        const double height = (c[3].y - c[0].y) / scales[i] / rows[i].unit;
+        return height > 0.8 && height < 4;
+    };
+    std::vector<Line> words(rows.size());
+    reader.read(pictures, isWanted, [&](size_t i, const FoundText& found) {
+        if (found.confidence >= certain) addWords(words[i], found, scales[i]);
+    });
+    for (size_t r = 0; r < rows.size(); r++) {
+        for (Word& w : words[r]) {
+            w.left += rows[r].start;
+            w.right += rows[r].start;
+        }
+    }
+    return words;
+}
+
 }  // namespace
 
-std::vector<Syllable> readLyrics(const ModelLoader& load, const cv::Mat& page, const std::vector<System>& systems) {
-    constexpr double certain = 0.8;
+std::vector<Syllable> readLyrics(TextReader& reader, const cv::Mat& page, const std::vector<System>& systems) {
     const auto rows = rowsOf(page, systems);
-    /** From both readings. */
-    std::vector<Line> words(rows.size()), more(rows.size());
-    // In pixels for each space of the staff. Each size misses a few short words that the other one finds.
-    for (auto* reading : {&words, &more}) {
-        const double size = reading == &words ? 30 : 22;
-        std::vector<cv::Mat> pictures;
-        std::vector<double> scales;
-        for (const auto& row : rows) {
-            scales.push_back(std::clamp(size / row.unit, 1.0, 4.0));
-            cv::resize(row.strip.image.colRange(row.start, row.stop), pictures.emplace_back(), {}, scales.back(), scales.back(), cv::INTER_CUBIC);
-        }
-        const auto isWanted = [&](size_t i, const Corners& c) {
-            const double height = (c[3].y - c[0].y) / scales[i] / rows[i].unit;
-            return height > 0.8 && height < 4;
-        };
-        readTexts(load, pictures, isWanted, [&](size_t i, const FoundText& found) {
-            if (found.confidence >= certain) addWords((*reading)[i], found, scales[i]);
-        });
-        // Most pages have no lyrics at all.
-        size_t count = 0;
-        for (const auto& all : words) count += all.size();
-        if (count < 4) break;
-    }
-
-    std::vector<std::vector<Line>> lines;
-    std::vector<std::vector<Stretch>> stretches(rows.size());
-    for (size_t r = 0; r < rows.size(); r++) {
-        const Row& row = rows[r];
-        for (Line* all : {&words[r], &more[r]}) {
-            for (Word& w : *all) {
-                w.left += row.start;
-                w.right += row.start;
-            }
-        }
-        lines.push_back(linesOf(std::move(words[r]), row.unit));
-        addMissing(lines[r], more[r], row.unit);
-        std::erase_if(lines[r], [&](Line& line) {
-            const auto instructions = std::count_if(line.begin(), line.end(), [](const Word& w) { return meaningOf(w.text) != Meaning::Word; });
-            const auto least = 2 * instructions >= static_cast<std::ptrdiff_t>(line.size()) ? Meaning::Either : Meaning::Instruction;
-            std::erase_if(line, [&](const Word& w) { return meaningOf(w.text) >= least; });
-            const auto chords = std::count_if(line.begin(), line.end(), [](const Word& w) { return parseChordName(w.text).has_value(); });
-            // Stains and noteheads look like single letters.
-            size_t letters = 0;
-            for (const Word& w : line) letters += w.text.size();
-            return letters < 2 || (row.isLast && 2 * chords > static_cast<std::ptrdiff_t>(line.size()));
-        });
-        for (size_t l = 0; l < lines[r].size(); l++) {
-            Line& line = lines[r][l];
-            findHyphens(line, row);
-            fixCase(line);
-            for (size_t i = 0; i < line.size(); i++) {
-                const double y = (line[i].y - row.strip.level) / row.unit;
-                if (i == 0 || line[i].left - line[i - 1].right > 8 * row.unit) stretches[r].push_back({l, i, i, 0});
-                Stretch& s = stretches[r].back();
-                s.last = i;
-                s.y += (y - s.y) / static_cast<double>(i - s.first + 1);
-            }
-        }
-        sortBy(stretches[r], [](const Stretch& s) { return s.y; });
-        const auto above = [&](const Stretch& s) {
-            const Stretch* closest = nullptr;
-            for (const auto& o : stretches[r]) {
-                const bool overlaps = lines[r][o.line][o.first].left < lines[r][s.line][s.last].right && lines[r][o.line][o.last].right > lines[r][s.line][s.first].left;
-                if (o.line != s.line && o.y < s.y && overlaps) closest = &o;
-            }
-            return closest;
-        };
-        /** Where the first verse is, and how far the next ones are apart. */
-        double top = 1e9;
-        std::vector<double> steps;
-        for (const auto& s : stretches[r]) {
-            if (const auto* o = above(s)) {
-                top = std::min(top, o->y);
-                steps.push_back(s.y - o->y);
-            }
-        }
-        // Counted from the one above, which comes first here. Where the first verse has no words, the second one keeps its height. Words for both can stand between them.
-        for (auto& s : stretches[r]) {
-            if (const auto* o = above(s)) s.verse = o->verse + 1;
-            else if (!steps.empty()) s.verse = 1 + std::max(0, static_cast<int>(std::lround((s.y - top) / median(steps) - 0.2)));
-        }
-    }
+    const auto words = readWords(reader, rows, 30);
+    size_t count = 0;
+    for (const auto& all : words) count += all.size();
+    // Each size misses a few short words that the other one finds. Most pages have no lyrics at all.
+    const auto more = count < 4 ? std::vector<Line>(rows.size()) : readWords(reader, rows, 22);
 
     std::vector<Syllable> result;
     for (size_t r = 0; r < rows.size(); r++) {
         const Row& row = rows[r];
-        sortBy(stretches[r], [&](const Stretch& s) { return std::pair(s.verse, lines[r][s.line][s.first].left); });
-        for (const auto& s : stretches[r]) {
-            for (size_t i = s.first; i <= s.last; i++) {
-                const Word& w = lines[r][s.line][i];
-                result.push_back({w.text, s.verse, i > 0 && lines[r][s.line][i - 1].goesOn, w.goesOn, (w.left + w.right) / 2, w.left, row.unit, row.staffY, 0, static_cast<int>(r)});
-            }
+        auto lines = linesOf(words[r], row.unit);
+        addMissing(lines, more[r], row.unit);
+        keepLyrics(lines, row);
+        for (Line& line : lines) {
+            findHyphens(line, row);
+            fixCase(line);
         }
+        auto stretches = stretchesOf(lines, row);
+        numberVerses(stretches);
+        sortBy(stretches, [](const Stretch& s) { return std::pair(s.verse, s.words.front().left); });
+        for (const auto& s : stretches)
+            for (const Word& w : s.words) result.push_back({w.text, s.verse, w.goesOn, (w.left + w.right) / 2, w.left, row.unit, row.staffNumber, row.hand});
     }
     return result;
 }
