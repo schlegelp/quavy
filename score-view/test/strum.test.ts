@@ -177,9 +177,6 @@ describe('showing printed names', () => {
         expect(extras.filter(e => (e.node as Element).tagName === 'harmony').map(e => e.at / QUARTER)).toEqual([0, 2]);
         expect(voices[1].events.map(e => [e.start / QUARTER, e.notes.every(isRest)])).toEqual([[0, true], [2, true]]);
         expect(barLength(readBar(measure)) / QUARTER).toBe(4);
-        const other = measureOf(whole + '<backup><duration>4</duration></backup>' + name('C', 'dominant') + '<forward><duration>4</duration></forward>');
-        expect(placeNames(other, false)).toBe(false);
-        expect(all(other, 'harmony')).toHaveLength(0);
     });
     it('shows the kind next to a bass, also if the file does not say how', () => {
         const measure = measureOf('<harmony><root><root-step>C</root-step></root><kind>minor-ninth</kind><bass><bass-step>E</bass-step><bass-alter>-1</bass-alter></bass></harmony>' + whole);

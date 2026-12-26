@@ -227,11 +227,12 @@ The engine reads names such as "Bbm", "D/F#" and "N.C." above the music, finds t
 
 - **How:** the strip above each line of music is straightened, enlarged and read with the two models that also read the title. The finder misses single letters at their normal size, so the strip is read at two larger sizes. This needs no new model.
 - **Finding the beat:** from the note below the name. Between two notes, such as over a long one, the time is worked out from the distance and moved to the nearest beat.
-- **What is left out:** letters that mark sections (only A, B, C and so on), words in lyrics and headings, and anything read with little certainty, such as pencil marks. German names, in which H is B and B is B flat, are translated if there is an H.
+- **What is left out:** letters that mark sections, barre marks for the guitar such as "C5", words in lyrics and headings, and anything read with little certainty, such as pencil marks. Telling a section letter from a real A or B chord is partly a guess. German names, in which H is B and B is B flat, are translated if there is clearly an H.
 - **How often this is right:** on ten photographed pages with 117 names, 115 were found, and all of those were read correctly. The two others are on a page with a coda beside the last bars, where part of the staff was not recognised. In 97% of the beats the right chord is in force, and all 32 changes within a bar are on the right beat. The sizes and limits were chosen with these pages, so other books may do worse. On 20 pages without chords, no name was added.
 - **Other kinds of names:** the ten pages have mostly simple ones. 69 kinds of names, printed in five fonts, were understood in 98% of the cases, but this was clean print and not a photo. The sign "ø" is not known to the model.
 - **Cost:** about 3 seconds per page on a virtual Pixel, and less if there are no names. No more memory than before.
-- **Not yet:** correcting a name, adding names to pieces that were scanned earlier (they have to be read again), and names between two staves.
+- **Correcting:** "Chords" on the correction screen, or a tap above the staff. A name can be changed, removed, added, or moved to another beat, next to the photo. This also works for pieces without any names, so older scans can get theirs by hand.
+- **Not yet:** adding names to older scans automatically (they have to be read again), and names between two staves.
 
 ### Chords to strum: status on 25 December 2026
 
@@ -377,6 +378,7 @@ The first version of the correction screen is built. It shows one bar at a time:
 |---|---|
 | Pitch, sharps and flats, length, dots, triplets, rests, ties | Built |
 | Adding and deleting notes, chords and bars | Built |
+| Names of chords | Built: letter, kind, bass and beat |
 | Clef and key | Built. Changing one also corrects the notes that follow from it |
 | Time signature and repeat signs | Built |
 | Marking bars that don't add up | Built. The user can confirm that a bar is right |
@@ -460,7 +462,7 @@ In rough order of priority:
    Improvements go back to homr where possible, so that we don't maintain a separate version of its models.
 2. **F-Droid.** See below.
 3. **More instruments:** guitar and ukulele have begun, see [above](#guitar-and-ukulele-status-on-25-december-2026). Then other single-staff instruments, then ensembles with a choice of which parts to show. Transposing instruments such as clarinet need separate handling of written and sounding pitch.
-4. **Lyrics.** The engine can read text now. What is missing is matching each word to its note. And a way to correct a chord name that was read wrongly.
+4. **Lyrics.** The engine can read text now. What is missing is matching each word to its note.
 5. **Following other instruments** by microphone. The first version is for piano.
 
 ### What F-Droid would take

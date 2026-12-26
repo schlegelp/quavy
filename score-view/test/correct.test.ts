@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as alphaTab from '@coderline/alphatab';
 import { QUARTER } from '../src/bar';
+import { placeAllNames } from '../src/chords';
 import { Correction, type Place } from '../src/correct';
 import { readMusicXml } from '../src/musicxml';
+import { nameKinds, nameText } from '../src/names';
 import { unfold } from '../src/unfold';
 import { findOnPhoto } from '../src/photo';
 
@@ -448,5 +450,69 @@ describe('real scores', () => {
         while (c.canUndo && steps++ < 200) c.undo();
         expect(JSON.stringify(content())).toBe(notes);
         expect(c.toXml()).toBe(before);
+    });
+});
+
+describe('names of chords', () => {
+    const printed = (step: string, text: string, kind: string, more = '') => `<harmony><root><root-step>${step}</root-step></root><kind text="${text}">${kind}</kind>${more}</harmony>`;
+    const shown = (c: Correction, b = 0) => c.names(b).map(n => `${nameText(n.name)}@${n.at / QUARTER}`).join(' ');
+    const am7 = { root: { step: 'A', alter: 0 }, kind: 'minor-seventh', text: 'm7', bass: null };
+    const harmonies = (c: Correction) => [...new DOMParser().parseFromString(c.toXml(), 'application/xml').getElementsByTagName('harmony')].map(h => h.innerHTML);
+
+    it('adds, changes and removes a name', () => {
+        const c = score(bar('C4/8', undefined, header()));
+        expect(c.nameTimes(0).map(t => t / QUARTER)).toEqual([0, 1, 2, 3]);
+        expect(c.setName(0, 2 * QUARTER, am7)).toBe(true);
+        expect(shown(c)).toBe('Am7@2');
+        expect(c.setName(0, 2 * QUARTER, am7)).toBe(false);
+        c.setName(0, 2 * QUARTER, { ...am7, root: { step: 'B', alter: -1 }, bass: { step: 'F', alter: 0 } });
+        expect(harmonies(c)).toEqual(['<root><root-step>B</root-step><root-alter>-1</root-alter></root><kind text="m7">minor-seventh</kind><bass><bass-step>F</bass-step></bass>']);
+        expect(hand(c, 0)).toBe('C4@0');
+        c.setName(0, 2 * QUARTER, null);
+        expect(shown(c)).toBe('');
+        expect(c.setName(0, 2 * QUARTER, null)).toBe(false);
+        c.undo();
+        expect(shown(c)).toBe('Bbm7/F@2');
+    });
+    it('keeps what else is known about a chord only if its kind stays', () => {
+        const degree = '<degree><degree-value>9</degree-value><degree-alter>0</degree-alter><degree-type>add</degree-type></degree>';
+        const c = score(bar('C4/8', undefined, header() + printed('C', '7', 'dominant', degree)));
+        c.setName(0, 0, { ...c.names(0)[0].name, root: { step: 'D', alter: 0 } });
+        expect(harmonies(c)[0]).toContain('<degree>');
+        c.setName(0, 0, { ...c.names(0)[0].name, kind: 'major', text: '' });
+        expect(harmonies(c)[0]).not.toContain('<degree>');
+    });
+    it('moves a name past others, but not out of the bar', () => {
+        const c = score(bar('C4/8', undefined, header() + printed('C', '', 'major')));
+        c.setName(0, QUARTER / 2, am7);
+        expect(c.moveName(0, 0, 1)).toBe(QUARTER);
+        expect(shown(c)).toBe('Am7@0.5 C@1');
+        expect(c.moveName(0, QUARTER / 2, -1)).toBe(0);
+        expect(c.moveName(0, 0, -1)).toBeNull();
+        c.setName(0, 3 * QUARTER, am7);
+        expect(c.moveName(0, 3 * QUARTER, 1)).toBe(3.5 * QUARTER);
+        expect(c.moveName(0, 3.5 * QUARTER, 1)).toBeNull();
+    });
+    it('keeps the time of a name while the bar is too short', () => {
+        const c = score(bar('C4/2 D4/2 E4/2 F4/2', 'C3/2 C3/2 C3/2 C3/2', header()));
+        c.setName(0, 3 * QUARTER, am7);
+        for (const v of [0, 1]) for (let i = 0; i < 3; i++) c.deleteNote(0, at(0, 0, v));
+        expect(shown(c)).toBe('Am7@3');
+        for (let i = 0; i < 3; i++) c.addAfter(0, at(0));
+        expect(shown(c)).toBe('Am7@3');
+        expect(placeAllNames(unfold(c.toXml()).xml).xml).toContain('Am7'.slice(1));
+    });
+    it('writes a new name into the part that has names in this line', () => {
+        const part = (id: string, ...bars: string[]) => `<part id="${id}">${bars.join('')}</part>`;
+        const c = new Correction(`<score-partwise><part-list/>${part('P1', bar('r/8', 'r/8', header()), bar('r/8', 'r/8'))}${part('P2', bar('C4/8', undefined, header()), bar('C4/8', undefined, printed('G', '7', 'dominant')))}</score-partwise>`);
+        c.setName(0, 0, am7);
+        expect(c.names(0).map(n => n.part)).toEqual([1]);
+    });
+    it('gives every known text a kind that reads back the same', () => {
+        const c = score(bar('C4/8', undefined, header()));
+        for (const [text, kind] of nameKinds.slice(1)) {
+            c.setName(0, 0, { ...am7, text, kind });
+            expect(c.names(0)[0].name).toEqual({ ...am7, text, kind });
+        }
     });
 });

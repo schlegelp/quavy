@@ -79,7 +79,8 @@ export class PhotoView {
 
     constructor(private readonly canvas: HTMLCanvasElement) {}
 
-    draw({ image, turns }: Picture, region: Region, isWide: boolean, marked: PhotoPoint | null) {
+    /** Marks a note, or a column with more room above it, where the names of chords are. */
+    draw({ image, turns }: Picture, region: Region, isWide: boolean, marked: PhotoPoint | null, column?: number | null) {
         const { canvas } = this;
         const ratio = window.devicePixelRatio || 1;
         const [width, height] = [canvas.clientWidth, canvas.clientHeight];
@@ -87,7 +88,8 @@ export class PhotoView {
         canvas.height = Math.round(height * ratio);
         const context = canvas.getContext('2d')!;
         if (!width) return;
-        const view = isWide ? region.line : region.bar;
+        const own = isWide ? region.line : region.bar;
+        const view = column === undefined ? own : { ...own, top: own.top - region.gap * 0.35 };
         this.scale = Math.min(width / (view.right - view.left), height / (view.bottom - view.top));
         this.x = width / 2 - ((view.left + view.right) / 2) * this.scale;
         this.y = height / 2 - ((view.top + view.bottom) / 2) * this.scale;
@@ -109,9 +111,17 @@ export class PhotoView {
         context.fillStyle = 'rgba(28, 28, 30, .45)';
         context.fillRect(left - far, -far, far, 2 * far);
         context.fillRect(right, -far, far, 2 * far);
+        context.strokeStyle = '#d9480f';
+        context.lineWidth = 2.5 / this.scale;
+        if (typeof column === 'number') {
+            context.setLineDash([6 / this.scale, 5 / this.scale]);
+            context.beginPath();
+            context.moveTo(column, view.top);
+            context.lineTo(column, view.bottom);
+            context.stroke();
+            context.setLineDash([]);
+        }
         if (marked && marked.page === region.page) {
-            context.strokeStyle = '#d9480f';
-            context.lineWidth = 2.5 / this.scale;
             context.beginPath();
             context.arc(marked.x, marked.y, Math.max(region.gap * 0.11, 10 / this.scale), 0, 7);
             context.stroke();

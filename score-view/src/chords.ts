@@ -1,6 +1,7 @@
 /** Works out which chords go with a piece, from the names printed in it or from its notes. */
-import { barLength, type Event, type Extra, isRest, midiOf, midiOfLine, put, QUARTER, readBar, silence, staffOf, steps, writeBar } from './bar';
+import { barLength, type Event, isRest, midiOf, midiOfLine, put, QUARTER, readBar, silence, staffOf, steps, writeBar } from './bar';
 import type { Chord, Kind, Placed } from './messages';
+import { isName, nameText, readName, timeOfName, toneText, usualText } from './names';
 import { isStrummed, mayBeShort } from './score';
 import { barLengthIn, fifthsIn, readTime, stateAtStart, statesIn } from './signs';
 import { all, child, children, make, textOf } from './xml';
@@ -72,8 +73,6 @@ function closestKind(name: string): Kind | null {
     return 'major';
 }
 
-const isName = ({ node }: Extra) => (node as Element).tagName === 'harmony';
-
 export function printedChords(parts: Element[][]): Placed[] {
     const found: Placed[] = [];
     for (const measures of parts) {
@@ -81,60 +80,46 @@ export function printedChords(parts: Element[][]): Placed[] {
         const known = new Set(found.map(p => p.bar));
         for (const [bar, measure] of measures.entries()) {
             if (known.has(bar)) continue;
-            for (const { at, node } of readBar(measure).extras.filter(isName)) {
-                const harmony = node as Element;
+            for (const extra of readBar(measure).extras.filter(isName)) {
+                const harmony = extra.node as Element;
                 const root = child(harmony, 'root');
                 const kind = closestKind(textOf(harmony, 'kind'));
                 const step = root ? steps.indexOf(textOf(root, 'root-step')) : -1;
                 if (kind && step < 0) continue;
                 const pitch = midiOfLine(step) + (Number(root && textOf(root, 'root-alter')) || 0);
-                found.push({ bar, at: Math.max(0, at + (Number(textOf(harmony, 'offset')) || 0)), chord: kind && { root: inOctave(pitch), kind } });
+                found.push({ bar, at: timeOfName(extra), chord: kind && { root: inOctave(pitch), kind } });
             }
         }
     }
     return found.some(p => p.chord) ? found.sort((a, b) => a.bar - b.bar || a.at - b.at) : [];
 }
 
-/** The signs of all other kinds in MusicXML that have one. */
-const otherSigns: Record<string, string> = {
-    'half-diminished': 'm7b5', 'diminished-seventh': 'dim7', augmented: 'aug', 'augmented-seventh': 'aug7', 'suspended-second': 'sus2', 'major-sixth': '6', 'minor-sixth': 'm6',
-    'dominant-ninth': '9', 'major-ninth': 'maj9', 'minor-ninth': 'm9', 'dominant-11th': '11', 'major-11th': 'maj11', 'minor-11th': 'm11', 'dominant-13th': '13', 'major-13th': 'maj13', 'minor-13th': 'm13',
-    'major-minor': 'm(maj7)', power: '5'
-};
-
 /** alphaTab leaves out the bass, and would show the note C with "N.C.", for no chord. */
 function completeName(harmony: Element) {
-    const [root, kind, bass] = [child(harmony, 'root'), child(harmony, 'kind'), child(harmony, 'bass')];
-    if (!kind) return;
-    const name = kind.textContent ?? '';
-    if (name === 'none') {
-        root?.remove();
-        kind.setAttribute('text', 'N.C.');
-        return;
-    }
-    let text = kind.getAttribute('text') ?? (name in kinds ? kinds[name as Kind].sign : (otherSigns[name] ?? null));
-    if (text === null && !bass) return;
-    text ??= '';
-    if (bass) text += `/${textOf(bass, 'bass-step')}${{ '-1': 'b', '1': '#' }[textOf(bass, 'bass-alter')] ?? ''}`;
-    kind.setAttribute('text', text);
+    const kind = child(harmony, 'kind');
+    const name = readName(harmony);
+    if (!kind || !name) return;
+    const { root, bass } = name;
+    // Without a sign that we know, alphaTab may know one.
+    if (!kind.hasAttribute('text') && usualText(name.kind) === null && !bass && name.kind !== 'none') return;
+    if (name.kind === 'none') child(harmony, 'root')?.remove();
+    kind.setAttribute('text', name.kind === 'none' ? nameText(name) : nameText(name).slice(toneText(root).length));
 }
 
 /**
  * Only for showing a bar. alphaTab puts a name above the next note, which is
  * wrong if it stands over a long note that goes on. Such names get a voice of
  * their own with rests, and the answer is true. The rests have to be hidden.
- * Without "mayAdd", these names are left out.
  */
-export function placeNames(measure: Element, mayAdd = true): boolean {
+export function placeNames(measure: Element): boolean {
     const bar = readBar(measure);
-    const names = bar.extras.filter(isName).sort((a, b) => a.at - b.at);
+    const end = barLength(bar);
+    // alphaTab does not know that a name can come later than it stands in the file.
+    const names = bar.extras.filter(isName).map(e => ({ at: Math.min(timeOfName(e), end), isLater: timeOfName(e) !== e.at, node: e.node })).sort((a, b) => a.at - b.at);
     for (const { node } of names) completeName(node as Element);
     const [upper] = bar.voices;
     const begins = (at: number) => upper?.events.some(e => e.start === at && !e.isGrace && e.notes.length && staffOf(e.notes[0]) === 1);
-    const free = names.filter(({ at }) => !begins(at));
-    if (!mayAdd) for (const { node } of free) (node as Element).remove();
-    if (!free.length || !mayAdd) return false;
-    const end = barLength(bar);
+    if (names.every(({ at, isLater }) => begins(at) && !isLater)) return false;
     writeBar(measure, { ...bar, extras: bar.extras.filter(e => !isName(e)) });
     const move = (name: 'backup' | 'forward', length: number) => {
         const el = make(measure, name);
@@ -142,7 +127,7 @@ export function placeNames(measure: Element, mayAdd = true): boolean {
         if (length) measure.append(el);
     };
     move('backup', end);
-    move('forward', Math.min(names[0].at, end));
+    move('forward', names[0].at);
     for (const [i, { at, node }] of names.entries()) {
         measure.append(node);
         // A high number, because alphaTab draws the stems of the first voice as if it were alone.

@@ -14,7 +14,8 @@ import {
     removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, writeSign, beamBeatIn
 } from './signs';
 import { suggestTempo } from './tempo';
-import { placeNames } from './chords';
+import { beatOf } from './chords';
+import { type ChordName, isName, nameText, readName, timeOfName, writeName } from './names';
 import { barNumbers } from './unfold';
 import { all, child, children, make, textOf } from './xml';
 
@@ -190,8 +191,6 @@ export class Correction {
             const wanted = new Map([...this.stateBefore(part, bar)].filter(([key]) => !own.has(key)));
             if (!own.has('divisions#')) wanted.set('divisions#', make(measure, 'divisions', String(QUARTER)));
             this.continueOctaves(part, bar, measure);
-            // The user can only correct notes and rests, so there must be none that are not in the file.
-            placeNames(measure, false);
             // Ties to bars that are not shown would be drawn into nothing.
             const content = readBar(measure);
             for (const place of this.notes(bar).filter(n => n.part === part)) {
@@ -658,6 +657,87 @@ export class Correction {
             if (other) this.dropTie(other.bar, other.place, type === 'start' ? 'stop' : 'start');
             this.dropTie(bar, place, type);
         }
+    }
+
+    // --------------------------------------------------------- Names of chords
+
+    /** The names in a bar, in the order of time. In some files, several parts have the same ones. */
+    names(bar: number): { part: number; at: number; name: ChordName }[] {
+        return this.bars
+            .flatMap((measures, part) =>
+                readBar(measures[bar])
+                    .extras.filter(isName)
+                    .flatMap(extra => {
+                        const name = readName(extra.node as Element);
+                        return name ? [{ part, at: timeOfName(extra), name }] : [];
+                    })
+            )
+            .sort((a, b) => a.at - b.at || a.part - b.part);
+    }
+
+    /** Where a name can stand: on each beat, and wherever there is one already. */
+    nameTimes(bar: number): number[] {
+        const { beat, length } = this.beatsIn(bar);
+        const beats = Array.from({ length: Math.max(1, Math.ceil(length / beat)) }, (_, i) => i * beat);
+        return [...new Set([...beats, ...this.names(bar).map(n => n.at)])].sort((a, b) => a - b);
+    }
+
+    beatsIn(bar: number): { beat: number; length: number } {
+        const state = this.stateIn(0, bar);
+        return { beat: beatOf(readTime(state)), length: Math.max(...this.bars.map(measures => barLength(readBar(measures[bar])))) || barLengthIn(state) || QUARTER * 4 };
+    }
+
+    /** Writes a name, or removes the one that stands there. */
+    setName(bar: number, at: number, name: ChordName | null): boolean {
+        return this.step(() => {
+            const here = this.names(bar).filter(n => n.at === at);
+            if (!here.length && !name) return false;
+            if (here.length === 1 && name && here[0].name.kind === name.kind && nameText(here[0].name) === nameText(name)) return false;
+            for (const part of here.length ? new Set(here.map(n => n.part)) : [this.partForNames(bar)]) {
+                this.rewrite(part, bar, content => {
+                    const old = content.extras.filter(e => isName(e) && timeOfName(e) === at);
+                    content.extras = content.extras.filter(e => !old.includes(e));
+                    if (name) content.extras.push({ at, node: writeName(this.bars[part][bar], name, old[0]?.node as Element | undefined) });
+                });
+            }
+            return true;
+        });
+    }
+
+    /** Moves a name by half a beat, or by a third in times such as 6/8. It jumps over others. Returns its new time, or null if there is no room. */
+    moveName(bar: number, at: number, by: 1 | -1): number | null {
+        return this.step(() => {
+            const names = this.names(bar);
+            const { beat, length } = this.beatsIn(bar);
+            const size = beat / (Number.isInteger(Math.log2(beat / QUARTER)) ? 2 : 3);
+            let to = at;
+            do to = (by > 0 ? Math.floor(to / size) + 1 : Math.ceil(to / size) - 1) * size;
+            while (names.some(n => n.at === to));
+            if (to < 0 || to >= length || !names.some(n => n.at === at)) return null;
+            for (const part of new Set(names.filter(n => n.at === at).map(n => n.part))) {
+                this.rewrite(part, bar, content => {
+                    for (const extra of content.extras) {
+                        if (!isName(extra) || timeOfName(extra) !== at) continue;
+                        child(extra.node as Element, 'offset')?.remove();
+                        extra.at = to;
+                    }
+                });
+            }
+            return to;
+        });
+    }
+
+    /** The part that has names in this line, or else the first one with notes. A scan has them above the top staff of the line. */
+    private partForNames(bar: number): number {
+        let first = bar;
+        while (first > 0 && !this.startsNewLine(first)) first--;
+        let end = bar + 1;
+        while (end < this.count && !this.startsNewLine(end)) end++;
+        const line = Array.from({ length: end - first }, (_, i) => first + i);
+        const named = line.flatMap(b => this.names(b).map(n => n.part));
+        const played = line.flatMap(b => this.notes(b).flatMap(n => (n.midi === null ? [] : [n.part])));
+        const parts = named.length ? named : played;
+        return parts.length ? Math.min(...parts) : 0;
     }
 
     // ---------------------------------------------------------- Changing bars

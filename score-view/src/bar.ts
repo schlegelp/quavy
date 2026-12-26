@@ -83,6 +83,14 @@ export function closeUp(voice: Voice) {
     }
 }
 
+/** While a bar is corrected, it can be too short for a while. The name of a chord then remembers its time in this way. */
+function delay(harmony: Element, by: number) {
+    const old = child(harmony, 'offset');
+    const offset = make(harmony, 'offset', String((Number(old?.textContent) || 0) + by));
+    if (old) old.replaceWith(offset);
+    else harmony.insertBefore(offset, child(harmony, 'staff'));
+}
+
 export function writeBar(measure: Element, bar: Bar) {
     const end = barLength(bar);
     let now = 0;
@@ -104,6 +112,7 @@ export function writeBar(measure: Element, bar: Bar) {
         const el = extra.node.nodeType === 1 ? (extra.node as Element) : null;
         const staff = el?.tagName === 'direction' && child(el, 'staff') ? firstOn.get(staffOf(el)) : undefined;
         const atEnd = el?.tagName === 'barline' && el.getAttribute('location') !== 'left' && extra.at > 0;
+        if (el?.tagName === 'harmony' && extra.at > end) delay(el, extra.at - end);
         const voice = atEnd ? undefined : (staff ?? bar.voices[0]);
         waiting.set(voice, [...(waiting.get(voice) ?? []), { at: atEnd ? end : Math.min(extra.at, end), node: extra.node }]);
     }

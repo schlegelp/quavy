@@ -1,10 +1,12 @@
 /** The screen for correcting a score: one bar at a time, next to its photo. */
 import * as alphaTab from '@coderline/alphatab';
-import { applyLook, loadButtonFont, makeSettings, setStartTempo, soundFont } from './alphatab';
+import { applyLook, hideNameRests, loadButtonFont, makeSettings, setStartTempo, soundFont } from './alphatab';
 import { type Length, QUARTER } from './bar';
 import { handName } from './check';
+import { placeAllNames } from './chords';
 import { Correction, isSame, type NoteInfo, type Place } from './correct';
 import type { LookState, ToView } from './messages';
+import { type ChordName, nameKinds, nameText, noChord, toneText, type Tone } from './names';
 import { $, send } from './page';
 import { findOnPhoto, PhotoView, type Picture, type Region } from './photo';
 
@@ -22,6 +24,11 @@ let score: Correction;
 let bar = 0;
 let notes: NoteInfo[] = [];
 let selected: Place | null = null;
+let mode: 'notes' | 'names' | 'signs' = 'notes';
+/** For the names of chords: the chosen time in the bar, and the times that can be chosen. */
+let time = 0;
+let times: number[] = [];
+let names: { at: number; name: ChordName }[] = [];
 let turns: (number | null)[] = [];
 let problems = new Map<number, string>();
 let region: Region | null = null;
@@ -31,6 +38,9 @@ let photo: { page: number; picture: Picture | null } | null = null;
 /** Where each note was drawn, before shrinking. */
 let drawn: { place: Place; x: number; y: number; w: number; h: number }[] = [];
 let scale = 1;
+/** Where each time of the bar is, on the screen before shrinking and on the photo. The times are in the units of QUARTER. */
+let [columns, photoColumns]: { at: number; x: number }[][] = [[], []];
+let staffTop = 0;
 /** For scores that do not say how fast to play them. */
 let suggested: number | null = null;
 
@@ -69,12 +79,15 @@ export function changeLook({ shown }: LookState) {
 function showBar(index: number, select: Place | null = null) {
     bar = index;
     selected = select;
+    time = 0;
     isWide = false;
     refresh();
 }
 
 const loadBar = (index: number) => {
-    const model = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(score.barXml(index)), settings);
+    const { xml, named } = placeAllNames(score.barXml(index));
+    const model = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(xml), settings);
+    hideNameRests(model, named);
     setStartTempo(model, suggested);
     return model;
 };
@@ -84,7 +97,11 @@ function refresh() {
     bar = Math.min(bar, score.count - 1);
     notes = score.notes(bar);
     if (!selected || !notes.some(n => isSame(n, selected!))) selected = firstNote();
+    names = score.names(bar);
+    times = score.nameTimes(bar);
+    time = times.findLast(t => t <= time) ?? 0;
     region = turns.length ? findOnPhoto(score, bar) : null;
+    photoColumns = inColumns(notes.flatMap(n => (n.photo && n.photo.page === region?.page && !n.isGrace ? [{ at: n.start, x: n.photo.x }] : [])), region?.bar.right);
     api.stop();
     drawn = [];
     mark.hidden = true;
@@ -150,6 +167,7 @@ function showTools() {
     seek.max = String(score.count - 1);
     seek.value = String(bar);
     $<HTMLButtonElement>('e-remove').disabled = score.count < 2;
+    showNameTools();
     showClefs(signs.clefs.flatMap((staves, part) => staves.map((clef, i) => ({ part, staff: i + 1, clef }))));
 }
 
@@ -173,11 +191,153 @@ function showClefs(staves: { part: number; staff: number; clef: string }[]) {
     );
 }
 
+// ---------------------------------------------------------- Names of chords
+
+const nameAt = (at: number) => names.find(n => n.at === at)?.name ?? null;
+const setName = (name: ChordName | null) => change(() => score.setName(bar, time, name));
+
+function radio(text: string, label: string, isChosen: boolean, onPress: () => void): HTMLButtonElement {
+    const button = Object.assign(document.createElement('button'), { textContent: text, role: 'radio', ariaChecked: String(isChosen), ariaLabel: label });
+    button.addEventListener('click', onPress);
+    return button;
+}
+
+/** Shows the chosen one of a row that can be wider than the screen. */
+function fill(id: string, choices: HTMLButtonElement[]) {
+    const row = $(id);
+    const { scrollLeft } = row;
+    row.replaceChildren(...choices);
+    row.scrollLeft = scrollLeft;
+    row.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function showNameTools() {
+    if (mode !== 'names') return;
+    const name = nameAt(time);
+    const isChord = !!name && name.kind !== 'none';
+    const { beat } = score.beatsIn(bar);
+    fill(
+        'e-beats',
+        times.map(at => {
+            const own = nameAt(at);
+            const number = `${Math.floor(at / beat) + 1}${at % beat ? '+' : ''}`;
+            const button = radio(own ? nameText(own) : '·', `Beat ${number}: ${own ? nameText(own) : 'nothing'}`, at === time, () => selectTime(at));
+            button.append(Object.assign(document.createElement('small'), { textContent: number }));
+            return button;
+        })
+    );
+    for (const button of rootButtons) {
+        const { step, alter } = button.dataset;
+        button.disabled = !!alter && !isChord;
+        button.ariaPressed = String(isChord && (step ? name.root.step === step : name.root.alter === Number(alter)));
+    }
+    const listed = nameKinds.some(([text, kind]) => isChord && text === name.text && kind === name.kind);
+    const kinds = isChord && !listed ? [[name.text, name.kind] as const, ...nameKinds] : nameKinds;
+    fill(
+        'e-kinds',
+        kinds.map(([text, kind]) => {
+            const button = radio(text || 'major', text || 'major', isChord && text === name.text && kind === name.kind, () => name && setName({ ...name, text, kind }));
+            button.disabled = !isChord;
+            return button;
+        })
+    );
+    const bass = $<HTMLSelectElement>('e-bass');
+    const own = isChord && name.bass ? toneText(name.bass) : '';
+    bass.replaceChildren(new Option('No bass', ''), ...[...new Set([...(own ? [own] : []), ...bassTones])].map(tone => new Option(`/${tone}`, tone)));
+    bass.value = own;
+    bass.disabled = !isChord;
+    for (const id of ['e-earlier', 'e-later', 'e-remove-name']) $<HTMLButtonElement>(id).disabled = !name;
+    $<HTMLButtonElement>('e-no-chord').disabled = name?.kind === 'none';
+}
+
+const bassTones = ['C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B'];
+const toneOf = (text: string): Tone => ({ step: text[0], alter: { b: -1, '#': 1 }[text[1]] ?? 0 });
+
+const rootButtons = ['C', 'D', 'E', 'F', 'G', 'A', 'B', '-1', '1'].map(value => {
+    const button = document.createElement('button');
+    const alter = Number(value);
+    if (alter) Object.assign(button, { className: 'music', textContent: alter < 0 ? '\uE260' : '\uE262', ariaLabel: alter < 0 ? 'Flat' : 'Sharp' }).dataset.alter = value;
+    else Object.assign(button, { textContent: value, ariaLabel: `Chord on ${value}` }).dataset.step = value;
+    button.addEventListener('click', () => {
+        const name = nameAt(time);
+        // Another letter was read wrong, but its kind is often right.
+        if (!alter) setName({ ...(name && name.kind !== 'none' ? name : { kind: 'major', text: '', bass: null }), root: { step: value, alter: 0 } });
+        else if (name) setName({ ...name, root: { ...name.root, alter: name.root.alter === alter ? 0 : alter } });
+    });
+    return button;
+});
+$('e-root').append(...rootButtons);
+$('e-bass').addEventListener('change', () => {
+    const [name, { value }] = [nameAt(time), $<HTMLSelectElement>('e-bass')];
+    if (name) setName({ ...name, bass: value ? toneOf(value) : null });
+});
+$('e-no-chord').addEventListener('click', () => setName(noChord));
+$('e-remove-name').addEventListener('click', () => setName(null));
+for (const [id, by] of [['e-earlier', -1], ['e-later', 1]] as const) {
+    $(id).addEventListener('click', () =>
+        change(() => {
+            const to = score.moveName(bar, time, by);
+            if (to !== null) time = to;
+            return to;
+        })
+    );
+}
+
+function selectTime(at: number) {
+    time = at;
+    showNameTools();
+    showMark();
+    drawPhoto();
+}
+
+/** In the order of time, with one place for each time. "right" is where the bar ends. */
+function inColumns(all: typeof columns, right?: number): typeof columns {
+    const byTime = new Map<number, number[]>();
+    for (const { at, x } of all) byTime.set(at, [...(byTime.get(at) ?? []), x]);
+    const result = [...byTime].map(([at, xs]) => ({ at, x: Math.min(...xs) })).sort((a, b) => a.at - b.at);
+    const { length } = score.beatsIn(bar);
+    if (result.length && right !== undefined) result.push({ at: length, x: right });
+    return result;
+}
+
+/** Between two notes, the time goes on evenly. */
+function columnOf(at: number, all: typeof columns): number | null {
+    const next = all.findIndex(c => c.at >= at);
+    if (next < 0) return all.at(-1)?.x ?? null;
+    const [a, b] = [all[next - 1], all[next]];
+    return !a || b.at === at ? b.x : a.x + ((b.x - a.x) * (at - a.at)) / (b.at - a.at);
+}
+
+function timeNear(x: number, all: typeof columns): number {
+    const distance = (at: number) => Math.abs((columnOf(at, all) ?? 0) - x);
+    return times.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+}
+
+/** alphaTab does not tell where it drew the names, so look for their texts. Those of the top part come first. */
+function nameBox(at: number): { x: number; y: number; w: number; h: number } | null {
+    const name = nameAt(at);
+    const column = columnOf(at, columns);
+    if (!name || column === null) return null;
+    const origin = scoreEl.getBoundingClientRect();
+    const found = [...scoreEl.querySelectorAll('text')].flatMap(el => {
+        if (el.textContent !== nameText(name)) return [];
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return [{ x: (left - origin.left) / scale, y: (top - origin.top) / scale, w: width / scale, h: height / scale }];
+    });
+    const distance = (box: { x: number; y: number }) => Math.abs(box.x - column) + box.y / 10;
+    return found.length ? found.reduce((a, b) => (distance(b) < distance(a) ? b : a)) : null;
+}
+
 // ------------------------------------------------------- Notes on the screen
 
 api.postRenderFinished.on(() => {
     const systems = api.boundsLookup?.staffSystems ?? [];
     drawn = systems.length ? matchNotes(systems) : [];
+    const staves = systems[0]?.bars[0]?.bars ?? [];
+    const box = staves[0]?.visualBounds;
+    staffTop = box?.y ?? 0;
+    const beats = staves.flatMap(b => b.beats).filter(b => b.beat.graceType === 0 && !b.beat.isEmpty && !b.beat.isFullBarRest);
+    columns = box ? inColumns([...(beats.length ? [] : [{ at: 0, x: box.x + 16 }]), ...beats.map(b => ({ at: (b.beat.displayStart * QUARTER) / 960, x: b.onNotesX }))], box.x + box.w) : [];
     fitSheet();
 });
 
@@ -188,7 +348,7 @@ function matchNotes(systems: alphaTab.rendering.StaffSystemBounds[]): typeof dra
     return notes.flatMap(note => {
         const nearby = beats
             .map(bounds => ({ bounds, beat: bounds.beat, staff: bounds.beat.voice.bar.staff }))
-            .filter(({ beat, staff }) => staff.track.index === note.part && staff.index + 1 === note.staff && beat.graceType !== 0 === note.isGrace)
+            .filter(({ beat, staff }) => !beat.style && staff.track.index === note.part && staff.index + 1 === note.staff && beat.graceType !== 0 === note.isGrace)
             // The written time. In playing, grace notes borrow time from the notes around them.
             .map(b => ({ ...b, distance: Math.abs(b.beat.displayStart - (note.start * 960) / QUARTER) }))
             .filter(b => b.distance < 30)
@@ -227,8 +387,11 @@ function fitSheet() {
 }
 
 function showMark() {
-    const found = selected && drawn.find(d => isSame(d.place, selected!));
+    const named = mode === 'names' ? nameBox(time) : null;
+    const column = columnOf(time, columns) ?? 0;
+    const found = mode === 'names' ? (named ?? { x: column - 4, y: Math.max(4, staffTop - 34), w: 20, h: 24 }) : selected && drawn.find(d => isSame(d.place, selected!));
     mark.hidden = !found;
+    mark.classList.toggle('empty', mode === 'names' && !named);
     if (!found) return;
     const pad = 4;
     Object.assign(mark.style, {
@@ -243,7 +406,12 @@ function showMark() {
 stage.addEventListener('click', e => {
     const at = sheet.getBoundingClientRect();
     const [x, y] = [(e.clientX - at.left) / scale, (e.clientY - at.top) / scale];
-    select(nearest(drawn.map(d => ({ place: d.place, x: d.x + d.w / 2, y: d.y + d.h / 2 })), x, y));
+    const near = drawn.filter(d => Math.abs(d.x + d.w / 2 - x) < 24).map(d => d.y);
+    // Above the staff, and above any high notes there.
+    const isAbove = y < Math.min(staffTop, ...near) - 8;
+    if (isAbove && mode !== 'names') showMode('names');
+    if (mode === 'names') selectTime(timeNear(x, columns));
+    else select(nearest(drawn.map(d => ({ place: d.place, x: d.x + d.w / 2, y: d.y + d.h / 2 })), x, y));
 });
 
 function nearest(all: { place: Place; x: number; y: number }[], x: number, y: number): Place | null {
@@ -297,14 +465,15 @@ function drawPhoto() {
     $('e-wide').setAttribute('aria-pressed', String(isWide));
     if (picture) {
         $('e-photo-note').textContent = '';
-        photoView.draw(picture, region!, isWide, notes.find(n => selected && isSame(n, selected))?.photo ?? null);
+        photoView.draw(picture, region!, isWide, mode === 'names' ? null : (notes.find(n => selected && isSame(n, selected))?.photo ?? null), mode === 'names' ? columnOf(time, photoColumns) : undefined);
     }
 }
 
 canvas.addEventListener('click', e => {
     const at = canvas.getBoundingClientRect();
     const { x, y } = photoView.toPhoto(e.clientX - at.left, e.clientY - at.top);
-    select(nearest(notes.flatMap(n => (n.photo ? [{ place: n, x: n.photo.x, y: n.photo.y }] : [])), x, y));
+    if (mode === 'names') selectTime(timeNear(x, photoColumns));
+    else select(nearest(notes.flatMap(n => (n.photo ? [{ place: n, x: n.photo.x, y: n.photo.y }] : [])), x, y));
 });
 $('e-wide').addEventListener('click', () => {
     isWide = !isWide;
@@ -391,13 +560,21 @@ $('e-problems').addEventListener('click', () => {
     if (all.length) showBar(all.find(b => b > bar) ?? all[0]);
 });
 $('e-fine').addEventListener('click', () => change(() => score.markChecked(bar)));
-$('e-signs').addEventListener('click', () => {
-    const isOpen = $('e-bar-tools').hidden;
-    $('e-bar-tools').hidden = !isOpen;
-    $('e-note-tools').hidden = isOpen;
-    $('e-signs').setAttribute('aria-pressed', String(isOpen));
-    $('e-signs').textContent = isOpen ? 'Notes' : 'Clef, key…';
-});
+function showMode(next: typeof mode) {
+    mode = next;
+    $('e-note-tools').hidden = mode !== 'notes';
+    for (const [id, own, tools, label] of [['e-names', 'names', 'e-name-tools', 'Chords'], ['e-signs', 'signs', 'e-bar-tools', 'Clef, key…']] as const) {
+        $(tools).hidden = mode !== own;
+        $(id).setAttribute('aria-pressed', String(mode === own));
+        $(id).textContent = mode === own ? 'Notes' : label;
+    }
+    showNameTools();
+    // The tools differ in height.
+    fitSheet();
+    drawPhoto();
+}
+$('e-names').addEventListener('click', () => showMode(mode === 'names' ? 'notes' : 'names'));
+$('e-signs').addEventListener('click', () => showMode(mode === 'signs' ? 'notes' : 'signs'));
 $('e-flatter').addEventListener('click', () => change(() => score.setKey(bar, score.signs(bar).fifths - 1)));
 $('e-sharper').addEventListener('click', () => change(() => score.setKey(bar, score.signs(bar).fifths + 1)));
 for (const time of ['2/4', '3/4', '4/4', '2/2', '3/8', '6/8', '9/8', '12/8', '5/4', '6/4']) timeSelect.add(new Option(time));
@@ -446,6 +623,6 @@ window.addEventListener('resize', () => {
     }, 100);
 });
 
-Object.assign(window, { correction: { get score() { return score; }, get drawn() { return drawn; }, get notes() { return notes; }, api } });
+Object.assign(window, { correction: { get score() { return score; }, get drawn() { return drawn; }, get notes() { return notes; }, get names() { return names; }, get time() { return time; }, api } });
 loadButtonFont();
 api.loadSoundFont(soundFont());
