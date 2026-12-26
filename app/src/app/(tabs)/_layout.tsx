@@ -1,6 +1,7 @@
 import { router, Tabs } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HomeTitle } from '../../HomeTitle';
 import { Icon } from '../../Icon';
 import { useColours } from '../../theme';
 
@@ -25,6 +26,7 @@ export default function TabsLayout() {
                 name="index"
                 options={{
                     title: 'Quavy',
+                    headerTitle: () => <HomeTitle />,
                     tabBarLabel: 'Library',
                     tabBarIcon: ({ color }) => <Icon name="library" colour={color} />,
                     headerRight: () => (
