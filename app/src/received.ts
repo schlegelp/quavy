@@ -8,7 +8,7 @@ import { readPicked, storage } from './storage';
 /** Any kind of file can be chosen, also huge ones. */
 const LARGEST = 50_000_000;
 
-/** Opens each file as a score, and tells the user which ones failed. */
+/** Opens each file as a score, and tells the user which ones failed. On iPhones they must be copies, because they are deleted afterwards. */
 export async function openFiles(files: { uri: string; name: string; size?: number }[], problem: string, use: (score: Score) => void): Promise<void> {
     const problems: string[] = [];
     for (const { uri, name, size = -1 } of files) {
