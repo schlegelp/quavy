@@ -64,6 +64,11 @@ std::vector<Event> eventsAt(std::vector<Part>& parts, const Syllable& where) {
         const size_t from = right[i - 1], to = right[i];
         for (size_t k = from + 1; k < to; k++) events[k].x = xs[from] + (xs[to] - xs[from]) * static_cast<double>(k - from) / static_cast<double>(to - from);
     }
+    if (right.size() > 1) {
+        const double usual = (xs[right.back()] - xs[right.front()]) / static_cast<double>(right.back() - right.front());
+        for (size_t k = 0; k < right.front(); k++) events[k].x = xs[right.front()] - usual * static_cast<double>(right.front() - k);
+        for (size_t k = right.back() + 1; k < events.size(); k++) events[k].x = xs[right.back()] + usual * static_cast<double>(k - right.back());
+    }
     return events;
 }
 
@@ -94,10 +99,14 @@ std::vector<int> match(const std::vector<Syllable>& syllables, const std::vector
 }  // namespace
 
 void placeLyrics(std::vector<Part>& parts, const std::vector<Syllable>& syllables) {
+    /** The verses with a word that goes on in the next line of music. */
+    std::map<int, bool> isOpen;
     for (auto first = syllables.begin(); first != syllables.end();) {
         const auto end = std::find_if(first, syllables.end(), [&](const Syllable& s) { return s.page != first->page || s.row != first->row || s.verse != first->verse; });
-        const std::vector<Syllable> verse(first, end);
+        std::vector<Syllable> verse(first, end);
         first = end;
+        verse.front().continues |= isOpen[verse.front().verse];
+        isOpen[verse.front().verse] = verse.back().goesOn;
         const auto events = eventsAt(parts, verse.front());
         const auto places = match(verse, events);
         for (size_t i = 0; i < verse.size(); i++) {

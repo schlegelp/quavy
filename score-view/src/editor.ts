@@ -143,14 +143,19 @@ function nameOf(bar: number): string {
     return numbers[bar] ? `Bar ${numbers[bar]} of ${Math.max(...numbers)}` : 'Upbeat';
 }
 
-function showTools() {
+function showProblem() {
     const problem = problems.get(bar);
+    $('e-problem').hidden = !problem;
+    $('e-problem').firstElementChild!.textContent = problem ?? '';
+    $('e-fine').hidden = false;
+}
+
+function showTools() {
+    showProblem();
     const info = selected && score.describe(bar, selected);
     $('e-title').textContent = nameOf(bar);
     $('e-problems').hidden = !problems.size;
     $('e-problems').textContent = `${problems.size} to check ›`;
-    $('e-problem').hidden = !problem;
-    $('e-problem').firstElementChild!.textContent = problem ?? '';
     $<HTMLButtonElement>('e-undo').disabled = !score.canUndo;
     $<HTMLButtonElement>('e-redo').disabled = !score.canRedo;
     $<HTMLButtonElement>('e-back').disabled = bar === 0;
@@ -365,13 +370,12 @@ function showWordTools() {
             return button;
         })
     );
-    wordField.value = word ? word.text + (word.goesOn ? '-' : '') : '';
-    typed = wordField.value;
+    wordField.value = typed = shownWord = word ? word.text + (word.goesOn ? '-' : '') : '';
     wordField.placeholder = slots.length ? 'Type words' : 'No notes in this bar';
     wordField.disabled = !slots.length;
     const count = Math.max(score.verses, verse);
     // One more can be added, but not after an empty one.
-    const last = count + (count === score.verses ? 1 : 0);
+    const last = count === score.verses ? count + 1 : count;
     verseSelect.replaceChildren(...Array.from({ length: last }, (_, i) => new Option(`Verse ${i + 1}`, String(i + 1))));
     verseSelect.value = String(verse);
     for (const id of ['e-words-earlier', 'e-words-later', 'e-remove-word']) $<HTMLButtonElement>(id).disabled = !word;
@@ -392,8 +396,8 @@ function goToSlot(to: { bar: number; index: number }) {
     }
 }
 
-/** What was in the field after the last change. */
-let typed = '';
+/** What was in the field after the last change, and before the first one. */
+let [typed, shownWord] = ['', ''];
 /** Left the field without going on, so this still has to be written. */
 let unwritten: { bar: number; index: number; text: string } | null = null;
 let writeTimer = 0;
@@ -405,20 +409,12 @@ function writeUnwritten() {
     if (it) change(() => void score.setWords(it.bar, it.index, staff, verse, syllablesIn(it.text)));
 }
 
-/** The next note. A rest is only for words that are there already. */
-function nextSlot(): { bar: number; index: number } {
-    const next = slots.findIndex((s, i) => i > slot && (s.step || s.words.has(verse)));
-    if (next >= 0) return { bar, index: next };
-    return bar + 1 < score.count ? { bar: bar + 1, index: 0 } : { bar, index: slot };
-}
-
-/** Writes what is in the field, and goes on to the next note. */
-function writeAndGoOn() {
+/** Writes what is in the field if it is new, and goes on to the next note. */
+function writeAndGoOn(isNew: boolean) {
     const words = syllablesIn(wordField.value);
-    const old = wordAt(slot);
-    const isSame = words.length === 1 ? old?.text === words[0].text && old.goesOn === words[0].goesOn : !words.length && !old;
-    let to = nextSlot();
-    if (!isSame) {
+    const here = { bar, index: slot };
+    let to = score.nextSlot(here, staff, verse) ?? here;
+    if (isNew) {
         change(() => {
             const after = score.setWords(bar, slot, staff, verse, words);
             if (words.length) to = after;
@@ -427,21 +423,23 @@ function writeAndGoOn() {
     goToSlot(to);
     // What is typed next takes the place of a word that is there.
     wordField.select();
-    typed = wordField.value;
 }
 
 wordField.addEventListener('input', () => {
     const { value } = wordField;
     // As in other notation programs, a space or a hyphen goes on to the next note. Several words at once were pasted, or one was divided.
     const isEnd = /[\s-]$/;
-    const goesOn = (isEnd.test(value) && !isEnd.test(typed) && value.length > typed.length) || syllablesIn(value).length > Math.max(1, syllablesIn(typed).length) || /^\s+$/.test(value);
+    const isOnlyEnd = /^[\s-]+$/.test(value);
+    const goesOn = isOnlyEnd || (isEnd.test(value) && !isEnd.test(typed) && value.length > typed.length) || syllablesIn(value).length > Math.max(1, syllablesIn(typed).length);
+    // In place of the whole word, a space skips it. After the word was deleted, there is nothing left to keep.
+    const isSkipped = isOnlyEnd && typed === shownWord;
     typed = value;
-    if (goesOn) writeAndGoOn();
+    if (goesOn) writeAndGoOn(!isSkipped);
 });
 wordField.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    writeAndGoOn();
+    writeAndGoOn(wordField.value !== shownWord);
 });
 const showTyping = (isTyping: boolean) => {
     $('editor').classList.toggle('typing', isTyping);
@@ -456,8 +454,7 @@ wordField.addEventListener('focus', () => {
 wordField.addEventListener('blur', () => {
     // The tools must not move away below the finger that taps one of them.
     typingTimer = window.setTimeout(() => showTyping(false), 250);
-    const word = wordAt(slot);
-    if (wordField.value.trim() === (word ? word.text + (word.goesOn ? '-' : '') : '')) return;
+    if (wordField.value.trim() === shownWord) return;
     unwritten = { bar, index: slot, text: wordField.value };
     writeTimer = window.setTimeout(writeUnwritten, 300);
 });
@@ -481,10 +478,9 @@ function wordBox(index: number): { x: number; y: number; w: number; h: number } 
     const found = slots[index];
     const column = found && columnOf(found.start, columns);
     if (!found?.words.has(verse) || column === null) return null;
-    const line = [...found.words.keys()].sort((a, b) => a - b).indexOf(verse);
     const own = textBoxes(text => text.endsWith(LYRIC_END)).filter(box => Math.abs(box.x + box.w / 2 - column) < box.w / 2 + 12);
     const rows = own.sort((a, b) => a.y - b.y);
-    return rows[line] ?? rows.at(-1) ?? null;
+    return rows[verse - 1] ?? null;
 }
 
 // ------------------------------------------------------- Notes on the screen
@@ -718,10 +714,7 @@ function hint(text: string) {
     line.firstElementChild!.textContent = text;
     $('e-fine').hidden = true;
     clearTimeout(hintTimer);
-    hintTimer = window.setTimeout(() => {
-        $('e-fine').hidden = false;
-        showTools();
-    }, 3000);
+    hintTimer = window.setTimeout(showProblem, 3000);
 }
 
 const step = (by: number) => {

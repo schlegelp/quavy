@@ -598,6 +598,26 @@ describe('lyrics', () => {
         expect(c.moveWords(0, 1, first, 1, -1)).toBeNull();
         expect(syllabic(c)).toBe('sbes'.slice(0, 4));
     });
+    it('finds the next note, over rests and into the next bars', () => {
+        const c = score(bar('C4/4 r/4', undefined, header()), bar('r/4 D4/4'), bar('r/8'));
+        const next = (b: number, index: number, verse: number | null = null) => c.nextSlot({ bar: b, index }, first, verse);
+        expect(next(0, 0)).toEqual({ bar: 1, index: 1 });
+        expect(next(1, 1)).toBeNull();
+        type(c, 1, 0, 'hey');
+        expect(next(0, 0, 1)).toEqual({ bar: 1, index: 0 });
+        expect(next(0, 0, 2)).toEqual({ bar: 1, index: 1 });
+    });
+    it('knows the moved word after a held note left the list', () => {
+        const c = score(bar('C4/4 C4/2 D4/2', undefined, header()));
+        type(c, 0, 1, 'a');
+        c.toggleTie(0, at(0));
+        expect(c.moveWords(0, 1, first, 1, 1)).toEqual({ bar: 0, index: 1 });
+        expect(sung(c)).toBe('. a');
+    });
+    it('prefers a rest with words to a note of another voice without any', () => {
+        const two = bar('r/8', undefined, header()).replace('</note>', '<lyric number="1"><text>Hey!</text></lyric></note>').replace(backup, backup + voice('C4/8', 2, 1) + backup);
+        expect(sung(score(two))).toBe('Hey!');
+    });
     it('leaves out notes that are held on', () => {
         const c = score(bar('C4/4 C4/4', undefined, header()), bar('C4/8'));
         c.toggleTie(0, at(0));

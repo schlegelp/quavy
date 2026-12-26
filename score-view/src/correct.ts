@@ -194,6 +194,7 @@ export class Correction {
 
     /** A small score with only this bar, drawn with the right clefs and key. */
     barXml(bar: number): string {
+        const { verses } = this;
         const root = this.doc.documentElement.cloneNode(false) as Element;
         for (const el of children(this.doc.documentElement, 'part-list')) root.append(el.cloneNode(true));
         this.partElements.forEach((original, part) => {
@@ -212,7 +213,8 @@ export class Correction {
                 }
             }
             restore(measure, wanted, new Map());
-            showLyrics(measure);
+            // Each verse has its own line, also where others have no words.
+            showLyrics(measure, Array.from({ length: verses }, (_, i) => i + 1));
             copy.append(measure);
             root.append(copy);
         });
@@ -795,7 +797,8 @@ export class Correction {
                 const step = isRest(notes[0]) ? null : textOf(child(notes.at(-1)!, 'pitch') ?? notes[0], 'step');
                 const other = found.get(start);
                 // The upper voice sings, unless only the other one has words or notes.
-                if (other && (other.words.size || !words.size) && (other.step || !step)) continue;
+                const weight = (words: Map<number, Word>, step: string | null) => (words.size ? 2 : 0) + (step ? 1 : 0);
+                if (other && weight(other.words, other.step) >= weight(words, step)) continue;
                 found.set(start, { part, voice, event, note, staff, start, step, words });
             }
         }
@@ -807,26 +810,33 @@ export class Correction {
         return Math.max(0, ...this.bars.flat().flatMap(m => (m.getElementsByTagName('lyric').length ? all(m, 'lyric').map(verseOf) : [])));
     }
 
-    /** Writes words below the notes from this one on, or removes the one that is there. Rests are left out. Returns the bar and the number of the next slot. */
+    /** The next note, also in the bars after this one. Rests count only if they have a word of this verse. Null after the last one. */
+    nextSlot({ bar, index }: { bar: number; index: number }, staff: { part: number; staff: number }, verse: number | null): { bar: number; index: number } | null {
+        for (let b = bar; b < this.count; b++) {
+            const next = this.slots(b, staff).findIndex((s, i) => (b > bar || i > index) && (s.step || (verse !== null && s.words.has(verse))));
+            if (next >= 0) return { bar: b, index: next };
+        }
+        return null;
+    }
+
+    /** Writes words below the notes from this one on, or removes the one that is there. Rests are left out. Returns the place after them, or the last one. */
     setWords(bar: number, index: number, staff: { part: number; staff: number }, verse: number, words: Word[]): { bar: number; index: number } {
         let at = { bar, index };
-        const next = () => {
-            do at = at.index + 1 < this.slots(at.bar, staff).length ? { ...at, index: at.index + 1 } : { bar: at.bar + 1, index: 0 };
-            while (at.bar < this.count && !this.slots(at.bar, staff)[at.index]?.step);
-        };
         this.step(() => {
             let isChanged = false;
             for (const word of words.length ? words : [null]) {
-                const slot = at.bar < this.count ? this.slots(at.bar, staff)[at.index] : undefined;
+                const slot = this.slots(at.bar, staff)[at.index];
                 if (!slot) break;
                 const old = slot.words.get(verse);
                 if (old?.text !== word?.text || old?.goesOn !== word?.goesOn) {
                     isChanged = true;
                     this.writeWord(at.bar, slot, verse, word);
                 }
-                if (word) next();
+                const next = word && this.nextSlot(at, staff, null);
+                if (!next) break;
+                at = next;
             }
-            if (isChanged) this.connectWords(bar, Math.min(at.bar, this.count - 1), staff, verse);
+            if (isChanged) this.connectWords(bar, at.bar, staff, verse);
             return isChanged;
         });
         return at;
@@ -861,7 +871,9 @@ export class Correction {
             const words = slots.slice(start, end).map(s => s.slot.words.get(verse)!);
             for (let i = first; i <= last; i++) this.writeWord(slots[i].bar, slots[i].slot, verse, words[i - start - by] ?? null);
             this.connectWords(slots[first].bar, slots[last].bar, staff, verse);
-            return { bar: slots[start + by].bar, index: slots[start + by].index };
+            // A note that is held on is left out once it has no word.
+            const to = slots[start + by];
+            return { bar: to.bar, index: this.slots(to.bar, staff).findIndex(s => s.start === to.slot.start) };
         });
     }
 

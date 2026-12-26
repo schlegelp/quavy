@@ -77,7 +77,7 @@ std::vector<Row> rowsOf(const cv::Mat& page, const std::vector<System>& systems)
             if (isLast && (staves.size() > 1 || bottomLine(staff) == 9)) continue;
             const Staff* next = !isLast ? &staves[i + 1] : s + 1 < systems.size() ? &systems[s + 1].staves.front() : nullptr;
             const auto nextLine = next ? lineAlong(*next, page.cols, 0) : std::vector<double>{};
-            add(staff, 4, next ? &nextLine : nullptr, isLast);
+            add(staff, bottomLine(staff), next ? &nextLine : nullptr, isLast);
         }
     }
     return rows;
@@ -96,14 +96,16 @@ bool isLatin(const std::string& text) {
     return true;
 }
 
-/** Instructions for playing also stand below a staff. */
-bool isInstruction(const std::string& text) {
-    static const std::set<std::string> known{"p", "pp", "ppp", "mp", "mf", "f", "ff", "fff", "fp", "sf", "sfz", "sfp", "fz", "rf", "rfz", "cresc", "decresc", "dim", "rit", "ritard", "rall", "accel", "ten", "tr",
-        "ped", "dolce", "legato", "leggiero", "simile", "sim", "espr", "cantabile", "sonoro", "marcato", "instrumental", "tempo", "rubato", "poco", "ho", "lh", "rh", "stacc", "sempre", "subito"};
+/** Instructions for playing also stand below a staff. Some of them can be words of a song too. */
+enum class Meaning { Word, Either, Instruction };
+
+Meaning meaningOf(const std::string& text) {
+    static const std::set<std::string> sure{"p", "pp", "ppp", "mp", "mf", "f", "ff", "fff", "fp", "sf", "sfz", "sfp", "fz", "rf", "rfz", "cresc", "decresc", "rit", "ritard", "rall", "accel", "tr", "ped", "legato", "leggiero", "espr", "stacc", "lh", "rh"};
+    static const std::set<std::string> either{"dim", "ten", "dolce", "simile", "sim", "cantabile", "sonoro", "marcato", "instrumental", "tempo", "rubato", "poco", "ho", "sempre", "subito"};
     std::string plain;
     for (char c : text)
         if (isLetter(static_cast<unsigned char>(c))) plain += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return known.contains(plain);
+    return sure.contains(plain) ? Meaning::Instruction : either.contains(plain) ? Meaning::Either : Meaning::Word;
 }
 
 /** Cuts a line of text into syllables. Everything that is no word is left out. */
@@ -250,7 +252,9 @@ std::vector<Syllable> readLyrics(const ModelLoader& load, const cv::Mat& page, c
         lines.push_back(linesOf(std::move(words[r]), row.unit));
         addMissing(lines[r], more[r], row.unit);
         std::erase_if(lines[r], [&](Line& line) {
-            std::erase_if(line, [](const Word& w) { return isInstruction(w.text); });
+            const auto instructions = std::count_if(line.begin(), line.end(), [](const Word& w) { return meaningOf(w.text) != Meaning::Word; });
+            const auto least = 2 * instructions >= static_cast<std::ptrdiff_t>(line.size()) ? Meaning::Either : Meaning::Instruction;
+            std::erase_if(line, [&](const Word& w) { return meaningOf(w.text) >= least; });
             const auto chords = std::count_if(line.begin(), line.end(), [](const Word& w) { return parseChordName(w.text).has_value(); });
             // Stains and noteheads look like single letters.
             size_t letters = 0;
@@ -270,23 +274,28 @@ std::vector<Syllable> readLyrics(const ModelLoader& load, const cv::Mat& page, c
             }
         }
         sortBy(stretches[r], [](const Stretch& s) { return s.y; });
-        // Counted from the top one that is there.
-        std::vector<double> tops, steps;
-        for (auto& s : stretches[r]) {
-            const Stretch* above = nullptr;
+        const auto above = [&](const Stretch& s) {
+            const Stretch* closest = nullptr;
             for (const auto& o : stretches[r]) {
                 const bool overlaps = lines[r][o.line][o.first].left < lines[r][s.line][s.last].right && lines[r][o.line][o.last].right > lines[r][s.line][s.first].left;
-                if (o.line != s.line && o.y < s.y && overlaps) above = &o;
+                if (o.line != s.line && o.y < s.y && overlaps) closest = &o;
             }
-            if (!above) continue;
-            s.verse = above->verse + 1;
-            if (above->verse > 1) continue;
-            tops.push_back(above->y);
-            steps.push_back(s.y - above->y);
+            return closest;
+        };
+        /** Where the first verse is, and how far the next ones are apart. */
+        double top = 1e9;
+        std::vector<double> steps;
+        for (const auto& s : stretches[r]) {
+            if (const auto* o = above(s)) {
+                top = std::min(top, o->y);
+                steps.push_back(s.y - o->y);
+            }
         }
-        // Where the first verse has no words, the second one keeps its height. Words for both can stand between them.
-        for (auto& s : stretches[r])
-            if (s.verse == 1 && !steps.empty()) s.verse = 1 + std::max(0, static_cast<int>(std::lround((s.y - median(tops)) / median(steps) - 0.2)));
+        // Counted from the one above, which comes first here. Where the first verse has no words, the second one keeps its height. Words for both can stand between them.
+        for (auto& s : stretches[r]) {
+            if (const auto* o = above(s)) s.verse = o->verse + 1;
+            else if (!steps.empty()) s.verse = 1 + std::max(0, static_cast<int>(std::lround((s.y - top) / median(steps) - 0.2)));
+        }
     }
 
     std::vector<Syllable> result;

@@ -1,6 +1,7 @@
 /** Reads a MusicXML score into a form that is easier to work with. */
 import { QUARTER } from './bar';
 import { OLD_STRUMMING, STRUMMING } from './messages';
+import { numberVerses } from './lyrics';
 import { repeatsOf } from './signs';
 import { all, children, make } from './xml';
 
@@ -19,6 +20,7 @@ export function parseScore(source: string): Score {
     const bars = parts.map(p => children(p, 'measure'));
     const count = Math.max(0, ...bars.map(b => b.length));
     if (!count) throw new Error('This score has no bars.');
+    parts.forEach(numberVerses);
     for (const measures of bars) {
         unifyUnits(measures);
         // In a scan, a bar line can be missed in one part only.
