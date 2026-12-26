@@ -28,7 +28,7 @@ const withAndroid = config =>
 
 /** While developing, the scripts come from the Mac, so there is nothing to pack. */
 const shell = `if [[ "$CONFIGURATION" != *Debug* ]]; then
-  "$NODE_BINARY" "$PROJECT_DIR/../../score-view/build.mjs"
+  "$NODE_BINARY" "$PROJECT_DIR/../../score-view/build.mjs" || exit 1
 fi
 
 `;

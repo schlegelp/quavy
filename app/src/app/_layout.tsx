@@ -6,14 +6,14 @@ import { messageOf, tell } from '../dialogs';
 import { listAll, loadCollections } from '../collections';
 import { addNewExamples } from '../examples';
 import { loadLibrary } from '../library';
-import { readWaiting } from '../reader';
+import { readWaiting, setAway } from '../reader';
 import { watchForFiles } from '../received';
 import { useColours, useLook } from '../theme';
 
 export default function Layout() {
     const colours = useColours();
     const { shown } = useLook();
-    useEffect(() => androidEngine?.setNightButtons(shown === 'dark'), [shown]);
+    useEffect(() => androidEngine?.styleBars(shown === 'dark'), [shown]);
     useEffect(() => {
         const collections = loadCollections();
         loadLibrary()
@@ -25,7 +25,11 @@ export default function Layout() {
             // Scans that were not finished when the app was closed.
             .then(readWaiting);
         // Android may have stopped the reading while the app was away.
-        const watch = AppState.addEventListener('change', state => state === 'active' && void readWaiting());
+        const watch = AppState.addEventListener('change', state => {
+            // In between, for example under a question from the phone, the app is "inactive".
+            if (state !== 'inactive') setAway(state !== 'active');
+            if (state === 'active') void readWaiting();
+        });
         return () => watch.remove();
     }, []);
     useEffect(watchForFiles, []);

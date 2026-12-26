@@ -80,8 +80,8 @@ declare class AndroidEngineModule extends EngineModule<AndroidEvents> {
     saveLibrary(uri: string): Promise<void>;
     /** Unpacks such a file into a folder next to the library. Fails if it is anything else, or not complete. */
     unpackLibrary(uri: string, folder: string): Promise<void>;
-    /** Light or dark signs for Android's own buttons at the bottom edge. */
-    setNightButtons(isNight: boolean): void;
+    /** Light or dark signs for Android's own buttons at the bottom edge. Also lets hidden bars disappear again after a swipe. */
+    styleBars(isNight: boolean): void;
 }
 
 /** Null where the engine is not built in: in Expo Go and in a browser. */

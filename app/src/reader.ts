@@ -7,7 +7,7 @@ import { namesIn, tempoMarkIn } from './heading';
 import { allPieces, changePiece, changeUntilClosed, changeScan, findPiece, finishScan, nameScan, photosOf, type Piece } from './library';
 
 /** The piece being read now, and how much of it is done, from 0 to 1. */
-let current: { id: string; share: number } | null = null;
+let current: { id: string; share: number; tries: number } | null = null;
 const listeners = new Set<() => void>();
 
 function show(next: typeof current) {
@@ -45,6 +45,19 @@ engine?.addListener('heading', ({ json }) => {
 
 /** If the app is closed or crashes during reading, it starts again next time, but not for ever. */
 const MOST_TRIES = 2;
+
+let isAway = false;
+
+/**
+ * Tell this when the user leaves the app and comes back. Meanwhile the phone may close the app
+ * just to free memory, so a reading that ends that way does not count as a try.
+ */
+export function setAway(away: boolean) {
+    isAway = away;
+    if (current && findPiece(current.id)?.unread) mark(current.id, triesNow(current.tries));
+}
+
+const triesNow = (tries: number) => ({ tries: isAway ? tries - 1 : tries });
 
 let isRunning = false;
 
@@ -126,8 +139,8 @@ async function read(piece: Piece) {
     };
     try {
         if (tries > MOST_TRIES) throw new Error('The app was closed before it had read all of the music.');
-        changePiece(id, { unread: { tries } });
-        show({ id, share: 0 });
+        changePiece(id, { unread: triesNow(tries) });
+        show({ id, share: 0, tries });
         const reading = await engine!.read(photosOf(piece), title, strings);
         if (isOutdated()) mark(id, { tries: 0 });
         else finishScan(id, reading);

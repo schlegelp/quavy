@@ -51,6 +51,8 @@ The first build also compiles OpenCV and downloads ONNX Runtime (139 MB). No App
 
 Still missing on iPhones: opening music files from other apps, and saving the library as one file. When the user leaves the app, iPhones only let it read on for about half a minute. After that, reading waits until the app is opened again.
 
+If iCloud Backup is turned on, the library with its photos is part of the phone's backup. On Android it is not.
+
 ## Folders
 
 | Folder | Content |

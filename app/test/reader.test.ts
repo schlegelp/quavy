@@ -56,6 +56,25 @@ beforeEach(async () => {
 });
 
 describe('reading scans in the background', () => {
+    it('does not count a try when the phone closes the app while the user is elsewhere', async () => {
+        const id = await add();
+        for (let i = 0; i < 3; i++) {
+            expect(find(id)!.unread).toEqual({ tries: 1 });
+            reader.setAway(true);
+            expect(find(id)!.unread).toEqual({ tries: 0 });
+            await restart();
+            void reader.readWaiting();
+            await settle();
+        }
+        reader.setAway(true);
+        reader.setAway(false);
+        expect(find(id)!.unread).toEqual({ tries: 1 });
+        started[0].done();
+        await settle();
+        reader.setAway(true);
+        expect(find(id)!.unread).toBeUndefined();
+    });
+
     it('keeps changes to the details that are made meanwhile', async () => {
         const id = await add('Scan');
         expect(started[0].photos).toEqual([{ uri: `library/${id}/photo-1.jpg`, turns: 3 }]);

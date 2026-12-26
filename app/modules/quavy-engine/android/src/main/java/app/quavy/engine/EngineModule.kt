@@ -11,6 +11,7 @@ import android.os.Build
 import android.provider.DocumentsContract
 import androidx.core.app.ShareCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
@@ -140,10 +141,13 @@ class EngineModule : Module() {
     Function("stop") { isStopped = true }
 
     // Android sets these once when the app starts, by the look of the phone. The app can have another one.
-    Function("setNightButtons") { isNight: Boolean ->
+    Function("styleBars") { isNight: Boolean ->
       appContext.currentActivity?.let { activity ->
         activity.runOnUiThread {
-          WindowCompat.getInsetsController(activity.window, activity.window.decorView).isAppearanceLightNavigationBars = !isNight
+          val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+          bars.isAppearanceLightNavigationBars = !isNight
+          // Where the clock is hidden, a swipe from the edge shows it for a moment only.
+          bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
       }
       Unit
