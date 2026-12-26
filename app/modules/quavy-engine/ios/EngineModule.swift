@@ -40,6 +40,7 @@ public final class EngineModule: Module {
       }
       isStopped.withLock { $0 = false }
       let start = ContinuousClock.now
+      let asleepBefore = work.asleep
       let score = try QuavyReader.readPhotos(
         photos.map(\.uri.path),
         turns: photos.map { NSNumber(value: $0.turns) },
@@ -52,7 +53,8 @@ public final class EngineModule: Module {
         },
         heading: { json in self.sendEvent("heading", ["json": json]) }
       )
-      return ["musicXml": score, "seconds": (ContinuousClock.now - start) / .seconds(1), "peakMemoryMb": peakMemoryMb()]
+      let time = ContinuousClock.now - start - (work.asleep - asleepBefore)
+      return ["musicXml": score, "seconds": time / .seconds(1), "peakMemoryMb": peakMemoryMb()]
     }.runOnQueue(reading)
 
     Function("stop") { isStopped.withLock { $0 = true } }
@@ -60,6 +62,8 @@ public final class EngineModule: Module {
     Function("startWork") { work.start() }
 
     Function("endWork") { work.end() }
+
+    OnAppEntersForeground { work.wakeUp() }
 
     OnDestroy {
       isStopped.withLock { $0 = true }
@@ -70,18 +74,38 @@ public final class EngineModule: Module {
 
 /** iPhones let an app work on for about half a minute after the user has left it. Then it sleeps, and goes on when the user returns. */
 private final class BackgroundWork: Sendable {
-  private let task = OSAllocatedUnfairLock(initialState: UIBackgroundTaskIdentifier.invalid)
+  private struct State {
+    var task = UIBackgroundTaskIdentifier.invalid
+    var asleepSince: ContinuousClock.Instant?
+    var asleep = Duration.zero
+  }
+  private let state = OSAllocatedUnfairLock(initialState: State())
+
+  /** How long the app has slept so far, without counting a sleep that has not ended. */
+  var asleep: Duration { state.withLock { $0.asleep } }
 
   func start() {
     end()
-    let new = UIApplication.shared.beginBackgroundTask(withName: "Reading music") { [weak self] in self?.end() }
-    task.withLock { $0 = new }
+    let new = UIApplication.shared.beginBackgroundTask(withName: "Reading music") { [weak self] in self?.fallAsleep() }
+    state.withLock { $0.task = new }
+  }
+
+  private func fallAsleep() {
+    state.withLock { $0.asleepSince = .now }
+    end()
+  }
+
+  func wakeUp() {
+    state.withLock { state in
+      if let since = state.asleepSince { state.asleep += .now - since }
+      state.asleepSince = nil
+    }
   }
 
   func end() {
-    let old = task.withLock { task in
-      defer { task = .invalid }
-      return task
+    let old = state.withLock { state in
+      defer { state.task = .invalid }
+      return state.task
     }
     if old != .invalid { UIApplication.shared.endBackgroundTask(old) }
   }

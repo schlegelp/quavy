@@ -2,7 +2,7 @@ import { hasStrings } from '@quavy/score-view/messages';
 import { hasStrumming } from '@quavy/score-view/musicxml';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { goBack } from '../../actions';
 import { Button } from '../../Button';
 import { Chip, ChipField } from '../../Chip';
@@ -82,7 +82,7 @@ function Form({ piece }: { piece: Piece }) {
                 <View style={styles.field}>
                     <ReadingStatus piece={piece} />
                     <Text style={texts.quiet}>
-                        {piece.unread.problem ?? 'This takes about half a minute per page. The title and composer are filled in if they are on the page. Meanwhile you can change the details, play something else or leave the app.'}
+                        {piece.unread.problem ?? `This takes about half a minute per page. The title and composer are filled in if they are on the page. Meanwhile you can change the details${Platform.OS === 'ios' ? ' or play something else. If you leave the app for longer, reading waits until you are back.' : ', play something else or leave the app.'}`}
                     </Text>
                 </View>
             )}

@@ -56,17 +56,28 @@ beforeEach(async () => {
 });
 
 describe('reading scans in the background', () => {
-    it('does not count a try when the phone closes the app while the user is elsewhere', async () => {
+    /** The phone closes the app, and the user opens it again. */
+    const reopen = async () => {
+        await restart();
+        void reader.readWaiting();
+        await settle();
+    };
+
+    it('tries more often when the phone closes the app while the user is elsewhere', async () => {
         const id = await add();
-        for (let i = 0; i < 3; i++) {
-            expect(find(id)!.unread).toEqual({ tries: 1 });
+        for (let i = 0; i < 5; i++) {
+            expect(started).toHaveLength(1);
             reader.setAway(true);
-            expect(find(id)!.unread).toEqual({ tries: 0 });
-            await restart();
-            void reader.readWaiting();
-            await settle();
+            await reopen();
         }
+        expect(started).toHaveLength(0);
+        expect(find(id)!.unread!.problem).toContain('was closed before');
+    });
+
+    it('counts a whole try again when the user comes back', async () => {
+        const id = await add();
         reader.setAway(true);
+        expect(find(id)!.unread).toEqual({ tries: 0.25 });
         reader.setAway(false);
         expect(find(id)!.unread).toEqual({ tries: 1 });
         started[0].done();

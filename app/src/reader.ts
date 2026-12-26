@@ -50,14 +50,15 @@ let isAway = false;
 
 /**
  * Tell this when the user leaves the app and comes back. Meanwhile the phone may close the app
- * just to free memory, so a reading that ends that way does not count as a try.
+ * just to free memory, so a reading that ends that way only counts as a quarter of a try. It does
+ * count, because the photo may be the reason after all.
  */
 export function setAway(away: boolean) {
     isAway = away;
     if (current && findPiece(current.id)?.unread) mark(current.id, triesNow(current.tries));
 }
 
-const triesNow = (tries: number) => ({ tries: isAway ? tries - 1 : tries });
+const triesNow = (tries: number) => ({ tries: isAway ? tries - 0.75 : tries });
 
 let isRunning = false;
 
