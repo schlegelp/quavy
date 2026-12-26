@@ -38,7 +38,7 @@ export default function Library() {
             <View style={styles.empty}>
                 <Text style={texts.name}>Your library is empty</Text>
                 <Text style={styles.hint}>
-                    {canScan && 'Scan printed piano music with the camera. '}You can also import MusicXML files (.mxl or .musicxml), which
+                    {canScan && 'Scan printed music with the camera, or from a PDF. '}You can also import MusicXML files (.mxl or .musicxml), which
                     MuseScore and most other notation programs can export.
                 </Text>
                 {canScan && <Button kind="main" label="Scan sheet music" onPress={() => router.push('/scan')} />}

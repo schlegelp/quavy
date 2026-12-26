@@ -1,6 +1,7 @@
+import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { BackHandler, Image, PermissionsAndroid, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { engine, type Photo } from '../../modules/quavy-engine';
 import { Button } from '../Button';
@@ -9,15 +10,18 @@ import { attempt, messageOf, tell } from '../dialogs';
 import type { Names } from '../heading';
 import { InstrumentField } from '../InstrumentField';
 import { addScan, lastInstrument, photosOf, removePiece, usePiece } from '../library';
+import { NameDialog } from '../NameDialog';
+import { FEW_PAGES, MOST_PAGES, pagesIn } from '../pdf';
 import { readWaiting } from '../reader';
+import { storage } from '../storage';
 import { makeStyles, useColours, usePagePadding, useTexts } from '../theme';
 
-/** With the id of a piece that could not be read, its photos can be changed and read again. */
+/** With the id of a piece that could not be read, its photos can be changed and read again. "pdf" is the address of a PDF to begin with. */
 export default function Scan() {
     const styles = useStyles();
     const colours = useColours();
     const texts = useTexts();
-    const { id } = useLocalSearchParams<{ id?: string }>();
+    const { id, pdf } = useLocalSearchParams<{ id?: string; pdf?: string }>();
     const old = usePiece(id ?? '');
     // What was read from the old photos may be wrong for the new ones.
     const typed: Partial<Names> = { title: old?.title, composer: old?.composer };
@@ -29,6 +33,8 @@ export default function Scan() {
     /** Checking photos takes a moment. Until all are there, reading would miss some. So does copying them into the library. */
     const [busy, setBusy] = useState<'adding' | 'saving' | null>(null);
     const isSaving = busy === 'saving';
+    /** While the user chooses pages of a long PDF: how many it has, and what to do with the answer. */
+    const [choice, setChoice] = useState<{ count: number; done(pages: number[]): void } | null>(null);
 
     useEffect(() => {
         if (!isSaving) return;
@@ -36,6 +42,57 @@ export default function Scan() {
         const back = BackHandler.addEventListener('hardwareBackPress', () => true);
         return () => back.remove();
     }, [isSaving]);
+
+    /** Each of these gives the address of a picture, one after the other. */
+    const addPages = async (sources: (() => Promise<string>)[], kind: 'photo' | 'page') => {
+        setBusy('adding');
+        const problems = new Set<string>();
+        let failed = 0;
+        for (const source of sources) {
+            try {
+                const uri = await source();
+                // When a phone lies flat over a page, photos usually have the top of the page on the right.
+                const turns = (await engine!.isSideways(uri)) ? 3 : 0;
+                setPhotos(all => [...all, { uri, turns }]);
+            } catch (error) {
+                failed++;
+                problems.add(messageOf(error));
+            }
+        }
+        if (failed) await tell(failed === 1 ? `Could not add one ${kind}` : `Could not add ${failed} ${kind}s`, [...problems].join('\n'));
+    };
+
+    const addPdf = async (picked: string) => {
+        try {
+            setBusy('adding');
+            const { uri, pages: count } = await engine!.openPdf(picked);
+            const pages =
+                count > FEW_PAGES ? await new Promise<number[]>(done => setChoice({ count, done })) : Array.from({ length: count }, (_, i) => i + 1);
+            setChoice(null);
+            await addPages(
+                pages.map(page => () => engine!.drawPage(uri, page)),
+                'page'
+            );
+            storage.removeCopy(uri);
+        } catch (error) {
+            storage.removePicked(picked);
+            await tell('Could not open the PDF', messageOf(error));
+        } finally {
+            setBusy(null);
+        }
+    };
+    const addFirst = useEffectEvent(() => pdf && void addPdf(pdf));
+    useEffect(() => void addFirst(), []);
+
+    const choosePdf = async () => {
+        try {
+            // Without a second copy, as in importFiles().
+            const picked = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: false });
+            if (!picked.canceled) await addPdf(picked.assets[0].uri);
+        } catch (error) {
+            await tell('Could not open the PDF', messageOf(error));
+        }
+    };
 
     const add = async (from: 'camera' | 'photos') => {
         try {
@@ -48,21 +105,10 @@ export default function Scan() {
                     ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 1 })
                     : await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, allowsMultipleSelection: true, orderedSelection: true });
             if (picked.canceled) return;
-            setBusy('adding');
-            const problems = new Set<string>();
-            let failed = 0;
-            for (const asset of picked.assets) {
-                try {
-                    const uri = await engine!.asJpeg(asset.uri);
-                    // When a phone lies flat over a page, photos usually have the top of the page on the right.
-                    const turns = (await engine!.isSideways(uri)) ? 3 : 0;
-                    setPhotos(all => [...all, { uri, turns }]);
-                } catch (error) {
-                    failed++;
-                    problems.add(messageOf(error));
-                }
-            }
-            if (failed) await tell(failed === 1 ? 'Could not add one photo' : `Could not add ${failed} photos`, [...problems].join('\n'));
+            await addPages(
+                picked.assets.map(asset => () => engine!.asJpeg(asset.uri)),
+                'photo'
+            );
         } catch (error) {
             await tell('Could not add the photo', messageOf(error));
         } finally {
@@ -98,8 +144,8 @@ export default function Scan() {
             <Stack.Screen options={{ headerBackVisible: !isSaving, gestureEnabled: !isSaving }} />
             <Text style={styles.hint}>
                 {photos.length
-                    ? 'Turn photos that are not upright. All pages together become one piece, in this order.'
-                    : 'Take a photo of each page from straight above, in good light. Press the page flat and fill the picture with it.'}
+                    ? 'Turn pages that are not upright. All pages together become one piece, in this order.'
+                    : 'Take a photo of each page from straight above, in good light. Press the page flat and fill the picture with it. If you have the music as a PDF, choose that instead.'}
             </Text>
             {photos.length > 0 && (
                 <View style={styles.pages}>
@@ -117,6 +163,9 @@ export default function Scan() {
             )}
             <Button kind={photos.length ? 'plain' : 'main'} label={photos.length ? 'Photograph next page' : 'Take a photo'} disabled={!!busy} onPress={() => void add('camera')} />
             <Button label={photos.length ? 'Add existing photos' : 'Choose existing photos'} disabled={!!busy} onPress={() => void add('photos')} />
+            <Button label={photos.length ? 'Add pages of a PDF' : 'Choose a PDF'} disabled={!!busy} onPress={() => void choosePdf()} />
+            {/* While the pages of a long PDF are being drawn, there may be nothing else to see. */}
+            {busy === 'adding' && !photos.length && <Text style={styles.hint}>Adding pages…</Text>}
             {photos.length > 0 && (
                 <>
                     <TextInput
@@ -129,8 +178,22 @@ export default function Scan() {
                         placeholderTextColor={colours.quiet}
                     />
                     <InstrumentField value={instrument} disabled={isSaving} onChange={setInstrument} />
-                    <Button kind="main" label={isSaving ? 'Saving…' : busy ? 'Adding photos…' : 'Read the music'} disabled={!!busy} onPress={() => void read()} />
+                    <Button kind="main" label={isSaving ? 'Saving…' : busy ? 'Adding pages…' : 'Read the music'} disabled={!!busy} onPress={() => void read()} />
                 </>
+            )}
+            {choice && (
+                <NameDialog
+                    title="Which pages?"
+                    label="Pages"
+                    hint={`This PDF has ${choice.count} pages. Choose those of one piece, at most ${MOST_PAGES}. The first page of the file is number 1.`}
+                    placeholder="For example: 12-14"
+                    // Only iPhones have this one. Number pads lack a hyphen or a comma.
+                    keyboardType="numbers-and-punctuation"
+                    action="Add"
+                    isRight={text => !!pagesIn(text, choice.count)}
+                    onDone={text => choice.done(pagesIn(text, choice.count)!)}
+                    onCancel={() => choice.done([])}
+                />
             )}
         </ScrollView>
     );
@@ -149,7 +212,7 @@ function Page({ number, photo, disabled, onTurn, onRemove }: PageProps) {
     return (
         <View style={styles.page}>
             <View style={styles.frame}>
-                <Image source={{ uri: photo.uri }} resizeMode="contain" style={[styles.photo, { transform: [{ rotate: `${photo.turns * 90}deg` }] }]} />
+                <Image source={{ uri: photo.uri }} resizeMethod="resize" resizeMode="contain" style={[styles.photo, { transform: [{ rotate: `${photo.turns * 90}deg` }] }]} />
             </View>
             <View style={styles.actions}>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Turn page ${number}`} disabled={disabled} onPress={onTurn} style={styles.action}>

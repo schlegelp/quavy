@@ -107,6 +107,14 @@ class EngineModule : Module() {
       withContext(Dispatchers.IO) { asJpeg(uri) }
     }
 
+    AsyncFunction("openPdf") Coroutine { uri: String ->
+      withContext(Dispatchers.IO) { Pdf.open(Uri.parse(uri), context) }
+    }
+
+    AsyncFunction("drawPage") Coroutine { pdf: String, number: Int ->
+      withContext(Dispatchers.IO) { Pdf.draw(File(pathOf(pdf)), number, context) }
+    }
+
     AsyncFunction("isSideways") Coroutine { uri: String ->
       withContext(Dispatchers.Default) { isSideways(pathOf(uri)) }
     }

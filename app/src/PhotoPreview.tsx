@@ -20,7 +20,7 @@ export function PhotoPreview({ piece, onPress }: { piece: Piece; onPress(): void
     return (
         <Pressable
             accessibilityRole="button"
-            accessibilityLabel={count > 1 ? `Show ${count} photos` : 'Show the whole photo'}
+            accessibilityLabel={count > 1 ? `Show ${count} pages` : 'Show the whole page'}
             onPress={onPress}
             onLayout={event => setWide(event.nativeEvent.layout.width)}
             style={styles.frame}
@@ -36,7 +36,7 @@ export function PhotoPreview({ piece, onPress }: { piece: Piece; onPress(): void
                 />
             )}
             <View style={styles.hint}>
-                <Text style={styles.hintText}>{count > 1 ? `Show ${count} photos` : 'Show whole photo'}</Text>
+                <Text style={styles.hintText}>{count > 1 ? `Show ${count} pages` : 'Show whole page'}</Text>
             </View>
         </Pressable>
     );

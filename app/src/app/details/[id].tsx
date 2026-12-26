@@ -109,7 +109,7 @@ function Form({ piece }: { piece: Piece }) {
             {piece.corrected && <Button label="Undo all corrections" onPress={() => void restore()} />}
             {piece.scan?.seconds !== undefined && (
                 <Text style={texts.quiet}>
-                    Read from {piece.scan.photos} {piece.scan.photos === 1 ? 'photo' : 'photos'} in {Math.round(piece.scan.seconds)} seconds, using up
+                    Read from {piece.scan.photos} {piece.scan.photos === 1 ? 'page' : 'pages'} in {Math.round(piece.scan.seconds)} seconds, using up
                     to {piece.scan.peakMemoryMb} MB of memory.
                 </Text>
             )}

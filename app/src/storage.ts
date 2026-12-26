@@ -42,23 +42,28 @@ export const storage = {
         file.parentDirectory.create({ intermediates: true, idempotent: true });
         await new File(uri).copy(file);
     },
-    /** Deletes the copies that the photo picker made. Call it once they are in the app's folder. */
+    /** Deletes the copies that the photo picker made, and the pages drawn from a PDF. Call it once they are in the app's folder. */
     clearPicked(): void {
-        const folder = new Directory(Paths.cache, 'ImagePicker');
-        try {
-            if (folder.exists) folder.delete();
-        } catch {
-            // They only waste space, and the phone clears this place from time to time.
+        for (const name of ['ImagePicker', 'Pdf']) {
+            const folder = new Directory(Paths.cache, name);
+            try {
+                if (folder.exists) folder.delete();
+            } catch {
+                // They only waste space, and the phone clears this place from time to time.
+            }
         }
     },
-    /** iPhones make a copy of each file that the user picks, or passes on from another app. */
-    removePicked(uri: string): void {
-        if (Platform.OS !== 'ios') return;
+    /** For a file outside the app's folder that is a copy of its own. */
+    removeCopy(uri: string): void {
         try {
             new File(uri).delete();
         } catch {
             // As above.
         }
+    },
+    /** iPhones make a copy of each file that the user picks, or passes on from another app. */
+    removePicked(uri: string): void {
+        if (Platform.OS === 'ios') storage.removeCopy(uri);
     },
     moveFolder(from: string, to: string): void {
         const target = new Directory(Paths.document, to);

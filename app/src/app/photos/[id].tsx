@@ -18,7 +18,7 @@ export default function PhotosScreen() {
     if (!scan) return null;
     return (
         <View style={[styles.screen, { paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom }]}>
-            <Stack.Screen options={{ title: scan.photos > 1 ? `Photo ${page} of ${scan.photos}` : 'Photo' }} />
+            <Stack.Screen options={{ title: scan.photos > 1 ? `Page ${page} of ${scan.photos}` : 'Page' }} />
             {/* A new key also ends the zoom. */}
             <Photo key={page} id={id} page={page} turns={scan.turns?.[page - 1]} />
             {scan.photos > 1 && (
@@ -80,7 +80,7 @@ function Photo({ id, page, turns }: { id: string; page: number; turns: number | 
         return () => void (isOpen = false);
     }, [id, page]);
 
-    if (data === null) return <Text style={[texts.empty, styles.view]}>This photo is missing.</Text>;
+    if (data === null) return <Text style={[texts.empty, styles.view]}>This page is missing.</Text>;
     if (data === undefined) return <View style={styles.view} />;
     return (
         <WebView<object>

@@ -36,6 +36,10 @@ public final class EngineModule: Module {
 
     AsyncFunction("asJpeg") { (uri: URL) in try asJpeg(uri) }.runOnQueue(checking)
 
+    AsyncFunction("openPdf") { (uri: URL) -> [String: Any] in ["uri": uri.absoluteString, "pages": try Pdf.countPages(uri)] }.runOnQueue(checking)
+
+    AsyncFunction("drawPage") { (pdf: URL, number: Int) in try Pdf.draw(pdf, page: number) }.runOnQueue(checking)
+
     AsyncFunction("isSideways") { (uri: URL) in
       let size = CGImageSourceCreateWithURL(uri as CFURL, nil).map(longestSide) ?? 0
       return try QuavyReader.isSideways(uri.path, longest: size).boolValue

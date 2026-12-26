@@ -43,6 +43,11 @@ export interface ReceivedFile {
     failure?: string | null;
 }
 
+export interface Pdf {
+    uri: string;
+    pages: number;
+}
+
 type Events = {
     progress(event: { share: number }): void;
     /** Comes early in a reading: the text above the first staff, as the JSON of a Heading. */
@@ -54,6 +59,10 @@ type Events = {
 declare class EngineModule extends NativeModule<Events> {
     /** Converts photos in other formats, such as HEIC. Returns the address of the new file, or the same one if nothing had to be done. */
     asJpeg(uri: string): Promise<string>;
+    /** Makes a copy on Android, where the file may still be in the cloud. iPhones have already made one. */
+    openPdf(uri: string): Promise<Pdf>;
+    /** Draws a page of an opened PDF, counted from 1. Returns the address of the picture. */
+    drawPage(pdf: string, number: number): Promise<string>;
     isSideways(uri: string): Promise<boolean>;
     /** Reads the pages of one piece. The title is for Android's notification. "strings" means guitar or ukulele, and skips tablature. */
     read(photos: Photo[], title: string, strings: boolean): Promise<Reading>;

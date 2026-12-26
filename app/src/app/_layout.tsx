@@ -54,7 +54,7 @@ export default function Layout() {
                 <Stack.Screen name="arrangement/[id]" options={{ title: 'Arrange' }} />
                 <Stack.Screen name="scan" options={{ title: 'Scan sheet music' }} />
                 <Stack.Screen name="details/[id]" options={{ title: 'Details' }} />
-                <Stack.Screen name="photos/[id]" options={{ title: 'Photos' }} />
+                <Stack.Screen name="photos/[id]" options={{ title: 'Pages' }} />
                 <Stack.Screen name="settings" options={{ title: 'Settings' }} />
                 <Stack.Screen name="about" options={{ title: 'About Quavy' }} />
                 <Stack.Screen name="licences" options={{ title: 'Licences' }} />
