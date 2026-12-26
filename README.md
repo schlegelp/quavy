@@ -34,7 +34,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 The first build also compiles OpenCV, which takes several minutes. The app is about 220 MB, mostly models, and runs on phones with a 64-bit ARM processor. It is signed with a test key, which is fine for your own phone but not for a store.
 
-The app has no internet permission, so photos can't leave the phone unless you share them. For the same reason it takes no part in Android's own backup, so the library doesn't move to a new phone by itself. The microphone is used only while the score follows your playing, and the sound is not stored.
+The app has no internet permission, so photos can't leave the phone unless you share them. For the same reason it takes no part in Android's own backup, so the library doesn't move to a new phone by itself. "Save a copy" in the settings does that. The microphone is used only while the score follows your playing, and the sound is not stored.
 
 ## Build the iPhone app
 
@@ -49,9 +49,9 @@ npx expo run:ios --configuration Release
 
 The first build also compiles OpenCV and downloads ONNX Runtime (139 MB). No Apple account is needed for the simulator. If the Mac still uses Apple's small set of command-line tools, choose Xcode first: `sudo xcode-select -s /Applications/Xcode.app`.
 
-Still missing on iPhones: opening music files from other apps, and saving the library as one file. When the user leaves the app, iPhones only let it read on for about half a minute. After that, reading waits until the app is opened again.
+Still missing on iPhones: opening music files from other apps. When the user leaves the app, iPhones only let it read on for about half a minute. After that, reading waits until the app is opened again.
 
-If iCloud Backup is turned on, the library with its photos is part of the phone's backup. On Android it is not.
+As on Android, the library takes no part in the phone's own backup, neither in iCloud nor on a computer. "Save a copy" in the settings writes all of it into one file, which either kind of phone can add to its library.
 
 ## Folders
 

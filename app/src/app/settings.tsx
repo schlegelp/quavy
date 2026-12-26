@@ -44,7 +44,7 @@ export default function Settings() {
                     <Text style={texts.quiet}>Library</Text>
                     <Button label={busy === 'save' ? 'Saving…' : 'Save a copy'} disabled={!!busy} onPress={() => void saveLibrary()} />
                     <Button label={busy === 'add' ? 'Adding…' : 'Add pieces from a copy'} disabled={!!busy} onPress={() => void addFromCopy()} />
-                    <Text style={texts.quiet}>One file with all your pieces, photos, collections and settings, to keep safe or to move to another phone. Adding a copy never changes pieces that you have already.</Text>
+                    <Text style={texts.quiet}>One file with all your pieces, photos, collections and settings, to keep safe or to move to another phone. Adding a copy never changes pieces that you have already. The phone's own backup leaves the library out.</Text>
                 </View>
             )}
             <Button label="About Quavy" onPress={() => router.push('/about')} />

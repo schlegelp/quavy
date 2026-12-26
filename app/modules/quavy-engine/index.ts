@@ -61,6 +61,13 @@ declare class EngineModule<E extends Events = Events> extends NativeModule<E> {
      */
     startWork(): void;
     endWork(): void;
+    /** Unpacks a copy of a library into a folder next to the library. Fails if it is anything else, or not complete. */
+    unpackLibrary(uri: string, folder: string): Promise<void>;
+}
+
+declare class IphoneEngineModule extends EngineModule {
+    /** Writes the whole library into one file, then asks the user where to put it. False if the user has changed their mind. */
+    saveLibrary(name: string): Promise<boolean>;
 }
 
 type AndroidEvents = Events & {
@@ -78,8 +85,6 @@ declare class AndroidEngineModule extends EngineModule<AndroidEvents> {
     askWhereToSave(name: string): Promise<string | null>;
     /** Saves the whole library there as one file. */
     saveLibrary(uri: string): Promise<void>;
-    /** Unpacks such a file into a folder next to the library. Fails if it is anything else, or not complete. */
-    unpackLibrary(uri: string, folder: string): Promise<void>;
     /** Light or dark signs for Android's own buttons at the bottom edge. Also lets hidden bars disappear again after a swipe. */
     styleBars(isNight: boolean): void;
 }
@@ -87,5 +92,6 @@ declare class AndroidEngineModule extends EngineModule<AndroidEvents> {
 /** Null where the engine is not built in: in Expo Go and in a browser. */
 export const engine = requireOptionalNativeModule<EngineModule>('QuavyEngine');
 
-/** The same engine, but null on iPhones. */
+/** The same engine with what only one kind of phone has, and null on the other. */
 export const androidEngine = Platform.OS === 'android' ? requireOptionalNativeModule<AndroidEngineModule>('QuavyEngine') : null;
+export const iphoneEngine = Platform.OS === 'ios' ? requireOptionalNativeModule<IphoneEngineModule>('QuavyEngine') : null;

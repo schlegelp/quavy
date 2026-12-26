@@ -19,13 +19,18 @@ public final class EngineModule: Module {
   /** Reading needs a lot of memory, so never do it twice at the same time. */
   private let reading = DispatchQueue(label: "app.quavy.reading", qos: .userInitiated)
   private let checking = DispatchQueue(label: "app.quavy.checking", qos: .userInitiated)
+  private let copying = DispatchQueue(label: "app.quavy.copying", qos: .userInitiated)
   /** Can be changed while the engine is reading. */
   private let isStopped = OSAllocatedUnfairLock(initialState: false)
   private let work = BackgroundWork()
+  /** Where the library is. */
+  private let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
 
   public func definition() -> ModuleDefinition {
     Name("QuavyEngine")
     Events("progress", "heading")
+
+    OnCreate { leaveOutOfBackup(documents) }
 
     AsyncFunction("asJpeg") { (uri: URL) in try asJpeg(uri) }.runOnQueue(checking)
 
@@ -62,6 +67,32 @@ public final class EngineModule: Module {
     Function("startWork") { work.start() }
 
     Function("endWork") { work.end() }
+
+    AsyncFunction("saveLibrary") { (name: String) async throws -> Bool in
+      let folder = FileManager.default.temporaryDirectory.appendingPathComponent("library-copy")
+      try? FileManager.default.removeItem(at: folder)
+      do {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let copy = folder.appendingPathComponent(name)
+        try LibraryCopy.write(documents, to: copy)
+        if try await PlacePicker().move(copy, from: appContext?.utilities) { return true }
+      } catch {
+        try? FileManager.default.removeItem(at: folder)
+        throw EngineException("The copy could not be saved. \(error.localizedDescription)")
+      }
+      try? FileManager.default.removeItem(at: folder)
+      return false
+    }
+
+    AsyncFunction("unpackLibrary") { (uri: URL, folder: String) in
+      // The file chooser has made this copy only for us.
+      defer { if uri.path.contains("/tmp/") { try? FileManager.default.removeItem(at: uri) } }
+      do {
+        try LibraryCopy.unpack(uri, into: documents.appendingPathComponent(folder))
+      } catch {
+        throw EngineException(error.localizedDescription)
+      }
+    }.runOnQueue(copying)
 
     OnAppEntersForeground { work.wakeUp() }
 
@@ -108,6 +139,45 @@ private final class BackgroundWork: Sendable {
       return state.task
     }
     if old != .invalid { UIApplication.shared.endBackgroundTask(old) }
+  }
+}
+
+/** Lets the user choose where to put a file, for example in the Files app. */
+@MainActor
+private final class PlacePicker: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+  private var answer: CheckedContinuation<Bool, Never>?
+
+  /** False if the user has changed their mind. The file then stays where it is. */
+  func move(_ file: URL, from app: Utilities?) async throws -> Bool {
+    guard let screen = app?.currentViewController() else { throw CopyError("The app is not open.") }
+    let picker = UIDocumentPickerViewController(forExporting: [file])
+    picker.delegate = self
+    picker.presentationController?.delegate = self
+    return await withCheckedContinuation {
+      answer = $0
+      screen.present(picker, animated: true)
+    }
+  }
+
+  private func finish(_ isMoved: Bool) {
+    answer?.resume(returning: isMoved)
+    answer = nil
+  }
+
+  func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt _: [URL]) { finish(true) }
+  func documentPickerWasCancelled(_: UIDocumentPickerViewController) { finish(false) }
+  func presentationControllerDidDismiss(_: UIPresentationController) { finish(false) }
+}
+
+/** Keeps the library with its photos out of iCloud Backup, and out of backups on a computer. Holds for everything in the folder. */
+private func leaveOutOfBackup(_ folder: URL) {
+  var folder = folder
+  var values = URLResourceValues()
+  values.isExcludedFromBackup = true
+  do {
+    try folder.setResourceValues(values)
+  } catch {
+    log.error("The library could not be left out of the phone's backup: \(error)")
   }
 }
 

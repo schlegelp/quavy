@@ -171,7 +171,7 @@ The [engine](engine/) works on a Mac, from an upright photo to a finished MusicX
 | Speed that fits the piece | Built. In this order: what the user chose, the tempo in the file, the mark printed on the page ("Andante", "= 80"), and otherwise a calm speed that depends on the time signature and how dense the notes are. The text model does not see which note a number counts, so this comes from the time signature. On 57 test pages it picked out all 35 marks that had been read, but missed the number of one, which was printed a little apart |
 | Looks: light, sepia, dark, or as the phone is | Built, for the whole app with the sheet music. Chosen in the settings or in the player |
 | PDF import | Not yet |
-| iPhone | Begun. The app with scanning runs in Apple's simulator (26 December 2026). The engine gave exactly the same scores there as on the Mac for 18 test pages. Not yet: opening files from other apps, saving the library as one file, a list of licences for this version, and a test on a real iPhone |
+| iPhone | Begun. The app with scanning runs in Apple's simulator (26 December 2026). The engine gave exactly the same scores there as on the Mac for 18 test pages. Saving the library as one file, and adding one, works as on Android, with the same kind of file. Not yet: opening files from other apps, a list of licences for this version, and a test on a real iPhone |
 
 On a real Pixel, two pages took 56 seconds and 518 MB of memory, so about half a minute per page. On a virtual Pixel, a two-page song gave the same 32 bars as on the Mac.
 

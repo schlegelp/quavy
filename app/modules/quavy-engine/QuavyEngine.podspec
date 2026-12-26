@@ -28,7 +28,7 @@ Pod::Spec.new do |s|
     execution_position: :before_compile,
     always_out_of_date: '1'
   }
-  s.libraries = 'c++'
+  s.libraries = 'c++', 'z'
   s.weak_frameworks = 'CoreML'
   s.user_target_xcconfig = {
     'OTHER_LDFLAGS' => '"$(PODS_ROOT)/../../../engine/build/app-$(PLATFORM_NAME)/libquavy.a"',
