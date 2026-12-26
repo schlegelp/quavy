@@ -77,6 +77,8 @@ if(IOS)
   if(NOT EXISTS ${onnxruntime_SOURCE_DIR}/${ORT_FILE})
     file(ARCHIVE_EXTRACT INPUT ${onnxruntime_SOURCE_DIR}/runtimes/ios/native/onnxruntime.xcframework.zip
       DESTINATION ${onnxruntime_SOURCE_DIR}/ios PATTERNS "${ORT_VARIANT}/*")
+    # The libraries for all systems, about 200 MB.
+    file(REMOVE_RECURSE ${onnxruntime_SOURCE_DIR}/runtimes)
   endif()
   add_library(onnxruntime STATIC IMPORTED GLOBAL)
   target_link_libraries(onnxruntime INTERFACE "-framework Foundation" "-weak_framework CoreML")

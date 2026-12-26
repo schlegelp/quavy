@@ -375,7 +375,7 @@ Someone without Quavy can still open the file in MuseScore and similar apps.
 | 3. Share button in the player, with the hint | Easy to find | |
 | 4. Share a whole collection as one file, with the pieces in their order | A teacher can hand over a whole programme | |
 | 5. QR codes, for pairs of phones that the table leaves out | Works between any two phones with a camera | Only if step 1 shows that people need it |
-| 6. The same on iPhone, once there is an iPhone version. The menu of a piece must be closed completely before the share menu opens | iPhone to iPhone, and iPhone to Android | |
+| 6. The same on iPhone. The app cannot open files from other apps there yet. The menu of a piece must be closed completely before the share menu opens | iPhone to iPhone, and iPhone to Android | |
 
 **QR codes (step 5).** One phone shows a series of codes, and the other films them with Quavy until it has them all. This needs no connection at all. In a first test on drawn codes, altered to look like photos, codes with 400 to 700 bytes were read in 6 to 8 of 10 single pictures, and those with 1,000 bytes or more never. At 600 bytes each, a typical page needs 6 codes and the longest example 21. With several codes a second, that should take a few seconds, but this is an estimate and not a measurement. The app would need a live camera view, which it does not have yet.
 

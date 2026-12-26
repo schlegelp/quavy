@@ -38,7 +38,7 @@ export default function Layout() {
                     headerTintColor: colours.accent,
                     headerTitleStyle: { color: colours.text },
                     contentStyle: { backgroundColor: colours.paper },
-                    // The clock.
+                    // The clock and the other signs at the top edge of the phone.
                     statusBarStyle: shown === 'dark' ? 'light' : 'dark'
                 }}
             >

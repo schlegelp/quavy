@@ -5,7 +5,7 @@ NS_ASSUME_NONNULL_BEGIN
 /** Lets the app's Swift code call the engine. Errors have a message for the user. */
 @interface QuavyReader : NSObject
 
-/** "longest" is the longer side of the photo, in pixels. The answer is a truth value. */
+/** "longest" is the longer side of the photo, in pixels. Returns yes or no as a number, because nil stands for an error. */
 + (nullable NSNumber *)isSideways:(NSString *)path longest:(NSInteger)longest error:(NSError **)error;
 
 /** Returns MusicXML. Ends early if "progress" returns false. "heading" gets the text above the first staff, as JSON. */
