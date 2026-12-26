@@ -92,5 +92,5 @@ export async function shareFile(name: string, data: Uint8Array, mimeType: string
     const file = new File(folder, name);
     file.writeSync(data);
     if (androidEngine) androidEngine.share(file.contentUri, mimeType);
-    else await Sharing.shareAsync(file.uri, { mimeType, UTI: 'com.recordare.musicxml' });
+    else await Sharing.shareAsync(file.uri, { mimeType });
 }

@@ -17,7 +17,8 @@ export async function importFiles(): Promise<void> {
     const picked = await DocumentPicker.getDocumentAsync({
         type: '*/*',
         multiple: true,
-        // The chosen file can be read directly.
+        // No second copy. iPhones have already made one, which openFiles deletes. On Android the chosen file can
+        // be read directly, but a copy would land in a folder that Expo Go does not let us read.
         copyToCacheDirectory: false
     });
     if (picked.canceled) return;

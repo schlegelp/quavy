@@ -33,7 +33,7 @@ enum ReceivedFiles {
     onArrival?()
   }
 
-  static func tellOnArrival(_ onArrival: (@Sendable () -> Void)?) {
+  static func tellOnArrival(_ onArrival: @escaping @Sendable () -> Void) {
     state.withLock { $0.onArrival = onArrival }
   }
 

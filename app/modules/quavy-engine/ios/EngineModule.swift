@@ -103,7 +103,6 @@ public final class EngineModule: Module {
     OnAppEntersForeground { work.wakeUp() }
 
     OnDestroy {
-      ReceivedFiles.tellOnArrival(nil)
       isStopped.withLock { $0 = true }
       work.end()
     }
