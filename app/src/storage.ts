@@ -1,6 +1,7 @@
 /** The app's own files. Paths are relative to its private folder. */
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { Platform } from 'react-native';
 import { androidEngine } from '../modules/quavy-engine';
 
 const at = (path: string) => new File(Paths.document, ...path.split('/'));
@@ -48,6 +49,15 @@ export const storage = {
             if (folder.exists) folder.delete();
         } catch {
             // They only waste space, and the phone clears this place from time to time.
+        }
+    },
+    /** iPhones make a copy of each file that the user picks. */
+    removePicked(uri: string): void {
+        if (Platform.OS !== 'ios') return;
+        try {
+            new File(uri).delete();
+        } catch {
+            // As above.
         }
     },
     moveFolder(from: string, to: string): void {

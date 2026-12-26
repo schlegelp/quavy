@@ -62,7 +62,7 @@ export async function saveLibrary(): Promise<void> {
 export async function addFromCopy(): Promise<void> {
     const file = await choose(async () => (await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: false })).assets?.[0].uri);
     if (file) await alone('add', 'Could not add the pieces', async () => {
-        await engine!.unpackLibrary(file, INCOMING);
+        await engine!.unpackLibrary(file, INCOMING).finally(() => storage.removePicked(file));
         const { added, known } = await addIncoming();
         const pieces = (n: number) => `${n} ${n === 1 ? 'piece' : 'pieces'}`;
         await tell('Pieces added', `${pieces(added)} added.${known ? ` ${pieces(known)} ${known === 1 ? 'was' : 'were'} in your library already and stayed as ${known === 1 ? 'it was' : 'they were'}.` : ''}`);

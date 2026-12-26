@@ -8,7 +8,7 @@ beforeEach(async () => {
     vi.clearAllMocks();
     ({ storage } = await import('../src/storage.web'));
     vi.doMock('../src/storage', () => ({ storage }));
-    vi.doMock('../modules/quavy-engine', () => ({ iphoneEngine: { setInBackup } }));
+    vi.doMock('../modules/quavy-engine', () => ({ engine: null, iphoneEngine: { setInBackup } }));
 });
 
 it('leaves the library out until the user wants it in, and remembers that', async () => {
@@ -20,7 +20,6 @@ it('leaves the library out until the user wants it in, and remembers that', asyn
     backup.chooseBackup(true);
     expect(setInBackup).toHaveBeenLastCalledWith(true);
     vi.resetModules();
-    vi.doMock('../src/storage', () => ({ storage }));
     backup = await import('../src/backup');
     backup.applyBackup();
     expect(setInBackup).toHaveBeenLastCalledWith(true);

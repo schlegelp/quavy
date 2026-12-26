@@ -67,29 +67,25 @@ public final class EngineModule: Module {
     Function("endWork") { work.end() }
 
     AsyncFunction("saveLibrary") { (name: String) async throws -> Bool in
-      let folder = FileManager.default.temporaryDirectory.appendingPathComponent("library-copy")
-      try? FileManager.default.removeItem(at: folder)
+      let files = FileManager.default
+      let folder = files.temporaryDirectory.appendingPathComponent("library-copy")
+      try? files.removeItem(at: folder)
+      // Once the user has chosen a place, iOS moves the file there itself.
+      var isMoved = false
+      defer { if !isMoved { try? files.removeItem(at: folder) } }
       do {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
         let copy = folder.appendingPathComponent(name)
         try LibraryCopy.write(documents, to: copy)
-        if try await PlacePicker().move(copy, from: appContext?.utilities) { return true }
+        isMoved = try await PlacePicker().move(copy, from: appContext?.utilities)
+        return isMoved
       } catch {
-        try? FileManager.default.removeItem(at: folder)
         throw EngineException("The copy could not be saved. \(error.localizedDescription)")
       }
-      try? FileManager.default.removeItem(at: folder)
-      return false
     }
 
     AsyncFunction("unpackLibrary") { (uri: URL, folder: String) in
-      // The file chooser has made this copy only for us.
-      defer { if uri.path.contains("/tmp/") { try? FileManager.default.removeItem(at: uri) } }
-      do {
-        try LibraryCopy.unpack(uri, into: documents.appendingPathComponent(folder))
-      } catch {
-        throw EngineException(error.localizedDescription)
-      }
+      try LibraryCopy.unpack(uri, into: documents.appendingPathComponent(folder))
     }.runOnQueue(copying)
 
     Function("setInBackup") { (isIn: Bool) in

@@ -1,5 +1,6 @@
 import { defaultSettings } from '@quavy/score-view/messages';
 import { writeMxl } from '@quavy/score-view/musicxml';
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const xml = (title: string) => `<score-partwise><work><work-title>${title}</work-title></work><part id="P1"><measure number="1"/></part></score-partwise>`;
@@ -131,4 +132,14 @@ describe('adding a copy of a library', () => {
         expect(theme.chooseLook).toHaveBeenCalledWith('dark');
         expect(repeats.choosePlaysRepeats).not.toHaveBeenCalled();
     });
+});
+
+it('has the same files on Android and iPhones', () => {
+    const patternIn = (file: string, pattern: RegExp) => pattern.exec(readFileSync(`modules/quavy-engine/${file}`, 'utf8'))![1];
+    const android = patternIn('android/src/main/java/app/quavy/engine/LibraryCopy.kt', /Regex\("""(.*)"""\)/);
+    expect(patternIn('ios/LibraryCopy.swift', /known = #\/(.*)\/#/)).toBe(android);
+    const known = new RegExp(`^(${android})$`);
+    for (const file of ['library/my4n9_-x/details.json', 'library/a/score.mxl', 'library/a/original.mxl', 'library/a/photo-12.jpg', 'collections.json', 'look', 'repeats', 'share-reminder-seen', 'examples-added']) expect(file).toMatch(known);
+    // Each phone has its own choice.
+    for (const file of ['backup', 'library/../look', 'library/a/score.mxl.new']) expect(file).not.toMatch(known);
 });

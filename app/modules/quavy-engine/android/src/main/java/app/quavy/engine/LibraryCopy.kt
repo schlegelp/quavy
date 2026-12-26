@@ -18,7 +18,7 @@ internal object LibraryCopy {
 
   /** Nothing else goes in or comes out, so a file from elsewhere cannot write to other places. */
   private val known =
-    Regex("""library/[A-Za-z0-9_-]{1,64}/(details\.json|(score|original)\.mxl|photo-\d{1,3}\.jpg)|collections\.json|look|repeats|share-reminder-seen|examples-added""")
+    Regex("""library/[A-Za-z0-9_-]{1,64}/(details\.json|(score|original)\.mxl|photo-[0-9]{1,3}\.jpg)|collections\.json|look|repeats|share-reminder-seen|examples-added""")
   private const val LARGEST_FILE = 200_000_000L
   private const val SPARE = 200_000_000L
 

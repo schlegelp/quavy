@@ -20,6 +20,7 @@ export const storage = {
         files.set(path, await readPicked(uri));
     },
     clearPicked() {},
+    removePicked(_uri: string) {},
     moveFolder(from: string, to: string) {
         for (const [file, data] of [...files])
             if (file.startsWith(`${from}/`)) {

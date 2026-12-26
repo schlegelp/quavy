@@ -1,7 +1,7 @@
 import type { LookChoice } from '@quavy/score-view/looks';
 import { router } from 'expo-router';
 import { Platform, ScrollView, Text, View } from 'react-native';
-import { chooseBackup, useBackup } from '../backup';
+import { canBackUp, chooseBackup, useBackup } from '../backup';
 import { Button } from '../Button';
 import { Chip, ChipField } from '../Chip';
 import { addFromCopy, canCopy, saveLibrary, useCopying } from '../copy';
@@ -30,31 +30,28 @@ export default function Settings() {
     const isInBackup = useBackup();
     return (
         <ScrollView contentContainerStyle={[{ paddingTop: 16, gap: 32 }, padding]}>
-            <View style={{ gap: 10 }}>
-                <ChipField label="Look" isChoice>
-                    {looks.map(([look, label]) => (
-                        <Chip key={look} role="radio" label={label} isChosen={look === chosen} onPress={() => attempt('Could not save the look', () => chooseLook(look))} />
-                    ))}
-                </ChipField>
-                <Text style={texts.quiet}>For the whole app, with the sheet music. Automatic is light or dark, as your phone is.</Text>
-            </View>
-            <View style={{ gap: 10 }}>
-                <ChipField label="Repeats" isChoice>
-                    {[true, false].map(plays => (
-                        <Chip key={String(plays)} role="radio" label={plays ? 'Play' : 'Skip'} isChosen={plays === playsRepeats} onPress={() => attempt('Could not save the choice', () => choosePlaysRepeats(plays))} />
-                    ))}
-                </ChipField>
-                <Text style={texts.quiet}>Skip takes the shortest way through: each passage once, with its last ending. You can choose differently for a piece in its player.</Text>
-            </View>
-            {canCopy && (
-                <View style={{ gap: 10 }}>
-                    <ChipField label="Library in the phone's backup" isChoice>
-                        {[false, true].map(isIn => (
-                            <Chip key={String(isIn)} role="radio" label={isIn ? 'On' : 'Off'} isChosen={isIn === isInBackup} onPress={() => attempt('Could not save the choice', () => chooseBackup(isIn))} />
-                        ))}
-                    </ChipField>
-                    <Text style={texts.quiet}>{aboutBackup}</Text>
-                </View>
+            <Choice label="Look" options={looks} chosen={chosen} onChoose={chooseLook} about="For the whole app, with the sheet music. Automatic is light or dark, as your phone is." />
+            <Choice
+                label="Repeats"
+                options={[
+                    [true, 'Play'],
+                    [false, 'Skip']
+                ]}
+                chosen={playsRepeats}
+                onChoose={choosePlaysRepeats}
+                about="Skip takes the shortest way through: each passage once, with its last ending. You can choose differently for a piece in its player."
+            />
+            {canBackUp && (
+                <Choice
+                    label="Library in the phone's backup"
+                    options={[
+                        [false, 'Off'],
+                        [true, 'On']
+                    ]}
+                    chosen={isInBackup}
+                    onChoose={chooseBackup}
+                    about={aboutBackup}
+                />
             )}
             {canCopy && (
                 <View style={{ gap: 10 }}>
@@ -66,5 +63,19 @@ export default function Settings() {
             )}
             <Button label="About Quavy" onPress={() => router.push('/about')} />
         </ScrollView>
+    );
+}
+
+function Choice<T extends string | boolean>({ label, options, chosen, onChoose, about }: { label: string; options: [T, string][]; chosen: T; onChoose(value: T): void; about: string }) {
+    const texts = useTexts();
+    return (
+        <View style={{ gap: 10 }}>
+            <ChipField label={label} isChoice>
+                {options.map(([value, name]) => (
+                    <Chip key={String(value)} role="radio" label={name} isChosen={value === chosen} onPress={() => attempt('Could not save the choice', () => onChoose(value))} />
+                ))}
+            </ChipField>
+            <Text style={texts.quiet}>{about}</Text>
+        </View>
     );
 }
