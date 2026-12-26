@@ -20,9 +20,11 @@ class LibraryBackup : BackupAgentHelper() {
     // Google keeps 25 MB for an app, and nothing at all if there is more. So stop before that. The rest is for the choice itself and the end of the backup.
     var room = (if (Build.VERSION.SDK_INT >= 26) data.quota else 25_000_000L) - 100_000
     for (file in inOrder(LibraryCopy.filesIn(filesDir))) {
-      room -= sizeInBackup(file)
-      if (room < 0) break
-      fullBackupFile(file, data)
+      val size = sizeInBackup(file)
+      if (size <= room) {
+        fullBackupFile(file, data)
+        room -= size
+      } else if (file.extension != "jpg") break // Smaller photos may still fit. But details without their score are no use.
     }
   }
 
@@ -32,8 +34,8 @@ class LibraryBackup : BackupAgentHelper() {
     fun rank(file: File) =
       when {
         file.parentFile == filesDir -> 0
-        file.extension == "jpg" -> if (file.parentFile in read) 4 else 2
-        file.name == "original.mxl" -> 3
+        file.extension == "jpg" -> if (file.parentFile in read) 4 else 3
+        file.name == "original.mxl" -> 2
         else -> 1
       }
     return files.sortedWith(compareBy(::rank).thenByDescending { it.path })

@@ -26,8 +26,13 @@ internal object LibraryCopy {
 
   fun write(root: File, to: OutputStream) {
     // The app may finish reading a scan meanwhile. With the details from before, it is just read again from the copy. With later ones, its score would be missing.
-    val details = filesIn(root).filter { it.name == "details.json" }.associateWith { it.readBytes() }
-    val files = filesIn(root)
+    // Twice, for a scan that is being added just now.
+    val details = HashMap<File, ByteArray>()
+    var files = emptyList<File>()
+    repeat(2) {
+      files = filesIn(root)
+      for (file in files) if (file.name == "details.json") details.getOrPut(file) { file.readBytes() }
+    }
     ZipOutputStream(to.buffered()).use { zip ->
       zip.putNextEntry(ZipEntry(MARK))
       zip.write(JSONObject().put("version", 1).put("files", files.size).toString().toByteArray())

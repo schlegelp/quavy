@@ -24,15 +24,15 @@ enum LibraryCopy {
   private static let known = #/library/[A-Za-z0-9_-]{1,64}/(details\.json|(score|original)\.mxl|photo-[0-9]{1,3}\.jpg)|collections\.json|look|repeats|share-reminder-seen|examples-added/#
   private static func isKnown(_ path: String) -> Bool { path.wholeMatch(of: known) != nil }
 
-  private static func paths(in root: URL) -> [String] {
-    (FileManager.default.subpaths(atPath: root.path) ?? []).filter(isKnown)
-  }
-
   static func write(_ root: URL, to target: URL) throws {
     // The app may finish reading a scan meanwhile. With the details from before, it is just read again from the copy. With later ones, its score would be missing.
+    // Twice, for a scan that is being added just now.
     var details: [String: Data] = [:]
-    for path in paths(in: root) where path.hasSuffix("/details.json") { details[path] = try Data(contentsOf: root.appendingPathComponent(path)) }
-    let paths = paths(in: root)
+    var paths: [String] = []
+    for _ in 1...2 {
+      paths = (FileManager.default.subpaths(atPath: root.path) ?? []).filter(isKnown)
+      for path in paths where path.hasSuffix("/details.json") && details[path] == nil { details[path] = try Data(contentsOf: root.appendingPathComponent(path)) }
+    }
     try Data().write(to: target)
     let zip = ZipWriter(try FileHandle(forWritingTo: target))
     try zip.add(mark, JSONEncoder().encode(Mark(version: 1, files: paths.count)))
