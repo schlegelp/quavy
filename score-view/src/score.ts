@@ -1,6 +1,6 @@
 /** Reads a MusicXML score into a form that is easier to work with. */
 import { isBarRest, QUARTER, readBar, writeBar } from './bar';
-import { fitBarRests } from './check';
+import { fitBarRests, playedLength } from './check';
 import { OLD_STRUMMING, STRUMMING } from './messages';
 import { numberVerses } from './lyrics';
 import { barLengthIn, repeatsOf, statesIn } from './signs';
@@ -33,13 +33,15 @@ export function parseScore(source: string): Score {
 
 /** See fitBarRests(). "open" gives a bar that may be changed. */
 export function fitAllBarRests(bars: Element[][], open = (part: number, bar: number) => bars[part][bar]) {
+    const short = new Map(bars[0].flatMap((_, bar) => (mayBeShort(bars, bar) ? [[bar, playedLength(bars.map(measures => readBar(measures[bar])))]] : [])));
     for (const [bar, state] of statesIn(bars[0]).entries()) {
         if (!bars.some(measures => children(measures[bar], 'note').some(isBarRest))) continue;
         const expected = barLengthIn(state);
         if (!expected) continue;
         // Copies, because undoing a correction needs the notes as they were.
         const parts = bars.map(measures => readBar(measures[bar].cloneNode(true) as Element));
-        for (const content of fitBarRests(parts, expected, mayBeShort(bars, bar))) writeBar(open(parts.indexOf(content), bar), content);
+        const halves = short.has(bar) ? [...short].filter(([other]) => other !== bar).map(([, length]) => length) : [];
+        for (const content of fitBarRests(parts, expected, halves)) writeBar(open(parts.indexOf(content), bar), content);
     }
 }
 

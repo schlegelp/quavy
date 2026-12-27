@@ -577,9 +577,11 @@ export class Correction {
     addAfter(bar: number, place: Place): Place | null {
         return this.step(() => {
             const done = this.changeEvent(bar, place, (event, voice) => {
+                // It will no longer be alone in its bar.
+                if (isBarRest(event.notes[0])) setLength(event, readLength(event));
                 const copy = bare(event.notes[place.note]);
                 const added: Event = { ...event, notes: [copy] };
-                if (isBarRest(copy) || !textOf(copy, 'type')) setLength(added, readLength(event));
+                if (!textOf(copy, 'type')) setLength(added, readLength(event));
                 voice.events.splice(place.event + 1, 0, added);
                 return true;
             });

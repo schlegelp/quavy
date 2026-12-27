@@ -1,5 +1,5 @@
 /** Checks whether the notes of a bar add up, and fits rests to them. */
-import { type Bar, closeUp, type Event, firstStaff, isBarRest, lengthOf, put, QUARTER, staffOf, type Voice } from './bar';
+import { type Bar, firstStaff, isBarRest, lengthOf, put, QUARTER, staffOf, type Voice } from './bar';
 
 /** Uneven groups of notes can be off by a little through rounding. This is shorter than any note we know. */
 const SLACK = QUARTER / 32;
@@ -24,27 +24,36 @@ export function isEvenlyShort(parts: PartBar[], expected: number): boolean {
     return end < expected - SLACK && hands.every(h => Math.abs(h.end - end) <= SLACK && h.end - h.total <= SLACK);
 }
 
+/** Whether this voice does nothing but rest for the whole bar. */
+const restsAll = ({ events }: Voice) => events.length === 1 && events[0].notes.some(isBarRest);
+
+/** When the last voice stops that does more than rest for the whole bar, or 0. */
+export const playedLength = (parts: Bar[]) => lengthOf(parts.flatMap(bar => bar.voices.filter(v => !restsAll(v)).flatMap(v => v.events)).filter(e => e.notes.length));
+
 /**
  * A rest that fills its bar lasts as long as the others play, also in an upbeat or in half of a bar divided by a
  * repeat sign. Expects the same bar of all parts, and returns those in which a rest got another length.
+ * "halves" are the lengths of other bars that may complete this one.
  */
-export function fitBarRests(parts: Bar[], expected: number, mayBeShort: boolean): Bar[] {
-    const fillsBar = (e: Event) => e.notes.some(isBarRest);
-    const played = lengthOf(parts.flatMap(bar => bar.voices.flatMap(v => v.events)).filter(e => e.notes.length && !fillsBar(e)));
-    const length = Math.abs(played - expected) <= SLACK ? expected : mayBeShort && played < expected ? played : 0;
-    // Nobody plays, or the bar has a mistake that only the user can find.
-    if (!length) return [];
-    return parts.filter(bar => {
-        const voices = bar.voices.filter(v => v.events.some(e => fillsBar(e) && Math.abs(e.length - length) > SLACK));
-        for (const voice of voices) {
-            for (const event of voice.events.filter(fillsBar)) {
-                event.length = length;
-                put(event.notes[0], 'duration', String(length));
-            }
-            closeUp(voice);
-        }
-        return voices.length > 0;
-    });
+export function fitBarRests(parts: Bar[], expected: number, halves: number[]): Bar[] {
+    const isNear = (a: number, b: number) => Math.abs(a - b) <= SLACK;
+    const resting = parts.flatMap(bar => bar.voices.filter(restsAll));
+    const played = playedLength(parts);
+    let length: number;
+    if (!played) {
+        // Nobody plays. The rests can still differ, if notes were deleted.
+        if (resting.every(v => isNear(v.events[0].length, resting[0].events[0].length))) return [];
+        length = expected;
+    } else if (isNear(played, expected)) length = expected;
+    else if (halves.some(half => half && isNear(half + played, expected))) length = played;
+    // Rather a mistake in the notes, so the rest has to show that something is missing.
+    else return [];
+    const wrong = new Set(resting.filter(v => !isNear(v.events[0].length, length)));
+    for (const { events } of wrong) {
+        events[0].length = length;
+        put(events[0].notes[0], 'duration', String(length));
+    }
+    return parts.filter(bar => bar.voices.some(v => wrong.has(v)));
 }
 
 /** Describes what is wrong with a bar, or returns "". */
