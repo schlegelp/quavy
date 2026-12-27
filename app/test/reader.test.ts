@@ -24,7 +24,7 @@ async function restart() {
         new Promise((done, fail) => started.push({ photos, strings, done: () => done(result), fail: message => fail(new Error(message)) }));
     vi.doMock('../src/storage', () => ({ storage }));
     vi.doMock('../modules/quavy-engine', () => ({ engine: { addListener: (name: string, listener: (event: unknown) => void) => void (listeners[name] = listener), read, stop, isSideways: async () => true, startWork, endWork } }));
-    vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message, tell: vi.fn() }));
+    vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message, tell: vi.fn(), attempt: (_: string, action: () => void) => action() }));
     library = await import('../src/library');
     reader = await import('../src/reader');
     await library.loadLibrary();
@@ -108,6 +108,49 @@ describe('reading scans in the background', () => {
         expect(library.isUnclear(find(id)!)).toBe(false);
         library.finishScan(id, notes(''));
         expect(find(id)!.scan!.unclear).toEqual([]);
+    });
+    describe('a scan that is made again with other photos', () => {
+        const again = async () => {
+            const old = await add('Old');
+            started[0].done();
+            await settle();
+            const { id } = await library.addScan([{ uri: 'data:,photo', turns: 0 }], { title: 'New', instrument: 'piano', collections: [], replaces: old });
+            void reader.readWaiting();
+            await settle();
+            return { old, id };
+        };
+
+        it('takes the place of the old one once it has been read', async () => {
+            const { old, id } = await again();
+            expect(find(old)).toBeDefined();
+            started[1].done();
+            await settle();
+            expect(find(old)).toBeUndefined();
+            expect(find(id)!.unread).toBeUndefined();
+        });
+        it('leaves the old one alone if it cannot be read, until another try succeeds', async () => {
+            const { old, id } = await again();
+            started[1].fail('No staves were found.');
+            await settle();
+            expect(find(id)!.unread!.problem).toBe('No staves were found.');
+            expect(await library.readScore(old)).toBe(xml);
+            void reader.readAgain(id);
+            await settle();
+            started[2].done();
+            await settle();
+            expect(find(old)).toBeUndefined();
+        });
+        it('leaves the old one alone if the user has played or corrected it meanwhile', async () => {
+            for (const change of [{ corrected: true }, { lastOpened: '2999-01-01T00:00:00.000Z' }]) {
+                await restart();
+                const { old, id } = await again();
+                library.changePiece(old, change);
+                started[1].done();
+                await settle();
+                expect(find(old)).toBeDefined();
+                expect(find(id)!.unread).toBeUndefined();
+            }
+        });
     });
     it('fills in the title and composer from the page', async () => {
         const id = await add();

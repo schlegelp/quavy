@@ -149,12 +149,15 @@ export function checkDetails(raw: any): Details | null {
         favourite: raw.favourite === true || undefined,
         lastOpened: date(raw.lastOpened),
         corrected: raw.corrected === true || undefined,
+        replaces: isText(raw.replaces) ? raw.replaces : undefined,
         settings: raw.settings ? checkSettings(raw.settings) : undefined,
         scan: photos ? checkScan(scan, Math.floor(photos)) : undefined,
         unread: photos && unread ? { tries: number(unread.tries, 0, 100) ?? 0, problem: isText(unread.problem) ? unread.problem : undefined } : undefined
     };
     return details;
 }
+
+const pages = (value: unknown, count: number) => (Array.isArray(value) ? value.filter(page => Number.isInteger(page) && number(page, 1, count)) : undefined);
 
 const checkScan = (raw: any, photos: number): Every<NonNullable<Details['scan']>> => ({
     photos,
@@ -163,7 +166,8 @@ const checkScan = (raw: any, photos: number): Every<NonNullable<Details['scan']>
     turns: Array.isArray(raw.turns) ? raw.turns.map((t: unknown) => Math.floor(number(t, 0, 3) ?? 0)) : undefined,
     mark: isText(raw.mark) ? raw.mark : undefined,
     searches: number(raw.searches, 0, 1000),
-    unclear: Array.isArray(raw.unclear) ? raw.unclear.filter((page: unknown) => Number.isInteger(page) && number(page, 1, photos)) : undefined
+    unclear: pages(raw.unclear, photos),
+    empty: pages(raw.empty, photos)
 });
 
 function checkSettings(raw: any): Every<PlaySettings> {

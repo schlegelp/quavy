@@ -2,9 +2,10 @@
 import { hasStrings } from '@quavy/score-view/messages';
 import { useSyncExternalStore } from 'react';
 import { engine, type Heading } from '../modules/quavy-engine';
-import { messageOf, tell } from './dialogs';
+import { replaceInOrders } from './collections';
+import { attempt, messageOf, tell } from './dialogs';
 import { namesIn, tempoMarkIn } from './heading';
-import { allPieces, changePiece, changeUntilClosed, changeScan, findPiece, finishScan, nameScan, photosOf, type Piece } from './library';
+import { allPieces, changePiece, changeUntilClosed, changeScan, findPiece, finishScan, nameScan, photosOf, type Piece, removePiece } from './library';
 
 /** The piece being read now, and how much of it is done, from 0 to 1. */
 let current: { id: string; share: number; tries: number } | null = null;
@@ -144,7 +145,10 @@ async function read(piece: Piece) {
         show({ id, share: 0, tries });
         const reading = await engine!.read(photosOf(piece), title, strings);
         if (isOutdated()) mark(id, { tries: 0 });
-        else finishScan(id, reading);
+        else {
+            finishScan(id, reading);
+            replaceOld(id);
+        }
     } catch (error) {
         if (isOutdated()) mark(id, { tries: 0 });
         else if (piece.scan?.seconds !== undefined) {
@@ -152,6 +156,15 @@ async function read(piece: Piece) {
             void tell('Could not read the photos again', `${messageOf(error)}\n\n“${title}” stays as it was.`);
         } else mark(id, { tries, problem: messageOf(error) });
     }
+}
+
+/** The earlier scan goes only now, so that it is still there if the new photos cannot be read. It stays if the user has played or corrected it meanwhile. */
+function replaceOld(id: string) {
+    const piece = findPiece(id);
+    const old = piece?.replaces && findPiece(piece.replaces);
+    if (!old || old.corrected || (old.lastOpened ?? '') > piece.added) return;
+    attempt('Could not delete the earlier scan', () => removePiece(old.id));
+    attempt('Could not keep the place in the collections', () => replaceInOrders(old.id, id));
 }
 
 /** Works on a full phone too. Then the piece is simply read again after a restart. */

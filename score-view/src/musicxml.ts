@@ -53,12 +53,12 @@ function decode(data: Uint8Array): string {
 export const PLACE = /imgpos: (-?\d+), (-?\d+)(?: page: (\d+))?/;
 export const UNCERTAIN = ' uncertain ';
 
-/** A page is hard to read if the engine was not sure of at least this share of its notes, and of this many. On a sideways page it finds few notes, so half of them are enough, or none at all. */
+/** A page is hard to read if the engine was not sure of at least this share of its notes, and of this many. On a sideways page it finds few notes, so half of them are enough. */
 const UNCLEAR = 0.05;
 const LEAST = 8;
 
-/** Which of so many pages of a scan were hard to read, counted from 1. */
-export function unclearPages(xml: string, count: number): number[] {
+/** Which of so many pages of a scan were hard to read, and which have no notes, such as covers. Counted from 1. */
+export function checkPages(xml: string, count: number): { unclear: number[]; empty: number[] } {
     const pages = Array.from({ length: count }, () => ({ notes: 0, uncertain: 0 }));
     for (const [, , , page, mark] of xml.matchAll(new RegExp(`<!-- ${PLACE.source} -->(<!--${UNCERTAIN}-->)?`, 'g'))) {
         const found = pages[Number(page ?? 1) - 1];
@@ -66,7 +66,11 @@ export function unclearPages(xml: string, count: number): number[] {
         found.notes++;
         if (mark) found.uncertain++;
     }
-    return pages.flatMap(({ notes, uncertain }, i) => (uncertain >= Math.max(LEAST, notes * UNCLEAR) || uncertain >= notes / 2 ? [i + 1] : []));
+    const numbers = (test: (page: (typeof pages)[number]) => boolean) => pages.flatMap((page, i) => (test(page) ? [i + 1] : []));
+    return {
+        unclear: numbers(({ notes, uncertain }) => notes > 0 && (uncertain >= Math.max(LEAST, notes * UNCLEAR) || uncertain >= notes / 2)),
+        empty: numbers(({ notes }) => !notes)
+    };
 }
 
 /** Packs MusicXML text as a compressed .mxl file. */

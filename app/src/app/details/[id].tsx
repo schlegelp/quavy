@@ -9,11 +9,11 @@ import { Chip, ChipField } from '../../Chip';
 import { addCollection, useCollections } from '../../collections';
 import { ask, attempt, messageOf, tell } from '../../dialogs';
 import { InstrumentField } from '../../InstrumentField';
-import { changePiece, changeScan, isUnclear, type Piece, readScore, restoreOriginal, usePiece } from '../../library';
+import { changePiece, type Details, hasEmptyPages, isUnclear, type Piece, readScore, restoreOriginal, usePiece } from '../../library';
 import { NameDialog } from '../../NameDialog';
 import { PhotoPreview } from '../../PhotoPreview';
 import { readAgain } from '../../reader';
-import { ReadingStatus } from '../../ReadingStatus';
+import { pagesText, ReadingStatus } from '../../ReadingStatus';
 import { usePagePadding, useTexts } from '../../theme';
 
 export default function DetailsScreen() {
@@ -32,24 +32,34 @@ function Form({ piece }: { piece: Piece }) {
     const [isNaming, setNaming] = useState(false);
     const known = useCollections();
 
-    const saveAnd = (next: () => void) => {
+    const save = (more?: Partial<Details>) => {
         const details = {
             ...(title.typed?.trim() && { title: title.typed.trim() }),
             ...(composer.typed !== null && { composer: composer.typed.trim() }),
             instrument,
-            collections
+            collections,
+            ...more
         };
-        if (attempt('Could not save the details', () => changePiece(piece.id, details))) next();
+        return attempt('Could not save the details', () => changePiece(piece.id, details));
+    };
+    const saveAnd = (next: () => void) => {
+        if (save()) next();
     };
     const checkPhotos = () => saveAnd(() => router.push({ pathname: '/scan', params: { id: piece.id } }));
-    const playAnyway = () => {
-        if (attempt('Could not save this', () => changeScan(piece.id, { unclear: undefined }))) router.replace({ pathname: '/piece/[id]', params: { id: piece.id } });
-    };
-    const close = async () => {
+    /** After saving. A change of the instrument can make it worth reading the photos again before that. */
+    const leave = async (next: () => void) => {
         const isReadDifferently = !!piece.scan && !piece.unread && !piece.corrected && hasStrings(instrument) !== hasStrings(piece.instrument);
         const text = 'Quavy leaves out printed tablature when it reads music for guitar or ukulele. It is worth reading the photos again if they show tablature.';
-        if (isReadDifferently && (await ask('Read the photos again?', text, 'Read again'))) void readAgain(piece.id);
-        goBack();
+        if (isReadDifferently && (await ask('Read the photos again?', text, 'Read again'))) {
+            void readAgain(piece.id);
+            goBack();
+        } else next();
+    };
+    const playAnyway = () => {
+        const play = () => router.replace({ pathname: '/piece/[id]', params: { id: piece.id } });
+        if (save({ scan: { ...piece.scan!, unclear: undefined } })) void leave(play);
+        // The phone may be full, which is no reason not to play.
+        else play();
     };
     const create = (wanted: string) => {
         setNaming(false);
@@ -90,15 +100,16 @@ function Form({ piece }: { piece: Piece }) {
                     </Text>
                 </View>
             )}
-            {isUnclear(piece) && (
+            {(isUnclear(piece) || hasEmptyPages(piece)) && (
                 <View style={styles.field}>
                     <ReadingStatus piece={piece} />
                     <Text style={texts.quiet}>
-                        Many notes from {pagesText(piece.scan!)} may be wrong or missing. An upright, sharp photo, taken from straight above and in good light, can save you a lot of
-                        correcting.
+                        {isUnclear(piece)
+                            ? `Many notes from ${pagesText(piece.scan!.unclear!)} may be wrong or missing. An upright, sharp photo, taken from straight above and in good light, can save you a lot of correcting.`
+                            : 'This is fine for a cover or a page of text. If there is music on it, an upright, sharp photo in good light may help.'}
                     </Text>
                     <Button label="Check the photos" onPress={checkPhotos} />
-                    <Button label="Play it anyway" onPress={() => saveAnd(playAnyway)} />
+                    <Button label="Play it anyway" onPress={playAnyway} />
                 </View>
             )}
             <PhotoPreview piece={piece} onPress={() => router.push({ pathname: '/photos/[id]', params: { id: piece.id } })} />
@@ -112,7 +123,7 @@ function Form({ piece }: { piece: Piece }) {
                 })}
                 <Chip role="button" label="+ New collection" onPress={() => setNaming(true)} />
             </ChipField>
-            <Button kind="main" label="Save" onPress={() => saveAnd(() => void close())} />
+            <Button kind="main" label="Save" onPress={() => saveAnd(() => void leave(goBack))} />
             <View style={styles.gap} />
             {piece.unread?.problem && (
                 <>
@@ -131,13 +142,6 @@ function Form({ piece }: { piece: Piece }) {
             {isNaming && <NameDialog title="New collection" action="Create" onDone={create} onCancel={() => setNaming(false)} />}
         </ScrollView>
     );
-}
-
-/** Such as "page 2", or "this page" if there is only one. */
-function pagesText({ photos, unclear }: NonNullable<Piece['scan']>): string {
-    if (photos === 1) return 'this page';
-    const pages = unclear!;
-    return pages.length === 1 ? `page ${pages[0]}` : `pages ${pages.slice(0, -1).join(', ')} and ${pages.at(-1)}`;
 }
 
 /** Reading a scan can fill in a field while the form is open, but not once the user is in it or has typed something. */

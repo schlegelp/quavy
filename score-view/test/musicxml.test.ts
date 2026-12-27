@@ -1,6 +1,6 @@
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { readHeader, readInstrument, readMusicXml, unclearPages, writeMxl } from '../src/musicxml';
+import { readHeader, readInstrument, readMusicXml, checkPages, writeMxl } from '../src/musicxml';
 
 const score = (head: string) => `<?xml version="1.0"?><score-partwise>${head}<part id="P1"><measure number="1"/></part></score-partwise>`;
 
@@ -69,13 +69,15 @@ describe('pages that were hard to read', () => {
         Array.from({ length: notes }, (_, i) => `<note><!-- imgpos: ${i}, -5 ${number === null ? '' : `page: ${number} `}-->${i < uncertain ? '<!-- uncertain -->' : ''}<rest/></note>`).join('');
 
     it('need many uncertain notes, and a large share', () => {
-        expect(unclearPages(page(1, 100, 8) + page(2, 100, 7) + page(3, 200, 9) + page(4, 200, 10), 4)).toEqual([1, 4]);
+        expect(checkPages(page(1, 100, 8) + page(2, 100, 7) + page(3, 200, 9) + page(4, 200, 10), 4)).toEqual({ unclear: [1, 4], empty: [] });
     });
-    it('also have few notes or none, such as sideways pages', () => {
-        expect(unclearPages(page(1, 100, 0) + page(2, 6, 3) + page(3, 6, 2), 4)).toEqual([2, 4]);
+    it('also have few notes, such as sideways pages', () => {
+        expect(checkPages(page(1, 100, 0) + page(2, 6, 3) + page(3, 6, 2), 3)).toEqual({ unclear: [2], empty: [] });
+    });
+    it('are not the ones without notes, such as covers', () => {
+        expect(checkPages(page(2, 100, 0), 3)).toEqual({ unclear: [], empty: [1, 3] });
     });
     it('are counted from 1, also without a page number', () => {
-        expect(unclearPages(page(null, 20, 20) + page(2, 20, 0), 2)).toEqual([1]);
-        expect(unclearPages(page(null, 20, 0), 1)).toEqual([]);
+        expect(checkPages(page(null, 20, 20) + page(2, 20, 0), 2)).toEqual({ unclear: [1], empty: [] });
     });
 });

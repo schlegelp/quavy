@@ -28,8 +28,11 @@ export default function Scan() {
     for (const name of old?.automatic ?? []) delete typed[name];
     const padding = usePagePadding();
     const [photos, setPhotos] = useState<Photo[]>(() => (old ? photosOf(old) : []));
-    /** The addresses of the photos that were hard to read. */
-    const [unclear] = useState(() => (old?.scan?.unclear ?? []).map(page => photos[page - 1].uri));
+    /** What was wrong with the old photos, by their addresses. */
+    const [problems] = useState(() => {
+        const { unclear = [], empty = [] } = old?.scan ?? {};
+        return new Map([...unclear.map(page => [photos[page - 1].uri, 'Hard to read'] as const), ...empty.map(page => [photos[page - 1].uri, 'No notes found'] as const)]);
+    });
     const [title, setTitle] = useState(typed.title ?? '');
     const [instrument, setInstrument] = useState(() => old?.instrument ?? lastInstrument());
     /** Checking photos takes a moment. Until all are there, reading would miss some. So does copying them into the library. */
@@ -69,7 +72,7 @@ export default function Scan() {
                 const uri = await load(item);
                 // When a phone lies flat over a page, photos usually have the top of the page on the right.
                 const turns = (await engine!.isSideways(uri)) ? 3 : 0;
-                setPhotos(all => (instead ? all.map(p => (p === instead ? { uri, turns } : p)) : [...all, { uri, turns }]));
+                setPhotos(all => (instead ? all.map(p => (p.uri === instead.uri ? { uri, turns } : p)) : [...all, { uri, turns }]));
             } catch (error) {
                 failed++;
                 problems.add(messageOf(error));
@@ -114,6 +117,8 @@ export default function Scan() {
     };
 
     const add = async (from: 'camera' | 'photos', instead?: Photo) => {
+        // Before the camera opens, so that nobody changes the pages meanwhile.
+        setBusy('adding');
         try {
             if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
                 await tell('No access to the camera', 'Allow it in the settings of your phone, or choose existing photos.');
@@ -124,7 +129,6 @@ export default function Scan() {
                     ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 1 })
                     : await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, allowsMultipleSelection: true, orderedSelection: true });
             if (picked.canceled) return;
-            setBusy('adding');
             await addPages(picked.assets, asset => engine!.asJpeg(asset.uri), 'photo', instead);
         } catch (error) {
             await tellHere('Could not add the photo', messageOf(error));
@@ -138,14 +142,15 @@ export default function Scan() {
         let id: string;
         try {
             const { collections = [], favourite, settings } = old ?? {};
-            const piece = await addScan(photos, { title: title.trim() || undefined, composer: typed.composer, instrument, collections, favourite, settings });
+            const piece = await addScan(photos, { title: title.trim() || undefined, composer: typed.composer, instrument, collections, favourite, settings, replaces: old && (old.unread ? old.replaces : old.id) });
             id = piece.id;
         } catch (error) {
             setBusy(null);
             await tell('Could not keep the photos', messageOf(error));
             return;
         }
-        if (old) {
+        // A piece that can be played stays until the new photos have been read.
+        if (old?.unread) {
             // Deleting comes first, because it makes room on a full phone.
             attempt('Could not delete the earlier scan', () => removePiece(old.id));
             attempt('Could not keep the place in the collections', () => replaceInOrders(old.id, id));
@@ -171,7 +176,7 @@ export default function Scan() {
                             key={photo.uri}
                             number={i + 1}
                             photo={photo}
-                            isUnclear={unclear.includes(photo.uri)}
+                            problem={problems.get(photo.uri)}
                             disabled={!!busy}
                             onRetake={() => void add('camera', photo)}
                             onTurn={() => setPhotos(all => all.map(p => (p === photo ? { ...p, turns: (p.turns + 1) % 4 } : p)))}
@@ -208,14 +213,14 @@ export default function Scan() {
 interface PageProps {
     number: number;
     photo: Photo;
-    isUnclear: boolean;
+    problem?: string;
     disabled: boolean;
     onRetake(): void;
     onTurn(): void;
     onRemove(): void;
 }
 
-function Page({ number, photo, isUnclear, disabled, onRetake, onTurn, onRemove }: PageProps) {
+function Page({ number, photo, problem, disabled, onRetake, onTurn, onRemove }: PageProps) {
     const styles = useStyles();
     const texts = useTexts();
     return (
@@ -223,7 +228,7 @@ function Page({ number, photo, isUnclear, disabled, onRetake, onTurn, onRemove }
             <View style={styles.frame}>
                 <Image source={{ uri: photo.uri }} resizeMethod="resize" resizeMode="contain" style={[styles.photo, { transform: [{ rotate: `${photo.turns * 90}deg` }] }]} />
             </View>
-            {isUnclear && <Text style={[texts.quiet, styles.unclear]}>Hard to read</Text>}
+            {problem && <Text style={[texts.quiet, styles.problem]}>{problem}</Text>}
             <Pressable accessibilityRole="button" accessibilityLabel={`Take page ${number} again`} disabled={disabled} onPress={onRetake} style={styles.retake}>
                 <Text style={styles.actionText}>Take again</Text>
             </Pressable>
@@ -246,7 +251,7 @@ const useStyles = makeStyles(colours => ({
     frame: { height: 200, alignItems: 'center', justifyContent: 'center', backgroundColor: colours.panel },
     // Square, so that a turned photo still fits.
     photo: { width: 154, height: 154 },
-    unclear: { paddingTop: 8, textAlign: 'center' },
+    problem: { paddingTop: 8, textAlign: 'center' },
     retake: { minHeight: 46, alignItems: 'center', justifyContent: 'center' },
     actions: { flexDirection: 'row' },
     action: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
