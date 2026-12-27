@@ -1,5 +1,5 @@
 /** Checks whether the notes of a bar add up. */
-import { type Bar, firstStaff, QUARTER, staffOf, type Voice } from './bar';
+import { type Bar, closeUp, firstStaff, isBarRest, put, QUARTER, staffOf, type Voice } from './bar';
 
 /** Uneven groups of notes can be off by a little through rounding. This is shorter than any note we know. */
 const SLACK = QUARTER / 32;
@@ -22,6 +22,30 @@ export function isEvenlyShort(parts: PartBar[], expected: number): boolean {
     if (!hands.length) return false;
     const { end } = hands[0];
     return end < expected - SLACK && hands.every(h => Math.abs(h.end - end) <= SLACK && h.end - h.total <= SLACK);
+}
+
+/**
+ * A rest that fills its bar lasts as long as the others play, also in an upbeat or in half of a bar divided by a
+ * repeat sign. Expects the same bar of all parts, and returns those in which a rest got another length.
+ */
+export function fitBarRests(parts: Bar[], expected: number, mayBeShort: boolean): Bar[] {
+    const events = parts.flatMap(bar => bar.voices.flatMap(v => v.events)).filter(e => e.notes.length);
+    const played = Math.max(0, ...events.filter(e => !isBarRest(e.notes[0])).map(e => e.start + e.length));
+    const isFull = Math.abs(played - expected) <= SLACK;
+    // Any other bar has a mistake, and only the user knows which.
+    if (!isFull && !(mayBeShort && played && played < expected)) return [];
+    const length = isFull ? expected : played;
+    return parts.filter(bar => {
+        const voices = bar.voices.filter(v => v.events.some(e => e.notes.length && isBarRest(e.notes[0]) && Math.abs(e.length - length) > SLACK));
+        for (const voice of voices) {
+            for (const event of voice.events.filter(e => e.notes.length && isBarRest(e.notes[0]))) {
+                event.length = length;
+                put(event.notes[0], 'duration', String(length));
+            }
+            closeUp(voice);
+        }
+        return voices.length > 0;
+    });
 }
 
 /** Describes what is wrong with a bar, or returns "". */

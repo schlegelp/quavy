@@ -1,8 +1,9 @@
 /** Reads a MusicXML score into a form that is easier to work with. */
-import { QUARTER } from './bar';
+import { isBarRest, QUARTER, readBar, writeBar } from './bar';
+import { fitBarRests } from './check';
 import { OLD_STRUMMING, STRUMMING } from './messages';
 import { numberVerses } from './lyrics';
-import { repeatsOf } from './signs';
+import { barLengthIn, repeatsOf, type State, stateAfter, stateAtStart } from './signs';
 import { all, children, make } from './xml';
 
 export interface Score {
@@ -26,7 +27,23 @@ export function parseScore(source: string): Score {
         // In a scan, a bar line can be missed in one part only.
         while (measures.length < count) measures.push(make(doc.documentElement, 'measure'));
     }
+    let before: State = new Map();
+    for (const [bar, measure] of bars[0].entries()) {
+        fitBarRestsIn(bars, bar, before);
+        before = stateAfter(before, measure);
+    }
     return { doc, parts, bars };
+}
+
+/** See fitBarRests(). "before" is what is in force before the bar. "open" gives a bar that may be changed. */
+export function fitBarRestsIn(bars: Element[][], bar: number, before: State, open = (part: number) => bars[part][bar]) {
+    if (!bars.some(measures => children(measures[bar], 'note').some(isBarRest))) return;
+    const expected = barLengthIn(stateAtStart(bars[0][bar], before));
+    if (!expected) return;
+    // Copies, because undoing a correction needs the notes as they were.
+    const parts = bars.map(measures => readBar(measures[bar].cloneNode(true) as Element));
+    const changed = fitBarRests(parts, expected, mayBeShort(bars, bar));
+    for (const [part, content] of parts.entries()) if (changed.includes(content)) writeBar(open(part), content);
 }
 
 export const strummingField = (score: Element) => all(score, 'miscellaneous-field').find(f => [STRUMMING, OLD_STRUMMING].includes(f.getAttribute('name') ?? ''));

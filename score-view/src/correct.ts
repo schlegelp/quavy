@@ -9,7 +9,7 @@ import {
 } from './bar';
 import { findProblem } from './check';
 import { connect, setWord, showLyrics, versesIn, type Word, wordsOf } from './lyrics';
-import { mayBeShort, parseScore, writeScore } from './score';
+import { fitBarRestsIn, mayBeShort, parseScore, writeScore } from './score';
 import {
     addRepeat, barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, followOctaves, lengthOfTime, readTime,
     removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, writeSign, beamBeatIn
@@ -149,6 +149,8 @@ export class Correction {
         try {
             const result = action();
             isKept = result !== false && result !== null;
+            // A bar may have become longer or shorter, or its neighbour got a repeat sign.
+            if (isKept) for (let bar = 0; bar < this.count; bar++) fitBarRestsIn(this.bars, bar, this.stateBefore(0, bar), part => this.open(part, bar));
             return result;
         } finally {
             this.opened = null;
