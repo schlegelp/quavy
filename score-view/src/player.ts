@@ -56,6 +56,7 @@ const MARKER = 1 / 3;
 const state = {
     /** How the score is drawn. Scrolling lines are drawn like others. */
     layout: 'ribbon' as 'ribbon' | 'lines',
+    isScrolling: false,
     settings: structuredClone(defaultSettings) as PlaySettings,
     /** From the file or the printed page, or our own guess. In quarter notes per minute. */
     baseTempo: 120,
@@ -193,8 +194,6 @@ function slotsNow() {
 /** Each line keeps its place until it has been played, then the next unseen line replaces it. Nothing moves while you read it. */
 const slotOf = (line: number, slots: number) => (((line - state.firstLine) % slots) + slots) % slots;
 
-const isScrolling = () => state.settings.layout === 'scroll';
-
 /** The line at the top of the screen while the lines scroll. Each one begins below the one before, and is at the top when it ends. */
 function scrollTo(timeline: Timeline, tick: number, passed: number): number {
     const { slots, slot } = slotsNow();
@@ -216,7 +215,7 @@ function drawLines(timeline: Timeline, tick: number, passed: number) {
     const position = timeline.at(tick);
     const { slots, slot } = slotsNow();
     // Under a finger they are simply below each other, and always when they scroll.
-    const top = isScrolling() ? scrollTo(timeline, tick, passed) : (state.moved?.top ?? null);
+    const top = state.isScrolling ? scrollTo(timeline, tick, passed) : (state.moved?.top ?? null);
     const topOf = (line: number) => (top === null ? slotOf(line, slots) : line - top) * slot + Math.max(0, (slot - timeline.lines[line].height) / 2);
     const bottom = topOf(position.line) + timeline.lines[position.line].height;
     const isCovered = bottom > freeHeight() && !isShownPlaying();
@@ -247,13 +246,14 @@ function setStyle(el: HTMLElement, name: 'display' | 'transform' | 'opacity' | '
 // ---------------------------------------------------------------- Layout
 
 function chosenLayout() {
-    if (isScrolling()) return 'lines';
-    if (state.settings.layout !== 'auto') return state.settings.layout as 'lines' | 'ribbon';
-    return window.innerWidth > window.innerHeight ? 'ribbon' : 'lines';
+    if (state.settings.layout !== 'auto') return state.settings.layout;
+    return window.innerWidth > window.innerHeight ? 'ribbon' : 'scroll';
 }
 
 function applyDisplaySettings() {
-    state.layout = chosenLayout();
+    const layout = chosenLayout();
+    state.isScrolling = layout === 'scroll';
+    state.layout = layout === 'ribbon' ? 'ribbon' : 'lines';
     settings.display.layoutMode = state.layout === 'ribbon' ? alphaTab.LayoutMode.Horizontal : alphaTab.LayoutMode.Page;
     settings.display.scale = state.settings.zoom[state.layout] * state.fit;
     scoreEl.className = state.layout;
@@ -716,7 +716,7 @@ function beginMove(): Track | null {
         return moveAlong(tick => timeline.smoothX(tick, reach), x => timeline.tickAt(x, reach));
     }
     const { slots, slot } = slotsNow();
-    if (isScrolling()) return moveAlong(tick => timeline.linesAt(tick) * slot, y => timeline.tickAtLines(y / slot));
+    if (state.isScrolling) return moveAlong(tick => timeline.linesAt(tick) * slot, y => timeline.tickAtLines(y / slot));
     const { line } = timeline.at(start);
     /** The line to go on from stays where it is on the screen, with so many lines above it. */
     const above = slotOf(line, slots);

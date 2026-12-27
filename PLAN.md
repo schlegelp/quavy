@@ -71,13 +71,13 @@ Each piece is a folder with the original photos, a MusicXML file and a small det
 
 ## Playback mode
 
-Two layouts, both redrawn to fit the screen:
+Three layouts, all redrawn to fit the screen. "Auto" uses Scroll when the phone is upright and Ribbon when it is sideways:
 
-- **Scroll:** the lines stay below each other and move up at the pace of the music, so the eye never has to go back to the top. Each line begins below the one before and is at the top when it ends. It can be chosen in the player's settings.
+- **Scroll (portrait):** the lines stay below each other and move up at the pace of the music, so the eye never has to go back to the top. Each line begins below the one before and is at the top when it ends.
 - **Ribbon (landscape):** one endless line moves past a fixed marker about a third of the way across, so you can see what comes next.
-- **Lines (portrait):** two to four lines, depending on the screen and note size. A line is replaced only after you have played it, so nothing moves under your eyes.
+- **Lines:** two to four lines, depending on the screen and note size. A line is replaced only after you have played it, so nothing moves under your eyes.
 
-Behaviour in both:
+Behaviour in all of them:
 
 - Scrolling follows the audio clock, so sight and sound stay together.
 - Repeats are written out in playing order, so the view never jumps back. They can also be skipped, for one piece or as the default for all: then each passage comes once, with its last ending. A D.C. or D.S. that leads to a Fine or Coda is still followed. The bars have their printed numbers, with "2nd time" in a repeat.
