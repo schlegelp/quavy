@@ -8,6 +8,8 @@ export const hasStrings = (instrument: Instrument): instrument is StringInstrume
 
 export type Strings = 'nylon' | 'steel';
 
+export type Hand = 'right' | 'left';
+
 export interface PlaySettings {
     /** Quarter notes per minute, or null as long as the user has not chosen one. */
     tempo: number | null;
@@ -22,6 +24,10 @@ export interface PlaySettings {
     lyrics?: boolean;
     /** Whether to play repeats, or missing as long as the user has not chosen for this piece. */
     repeats?: boolean;
+    /** True if the score waits for the right notes instead of keeping up with the player. */
+    waits?: boolean;
+    /** Which staff the player practises while the score waits: the upper one for the right hand, or the lower one. Missing for both. */
+    hand?: Hand;
     /** Note size for each layout; 1 is alphaTab's normal size. */
     zoom: { ribbon: number; lines: number };
     sound: boolean;

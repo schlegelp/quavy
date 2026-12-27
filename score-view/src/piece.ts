@@ -1,8 +1,10 @@
 /** Reads from a score which notes to listen for. */
-import type * as alphaTab from '@coderline/alphatab';
+import * as alphaTab from '@coderline/alphatab';
 import { QUARTER } from './bar';
 import { beatOf } from './chords';
 import type { Piece } from './follower';
+import type { Hand } from './messages';
+import type { Practice } from './waiter';
 
 /** "order" has the original bar for every bar shown, because repeats are written out. Of a strummed piece, only the first part is played. */
 export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: number, isStrummed = false): Piece {
@@ -19,8 +21,7 @@ export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: num
         }
     }
     const bars = score.masterBars.map(b => b.start);
-    const last = score.masterBars.at(-1)!;
-    const end = last.start + last.calculateDuration();
+    const end = endOf(score);
     // Where the music goes back, the player may also go straight on.
     const skips: Piece['skips'] = [];
     for (let i = 0; i + 1 < order.length; i++) {
@@ -39,6 +40,36 @@ export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: num
     const tempos = score.masterBars.flatMap(b => b.tempoAutomations.map(t => ({ from: b.start + t.ratioPosition * b.calculateDuration(), tempo: (t.value / score.tempo) * tempo })));
     if (!tempos.length || tempos[0].from > 0) tempos.unshift({ from: 0, tempo });
     return { notes, bars, skips, end, tempos, ...(isStrummed && { strummed: chordsIn(score, staves[0]) }) };
+}
+
+function endOf(score: alphaTab.model.Score): number {
+    const last = score.masterBars.at(-1)!;
+    return last.start + last.calculateDuration();
+}
+
+/** The staves that one player reads: those of the piano if someone sings or plays along with it, and otherwise all. */
+export function playedStaves(score: alphaTab.model.Score): alphaTab.model.Staff[] {
+    const pianos = score.tracks.filter(t => t.staves.length > 1);
+    return pianos.length ? pianos.flatMap(t => t.staves.slice(-2)) : score.tracks.flatMap(t => t.staves);
+}
+
+/** The notes to wait for. The first staff is for the right hand, and the last one for the left. */
+export function practiceOf(score: alphaTab.model.Score, hand?: Hand): Practice {
+    const all = playedStaves(score);
+    const staves = hand && all.length > 1 ? [hand === 'right' ? all[0] : all.at(-1)!] : all;
+    const steps = new Map<number, Set<number>>();
+    for (const beat of staves.flatMap(s => s.bars.flatMap(b => b.voices.flatMap(v => v.beats)))) {
+        // Grace notes are too quick to insist on them.
+        if (beat.graceType !== alphaTab.model.GraceType.None) continue;
+        for (const note of beat.notes) {
+            if (note.isTieDestination) continue;
+            // As written, because grace notes delay the note after them in one hand only.
+            const tick = beat.absoluteDisplayStart;
+            const midis = steps.get(tick) ?? new Set();
+            steps.set(tick, midis.add(note.realValue));
+        }
+    }
+    return { steps: [...steps].map(([tick, midis]) => ({ tick, midis: [...midis] })).sort((a, b) => a.tick - b.tick), end: endOf(score) };
 }
 
 function chordsIn(score: alphaTab.model.Score, staff: alphaTab.model.Staff): Piece['strummed'] {

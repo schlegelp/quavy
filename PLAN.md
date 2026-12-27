@@ -16,7 +16,7 @@ Quavy is an open-source app for Android and iOS. You photograph your sheet music
 | Recognition on the phone, offline | Cloud recognition |
 | Check and correct the result | Full notation editor |
 | Library with search, favourites, collections and setlists | Sync between devices |
-| Scrolling at a set tempo, with optional sound, or following a piano, guitar or ukulele by microphone; dragging the score to another place | Following other instruments |
+| Scrolling at a set tempo, with optional sound, or following a piano, guitar or ukulele by microphone, or waiting for the right notes; dragging the score to another place | Following other instruments |
 | Sharing files through the phone's share menu | Accounts, groups, public library |
 
 The app needs no account and no server.
@@ -85,7 +85,7 @@ Behaviour in both:
 
 **Photo mode** is the backup when recognition is poor. homr records roughly where each note sits on the photo, so the app can scroll the original image too, as long as the rhythm was read reasonably well.
 
-**Following live playing** was planned for after version 1, but a first version for piano, guitar and ukulele is built. See [below](#following-the-player-status-on-25-december-2026). Bluetooth page-turn pedals are a simpler hands-free option for noisy places.
+**Following live playing** was planned for after version 1, but a first version for piano, guitar and ukulele is built. See [below](#following-the-player-status-on-27-december-2026). Bluetooth page-turn pedals are a simpler hands-free option for noisy places.
 
 ## Sharing
 
@@ -420,7 +420,7 @@ The first version of the correction screen is built. It shows one bar at a time:
 
 For test images that we may keep in the repository, [scan-bench](https://github.com/fermata-music/scan-bench) looks suitable: public-domain scans with checked transcriptions.
 
-### Following the player: status on 25 December 2026
+### Following the player: status on 27 December 2026
 
 "Follow me" in the player listens through the microphone and moves the score along with the playing. The sound is neither stored nor sent anywhere.
 
@@ -429,16 +429,22 @@ For test images that we may keep in the repository, [scan-bench](https://github.
 **How it works.** The app knows which notes to expect. For every place in the piece and thirteen tempos it keeps a probability (a hidden Markov model). About 30 times per second it compares the new sound with what each place should sound like, and pays most attention to the start of notes. Three things keep it calm:
 
 - A knock has a bit of every pitch, but a note has narrow peaks. Sounds without peaks hardly count.
-- The marker goes on only after a sound that is like one of the next notes, and it glides instead of leaping.
-- It goes to another place only after that has fitted far better for two seconds, and only back by up to eight bars or on by two, or where a repeat can be left out.
+- The marker goes on only after a sound that is like one of the next notes, and it glides instead of leaping. If it is up to four beats ahead, it waits there for up to three seconds instead of twitching back.
+- It never leaps ahead, except over a repeat that is left out. If the player is further on, it hurries there at up to three times the tempo. It leaps back, by up to eight bars, only after that place has fitted far better for three seconds.
 
 **Piano: how well it works.** Tested on new recordings that were made after most of the tuning: 18 pieces with simulated players, and real recordings ([Vienna 4x22](https://repo.mdw.ac.at/projects/IWK/the_vienna_4x22_piano_corpus/index.html)) with noises added. The noises are talking, knocks, coughs, paper, chairs and ringing.
 
-| | First version | Now |
+| | 25 December | Now |
 |---|---|---|
-| Within four quarter notes of the right place | 91% | 96% |
-| Wrong leaps in ten minutes | 17.7 | 0.9 |
-| Back in place after going back some bars | 1.1 seconds | 3.1 seconds |
+| Within four quarter notes of the right place | 96% | 96% |
+| Within one quarter note | 90% | 88% |
+| Sudden moves ahead in ten minutes | 1.5 | 0.1 |
+| Sudden moves to a wrong place in ten minutes | 1.2 | 0.5 |
+| Any visible move back in ten minutes | 16.4 | 4.5 |
+| Back in place after going back some bars | 3.2 seconds | 4.6 seconds |
+| Back in place after leaving out a repeat | 3.0 seconds | 3.1 seconds |
+
+The first version of all had 17.7 wrong leaps in ten minutes. "Sudden" is what a player sees: more than two quarter notes within half a second, beyond twice the tempo.
 
 - Real recordings without noises: within one quarter note for 99% of the time, as before.
 - **Weak points:** talking or ringing during a long pause can still move the marker on by some notes. One hand alone is right for about 80% of the time.
@@ -454,9 +460,30 @@ For test images that we may keep in the repository, [scan-bench](https://github.
 | Simulated ukulele with an artificial singing voice | 50% | 71% |
 | Simulated, other patterns than shown | 69–99% | 93–99% |
 
-**No settings.** Strumming is recognised from the piece. We tested a mode that never goes back (worse for everyone, because it stays lost after a slip) and one that goes back faster (1.4 seconds faster, but three to four times as many wrong leaps). Neither is worth a choice for the user.
+The strumming follower has the same calm marker since 27 December: sudden moves to a wrong place fell from 1.9 to 0.3 in ten minutes, and it is within one quarter note as often as before.
 
-**Still open:** a real phone next to a real guitar, real singing, noises while strumming, and anything on an iPhone.
+**Waiting for the right notes** is for practising, and is chosen in the player's settings ("When I play: Wait for me"). The marker stands at the next notes until they are played. Wrong notes don't move it, and no note can be left out. It can wait for one hand only. "Skip" passes over a note, dragging the score goes to any beat, and a loop starts again by itself. If a piano accompanies a singer, only the piano counts. Grace notes and the ends of ties are not waited for. It is not offered for chords to strum.
+
+How it works ([waiter.ts](score-view/src/waiter.ts)): it takes the sound that is new, and works out which keys could have made it. A key counts if it stands out from its neighbours, and a step is done when all of its keys were struck within 1.5 seconds. So chords can be broken, and the tempo does not matter. It reacts after about 0.1 seconds.
+
+Tested with recorded piano notes in five rooms, and a simulated player who watches the marker and makes mistakes. The ranges are for three groups of pieces and rooms. Two groups were not used for most of the tuning, but the last fixes were checked on all three.
+
+| What is played | Result |
+|---|---|
+| The right notes | Not recognised in 0.6–2.7% of cases, so they have to be played again |
+| The right notes | The marker goes one step too far in 0.6–2.1% of cases, mostly when a note is repeated |
+| A wrong note a semitone or a whole tone away | Accepted in 2–15% of cases |
+| A wrong note an octave away | Accepted in 28–40% of cases, because the two sound so alike |
+| The next note, leaving one out | Accepted in 0–8% of cases |
+| A chord with one note missing | Accepted in 0–20% of cases; only about 30 were tried |
+
+- Recordings of real pianists at concert speed: 2–5% of the steps are missed, and 13% in a fast waltz with chords of four and five notes. Guitar notes: 2%.
+- Talking next to the instrument moves the marker on by one to nine notes in a minute.
+- We tried a sign for wrong notes, but it also came after one of ten to fifteen right notes. So there is none: the marker just stays.
+
+**No other settings.** Strumming is recognised from the piece. We tested a mode that never goes back (worse for everyone, because it stays lost after a slip) and one that goes back faster (1.4 seconds faster, but three to four times as many wrong leaps). Neither is worth a choice for the user.
+
+**Still open:** waiting for notes with a real phone and piano, a real phone next to a real guitar, real singing, noises while strumming, and anything on an iPhone.
 
 ### Milestone 0: first recognition results
 

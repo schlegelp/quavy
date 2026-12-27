@@ -1,6 +1,7 @@
 /** Connects the microphone to the follower. The sound is neither stored nor sent anywhere. */
 import type { FromWorker, ToWorker } from './follow-worker';
 import type { Heard, Piece } from './follower';
+import type { Practice } from './waiter';
 import { $, audioSession, scriptUrl } from './page';
 
 /** Runs in the audio thread and passes the sound on in blocks. */
@@ -35,7 +36,7 @@ export interface Listener {
  * permission. "onEnd" is called when listening
  * could not start (with the error) or was interrupted.
  */
-export function listen(piece: Piece, at: number, onHeard: (heard: Heard) => void, onEnd: (error?: unknown) => void): Listener {
+export function listen(piece: Piece | Practice, at: number, onHeard: (heard: Heard) => void, onEnd: (error?: unknown) => void): Listener {
     let stopped = false;
     /** How many new places the follower has not heard of yet. */
     let moving = 0;

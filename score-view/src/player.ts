@@ -4,11 +4,11 @@ import { fromTicks, isPanelOpen, openPanel, type Place, showChordPanel, toTicks 
 import { moveChord, placeAllNames } from './chords';
 import { createDrag, type Track } from './drag';
 import { type Listener, listen } from './listener';
-import { pieceOf } from './piece';
+import { pieceOf, playedStaves, practiceOf } from './piece';
 import type { Heard } from './follower';
 import { applyLook, hideNameRests, makeSettings, setStartTempo, soundFont } from './alphatab';
 import { $, audioSession, send } from './page';
-import { type Arrangement, defaultSettings, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
+import { type Arrangement, defaultSettings, type Hand, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { hasStrumming } from './musicxml';
 import { timeOf } from './signs';
 import { addStrings, setInstrument, setStringSound, setStrumming } from './strings';
@@ -25,6 +25,7 @@ const progress = $('progress').firstElementChild as HTMLElement;
 const playButton = $<HTMLButtonElement>('play');
 const followButton = $<HTMLButtonElement>('follow');
 const listening = $('listening');
+const skipButton = $('skip');
 const favouriteButton = $('favourite');
 const seek = $<HTMLInputElement>('seek');
 const loopButton = $<HTMLButtonElement>('loop');
@@ -99,8 +100,8 @@ function currentTick(now: number): number {
     const target = clock.running ? clock.tick + since * clock.perMs : clock.tick;
     const difference = target - clock.shown;
     const far = Math.abs(difference) > 960;
-    // The player went to another place: glide there, so that the eye can follow.
-    if (following && (far || difference < -240)) clock.shown += difference * Math.min(1, (now - lastFrame) / 120);
+    // The player went to another place, or on to the next notes to wait for: glide there, so that the eye can follow.
+    if (following && (far || difference < -240 || !clock.running)) clock.shown += difference * Math.min(1, (now - lastFrame) / 120);
     // Large differences are real jumps (restart, new piece); small ones are drift.
     else if (far || !clock.running) clock.shown = target;
     else {
@@ -372,6 +373,9 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         state.timeline = null;
         state.fit = 1;
         state.settings = playSettings;
+        showWaits(playSettings.waits ? 'wait' : 'follow');
+        showHand(playSettings.hand ?? 'both');
+        showListening(score);
         state.bars = score.masterBars.map(b => ({ start: b.start, end: b.start + b.calculateDuration() }));
         setLoop(null);
         seek.max = String(state.bars.length - 1);
@@ -480,18 +484,32 @@ function playPause() {
 
 // ------------------------------------------------------------- Following
 
+/** Whether the score waits for the right notes. With chords to strum, nobody plays exactly the notes shown. */
+const isWaiting = () => !!state.settings.waits && !state.strumming;
+
+/** What the button for listening does now, and the settings that belong to it. */
+function showListening(score: alphaTab.model.Score) {
+    followButton.querySelector('span')!.textContent = isWaiting() ? 'Wait for me' : 'Follow me';
+    $('waits-option').hidden = !!state.strumming;
+    $('hand-option').hidden = !isWaiting() || playedStaves(score).length < 2;
+    const names = opened.score.instrument === 'piano' ? ['Right hand', 'Left hand'] : ['Upper staff', 'Lower staff'];
+    for (const [i, name] of names.entries()) $('hand').querySelectorAll('button')[i + 1].textContent = name;
+}
+
 /** Sound takes about this long to reach the follower and to be recognised, in seconds. */
 const DELAY = 0.15;
 
 function follow() {
     if (!api.score || !state.timeline || state.listener) return;
     api.pause();
-    // Where the player was expected last.
-    let from = state.bars[barAt(clock.tick)].start;
+    const waits = isWaiting();
+    // Where the player was expected last. The player of the sounds rounds its position.
+    let from = waits ? Math.max(0, clock.tick - 10) : state.bars[barAt(clock.tick)].start;
     Object.assign(clock, { tick: from, running: false });
     let begun = false;
     const onHeard = ({ tick, ticksPerSecond, certainty }: Heard) => {
         if (state.moved) return;
+        if (waits) return waitAt(tick);
         Object.assign(clock, { tick: tick + ticksPerSecond * DELAY, at: performance.now(), perMs: ticksPerSecond / 1000, running: true });
         // Chords may begin only after an upbeat, where the marker waits.
         begun ||= ticksPerSecond > 0 && tick > from + 60;
@@ -506,7 +524,7 @@ function follow() {
             6
         );
     };
-    const listener = listen(pieceOf(api.score, state.order, tempo(), !!state.strumming), from, onHeard, onEnd);
+    const listener = listen(waits ? practiceOf(api.score, state.settings.hand) : pieceOf(api.score, state.order, tempo(), !!state.strumming), from, onHeard, onEnd);
     state.listener = {
         ...listener,
         goTo(tick) {
@@ -517,6 +535,16 @@ function follow() {
     };
     showStatus('Starting the microphone', true);
     showMode();
+}
+
+/** The next notes to wait for are here. */
+function waitAt(tick: number) {
+    const range = loopRange();
+    if (range && tick >= range.endTick) return state.listener!.goTo(range.startTick);
+    clock.tick = tick;
+    if (tick < state.bars.at(-1)!.end) return showStatus('Waiting for you');
+    stopFollowing();
+    showStatus('That was the last note', false, 4);
 }
 
 function stopFollowing() {
@@ -546,6 +574,7 @@ const isMoving = () => !!state.listener || !!state.moved?.goesOn || api.playerSt
 /** The controls make room for the score while it moves. */
 function showMode() {
     document.body.classList.toggle('playing', isMoving());
+    skipButton.hidden = !state.listener || !isWaiting();
     if (!isMoving() && isPanelOpen()) showChords();
 }
 
@@ -608,7 +637,8 @@ function beginMove(): Track | null {
     if (isPlaying) api.pause();
     putAt(start);
     /** People begin at the start of a bar when they play themselves. */
-    const good = listener ? bars.map(b => b.start) : timeline.points.map(p => p.tick);
+    const toBar = listener && !isWaiting();
+    const good = toBar ? bars.map(b => b.start) : timeline.points.map(p => p.tick);
     const nearest = (tick: number) => good.reduce((a, b) => (Math.abs(b - tick) < Math.abs(a - tick) ? b : a));
     const rest = (tick: number) => {
         state.moved = null;
@@ -654,7 +684,7 @@ function beginMove(): Track | null {
         onRest(y) {
             state.firstLine = lineOf(y) - above;
             const tick = tickOf(y);
-            rest(listener ? bars[barAt(tick)].start : tick);
+            rest(toBar ? bars[barAt(tick)].start : tick);
         }
     };
 }
@@ -715,6 +745,7 @@ $('chord-listen').addEventListener('click', playPause);
 $('chord-done').addEventListener('click', () => openPanel(false));
 playButton.addEventListener('click', playPause);
 followButton.addEventListener('click', follow);
+skipButton.addEventListener('click', () => state.listener?.goTo(clock.tick + 1));
 // Never listen while something else is on the screen.
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
@@ -781,6 +812,16 @@ const showRepeats = makeChoice<'play' | 'skip'>('repeats', choice => {
     state.settings.repeats = choice === 'play';
     showAgain({}, { bar: state.order[barAt(clock.tick)] ?? 0 });
     showOptions(true);
+    remember();
+});
+const showWaits = makeChoice<'follow' | 'wait'>('waits', choice => {
+    if (!api.score) return;
+    state.settings.waits = choice === 'wait';
+    showListening(api.score);
+    remember();
+});
+const showHand = makeChoice<'both' | Hand>('hand', hand => {
+    state.settings.hand = hand === 'both' ? undefined : hand;
     remember();
 });
 const showStrings = makeChoice<Strings>('strings', strings => {

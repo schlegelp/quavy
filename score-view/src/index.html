@@ -13,6 +13,7 @@
   <div id="cursor" hidden></div>
   <p id="listening" role="status" hidden></p>
 </main>
+<button id="skip" hidden>Skip</button>
 <div id="progress"><div></div></div>
 <footer id="bar">
   <div class="place">
@@ -46,6 +47,8 @@
     <div class="option" id="staves-option"><span>Show</span><span class="choice" id="staves" role="radiogroup" aria-label="Staves"><button data-value="both">Both</button><button data-value="notes">Notes</button><button data-value="tablature">Tablature</button></span></div>
     <div class="option" id="lyrics-option"><span>Lyrics</span><span class="choice" id="lyrics" role="radiogroup" aria-label="Lyrics"><button data-value="show">Show</button><button data-value="hide">Hide</button></span></div>
     <div class="option" id="repeats-option"><span>Repeats</span><span class="choice" id="repeats" role="radiogroup" aria-label="Repeats"><button data-value="play">Play</button><button data-value="skip">Skip</button></span></div>
+    <div class="option" id="waits-option"><span>When I play</span><span class="choice" id="waits" role="radiogroup" aria-label="When I play"><button data-value="follow">Follow me</button><button data-value="wait">Wait for me</button></span></div>
+    <div class="option" id="hand-option"><span>Wait for</span><span class="choice" id="hand" role="radiogroup" aria-label="Notes to wait for"><button data-value="both">Both</button><button data-value="right"></button><button data-value="left"></button></span></div>
     <div class="option" id="strings-option"><span>Strings</span><span class="choice" id="strings" role="radiogroup" aria-label="Strings"><button data-value="nylon">Nylon</button><button data-value="steel">Steel</button></span></div>
     <div class="option"><span>Look</span><span class="choice" id="look" role="radiogroup" aria-label="Look"><button data-value="auto">Auto</button><button data-value="light">Light</button><button data-value="sepia">Sepia</button><button data-value="dark">Dark</button></span></div>
     <div class="option" id="play-option"><span>Play</span><span class="chips"><label><input type="checkbox" id="sound"><span>Sound</span></label><label id="melody-option"><input type="checkbox" id="melody"><span>Melody</span></label><label><input type="checkbox" id="metronome"><span>Clicks</span></label><label><input type="checkbox" id="countin"><span>Count-in</span></label></span></div>

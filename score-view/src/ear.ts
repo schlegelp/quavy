@@ -1,4 +1,4 @@
-/** Turns sound into how strongly each semitone is heard, for the two followers. */
+/** Turns sound into how strongly each semitone is heard, for the followers and the one that waits. */
 
 export const hearing = {
     /** Sound must be this much louder than the room. */
@@ -57,7 +57,8 @@ export class Ear {
     private smooth: Float32Array | null = null;
     private history: Float32Array[] = [];
 
-    constructor(rate: number) {
+    /** "fine" is the number of bands per semitone. The room may get louder by the share "adapts" at each moment. */
+    constructor(rate: number, private readonly fine = 1, private readonly adapts = 0.003) {
         this.shrink = Math.max(1, Math.round(rate / 12000));
         this.rate = rate / this.shrink;
         this.hop = Math.round(this.rate * 0.032);
@@ -93,9 +94,9 @@ export class Ear {
         const strengths = this.spectrum();
         const smooth = (this.smooth ??= strengths.slice());
         const floor = (this.floor ??= strengths.slice());
-        for (let b = 0; b < BANDS; b++) {
+        for (let b = 0; b < strengths.length; b++) {
             smooth[b] += (strengths[b] - smooth[b]) * 0.12;
-            floor[b] = Math.min(smooth[b], floor[b] * 1.003 + 1e-7);
+            floor[b] = Math.min(smooth[b], floor[b] * (1 + this.adapts) + 1e-7);
             strengths[b] = Math.sqrt(Math.max(0, strengths[b] ** 2 - (hearing.gate * floor[b]) ** 2));
         }
         if (this.frames <= full + 10) return null;
@@ -131,12 +132,15 @@ export class Ear {
         return result;
     }
 
-    /** One band per semitone, wide enough for the resolution of the spectrum. */
+    /** Each band is wide enough for the resolution of the spectrum. */
     private makeBands() {
+        const { fine } = this;
         const width = this.rate / SIZE;
-        for (let b = 0; b < BANDS; b++) {
-            const centre = frequency(LOWEST + b);
-            const reach = Math.max(centre * 0.0595, 1.5 * width);
+        // Narrow bands overlap a little more, for notes that are out of tune.
+        const semitones = fine > 1 ? 1.3 / fine : 1;
+        for (let b = 0; b < BANDS * fine; b++) {
+            const centre = frequency(LOWEST + b / fine);
+            const reach = Math.max(centre * 0.0595 * semitones, 1.5 * width);
             const first = Math.max(1, Math.ceil((centre - reach) / width));
             const last = Math.min(SIZE / 2 - 1, Math.floor((centre + reach) / width));
             this.bands.push({ first, weights: Float32Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => 1 - Math.abs((first + i) * width - centre) / reach) });
@@ -148,15 +152,15 @@ export class Ear {
         return Float32Array.from(this.bands, ({ first, weights }) => Math.sqrt(dot(weights, power.subarray(first))));
     }
 
-    /** The strength of each band for one piano note, with its overtones. */
-    tone(midi: number): Float32Array {
+    /** The strength of each band for one piano note, with its overtones. Those get weaker faster if "fading" is larger. */
+    tone(midi: number, fading = hearing.overtones): Float32Array {
         const power = new Float32Array(SIZE / 2);
         const base = frequency(midi);
         for (let h = 1; h <= 10; h++) {
             // The strings are a little stiff, which makes the overtones slightly too high.
             const place = (base * h * Math.sqrt(1 + 0.0004 * h * h) * SIZE) / this.rate;
             // Phones hardly pick up the lowest tones.
-            const strength = (h ** -hearing.overtones) ** 2 / (1 + (90 / (base * h)) ** 4);
+            const strength = (h ** -fading) ** 2 / (1 + (90 / (base * h)) ** 4);
             for (let bin = Math.max(1, Math.floor(place) - 2); bin <= Math.min(SIZE / 2 - 1, place + 3); bin++) {
                 power[bin] += strength * Math.max(0, Math.cos(((bin - place) / 4) * Math.PI)) ** 4;
             }
