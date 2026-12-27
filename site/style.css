@@ -14,8 +14,9 @@ html { -webkit-text-size-adjust: 100%; }
 /* Everything that moves by itself or while scrolling needs this class, see index.html. */
 .motion { scroll-behavior: smooth; }
 .motion [data-depth] { will-change: translate; }
+.motion .photo, .motion .scene .phone, .motion .beam { will-change: transform; }
 body { background: var(--paper); color: var(--ink); font: 17px/1.55 'Instrument Sans', system-ui, sans-serif; overflow-x: clip; }
-h1, h2, h3 { font-family: Gabarito, system-ui, sans-serif; line-height: 1.05; text-wrap: balance; font-weight: 700; letter-spacing: -.01em; }
+h1, h2, h3 { font-family: Gabarito, system-ui, sans-serif; line-height: 1.05; text-wrap: balance; letter-spacing: -.01em; }
 h2 { font-size: clamp(32px, 4.6vw, 52px); }
 h3 { font-size: 24px; }
 img { display: block; max-width: 100%; height: auto; }
@@ -28,7 +29,7 @@ a { color: inherit; text-underline-offset: .2em; }
 
 /* Phones */
 .phone { position: relative; background: #0c0b0a; box-shadow: 0 2px 0 1px #4a453d inset, 0 30px 60px -18px rgba(0, 0, 0, .5); }
-.phone.tall { width: 100%; padding: 3.2%; border-radius: 13% / 6.4%; }
+.phone.tall { padding: 3.2%; border-radius: 13% / 6.4%; }
 .phone.tall img { border-radius: 10.5% / 5.1%; }
 .phone.wide { padding: 1.5%; border-radius: 6.4% / 13%; }
 .phone.wide .ribbon { border-radius: 5.1% / 10.5%; }
@@ -74,10 +75,9 @@ h1 { font-size: clamp(38px, 6vw, 72px); font-weight: 800; line-height: 1; }
 .steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px clamp(20px, 4vw, 60px); max-width: 1240px; margin: 0 auto; }
 .steps h2 { font-size: clamp(24px, 3vw, 36px); }
 .steps p { margin-top: 8px; color: #c2b9a9; }
-.scene { position: relative; display: flex; justify-content: center; align-items: center; margin: 40px auto 0; }
+.scene { display: flex; justify-content: center; align-items: center; margin: 40px auto 0; }
 .photo { position: relative; overflow: hidden; border-radius: 10px; width: min(56vw, 460px); }
 .scene .phone { width: min(38vw, 290px); margin-left: -60px; padding: 9px; }
-.beam { display: none; }
 .note { text-align: center; margin-top: 22px; font-size: 14px; color: #aea596; }
 .motion .scan { height: 340vh; }
 .motion .pin { position: sticky; top: 0; height: 100vh; height: 100svh; padding-block: clamp(20px, 5vh, 56px) 14px; display: flex; flex-direction: column; overflow: hidden; }
@@ -87,7 +87,7 @@ h1 { font-size: clamp(38px, 6vw, 72px); font-weight: 800; line-height: 1; }
 .motion .scene .phone { width: auto; height: 96%; aspect-ratio: 780 / 1560; flex: none; margin-left: -7vh; transform: translateY(calc(var(--drop, 0) * 1%)) rotate(calc(var(--tilt, 0) * 1deg)); padding: 1.3vh; border-radius: 5vh; }
 .motion .scene .phone::before { content: ''; position: absolute; inset: 1.3vh; border-radius: 3.9vh; background: var(--paper); }
 .motion .scene .phone img { position: relative; width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 3.9vh; clip-path: inset(0 0 calc(100% - var(--read, 1) * 100%) 0 round 3.9vh); }
-.motion .beam { display: block; position: absolute; inset: -26% 0 auto; height: 26%; transform: translateY(calc(var(--read, 0) * 100% / .26)); background: linear-gradient(transparent, rgba(243, 154, 107, .42)); border-bottom: 3px solid #ffb38a; opacity: var(--lit, 0); }
+.motion .beam { position: absolute; inset: -26% 0 auto; height: 26%; transform: translateY(calc(var(--read, 0) * 100% / .26)); background: linear-gradient(transparent, rgba(243, 154, 107, .42)); border-bottom: 3px solid #ffb38a; opacity: var(--lit, 0); }
 .motion .steps li { opacity: .38; transition: opacity .3s; }
 .motion .steps li.now { opacity: 1; }
 .motion .note { margin-top: 12px; }

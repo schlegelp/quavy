@@ -7,7 +7,6 @@ const openFiles = vi.fn();
 const removePicked = vi.fn();
 const ask = vi.fn();
 const shareFile = vi.fn();
-let stored: Map<string, string>;
 
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: async () => ({ canceled: false, assets: picked }) }));
 vi.mock('expo-router', () => ({ router: { push } }));
@@ -16,15 +15,13 @@ vi.mock('../src/dialogs', () => ({ tell, ask }));
 vi.mock('../src/library', () => ({ fileNameFor: (title: string) => title, readScoreFile: async () => 'score' }));
 vi.mock('../src/reader', () => ({}));
 vi.mock('../src/received', () => ({ openFiles }));
-vi.mock('../src/storage', () => ({
-    shareFile,
-    storage: { removePicked, read: async (name: string) => stored.get(name) ?? null, write: (name: string, text: string) => stored.set(name, text) }
-}));
 
-beforeEach(() => {
+beforeEach(async () => {
+    vi.resetModules();
     vi.clearAllMocks();
     ask.mockResolvedValue(true);
-    stored = new Map();
+    const { storage } = await import('../src/storage.web');
+    vi.doMock('../src/storage', () => ({ shareFile, storage: { ...storage, removePicked } }));
 });
 
 it('sends a PDF to the screen for scanning, and opens other files', async () => {

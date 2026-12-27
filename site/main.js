@@ -2,16 +2,14 @@
     const $ = id => document.getElementById(id);
     const moves = document.documentElement.classList.contains('motion');
 
-    /** Two scores as the app draws them: how wide they are, and where the notes are, as places in time (960 per quarter note) and in the picture. */
-    const elise = { width: 1675.2, points: [80.7, 107.6, 151.5, 178.5, 205.4, 232.3, 259.2, 286.1, 330.1, 353.3, 376.4, 399.6, 422.7, 445.9, 486.1, 513.3, 540.5, 567.8, 595, 622.3, 666.5, 693.5, 720.4, 747.3, 774.2, 801.1, 845.1, 872, 898.9, 925.8, 952.8, 979.7, 1023.6, 1046.8, 1070, 1093.1, 1116.3, 1139.4, 1179.6, 1206.6, 1233.5, 1260.4, 1287.3, 1314.2, 1358.2, 1381.4, 1404.5, 1427.7, 1450.8, 1474, 1514.2].map((x, i) => [i * 240, x]) };
-    const april = { width: 2105, points: [[0,108.6],[480,152.5],[960,178.5],[1440,204.4],[1920,230.4],[2400,256.4],[2880,282.4],[3360,326.5],[3840,356.6],[4320,386.8],[4800,416.9],[5280,447.1],[5760,477.2],[6240,534.2],[6720,567.4],[7200,600.6],[7680,633.8],[8160,667],[8640,700.2],[9120,751.5],[9600,777.5],[10080,803.4],[10560,829.4],[11040,855.4],[11520,881.4],[12000,934.2],[12480,984.8],[12960,1035.3],[13440,1085.8],[13920,1136.3],[14400,1186.8],[14880,1255.5],[15360,1281.5],[15840,1307.4],[16320,1333.4],[16800,1359.4],[17280,1385.4],[17760,1429.5],[18240,1480],[18720,1530.4],[19200,1580.9],[19680,1631.4],[20160,1681.9],[20640,1750.5],[21120,1776.5],[21600,1802.4],[22080,1828.4],[22560,1854.4],[23040,1880.4],[23520,1924.5]] };
-    const STEP = 240;
-    const endOf = score => score.points.at(-1)[0];
+    /** Two scores as the app draws them: how wide they are, and where the music is in the picture after each step in time. A quarter note has 960. */
+    const elise = { width: 1675.2, step: 240, places: [80.7, 107.6, 151.5, 178.5, 205.4, 232.3, 259.2, 286.1, 330.1, 353.3, 376.4, 399.6, 422.7, 445.9, 486.1, 513.3, 540.5, 567.8, 595, 622.3, 666.5, 693.5, 720.4, 747.3, 774.2, 801.1, 845.1, 872, 898.9, 925.8, 952.8, 979.7, 1023.6, 1046.8, 1070, 1093.1, 1116.3, 1139.4, 1179.6, 1206.6, 1233.5, 1260.4, 1287.3, 1314.2, 1358.2, 1381.4, 1404.5, 1427.7, 1450.8, 1474, 1514.2] };
+    const april = { width: 2105, step: 480, places: [108.6, 152.5, 178.5, 204.4, 230.4, 256.4, 282.4, 326.5, 356.6, 386.8, 416.9, 447.1, 477.2, 534.2, 567.4, 600.6, 633.8, 667, 700.2, 751.5, 777.5, 803.4, 829.4, 855.4, 881.4, 934.2, 984.8, 1035.3, 1085.8, 1136.3, 1186.8, 1255.5, 1281.5, 1307.4, 1333.4, 1359.4, 1385.4, 1429.5, 1480, 1530.4, 1580.9, 1631.4, 1681.9, 1750.5, 1776.5, 1802.4, 1828.4, 1854.4, 1880.4, 1924.5] };
+    const endOf = ({ step, places }) => step * (places.length - 1);
     /** Moves a score so that this place is at the marker. */
-    function show(id, { width, points }, tick) {
-        const next = points.findIndex(p => p[0] > tick);
-        const [a, b] = [points[next - 1], points[next]];
-        const x = a[1] + ((b[1] - a[1]) * (tick - a[0])) / (b[0] - a[0]);
+    function show(id, { width, step, places }, tick) {
+        const i = Math.floor(tick / step);
+        const x = places[i] + (places[i + 1] - places[i]) * (tick / step - i);
         $(id).querySelector('.strip').style.transform = `translate3d(${(-100 * x) / width}%, 0, 0)`;
     }
 
@@ -29,7 +27,7 @@
         // The music itself goes back to the beginning here.
         if (tick >= endOf(elise)) tick = 0;
         show('playing', elise, tick);
-        const step = Math.floor(tick / STEP);
+        const step = Math.floor(tick / elise.step);
         if (step !== heard) {
             heard = step;
             if (melody.has(step)) rise();
@@ -131,7 +129,7 @@
         start();
         requestAnimationFrame(frame);
     } else {
-        show('playing', elise, 8 * STEP);
+        show('playing', elise, 8 * elise.step);
         show('following', april, 7680);
     }
 
@@ -164,7 +162,7 @@
         key.classList.remove('no');
         key.classList.add('down');
         setTimeout(() => key.classList.remove('down'), 160);
-        if (next < tune.length && tune[next] === note) next++;
+        if (tune[next] === note) next++;
         else if (next < tune.length) {
             void key.offsetWidth;
             key.classList.add('no');
@@ -174,7 +172,7 @@
 
     function showNext() {
         const isDone = next === tune.length;
-        show('practice', elise, next * STEP);
+        show('practice', elise, next * elise.step);
         $('status').textContent = isDone ? 'That was the last note' : 'Waiting for you';
         $('hint').textContent = isDone ? 'Well played!' : `Next note: ${nameOf(tune[next])}`;
     }
