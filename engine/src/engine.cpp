@@ -184,7 +184,7 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
             auto symbols = readStaff(encoder, decoder, image.image);
             if (!staff.grand) std::erase_if(symbols, [](const Symbol& s) { return s.isLower(); });
             symbols = readNumbers(numbers, image, std::move(symbols));
-            // Before blank bars are filled, because it shows what the model read.
+            // The trace shows what the models read, so it is written before blank bars are filled.
             if (trace) {
                 trace->staffImages.push_back(image.image);
                 for (const auto& s : symbols) trace->symbols.push_back(s.text());

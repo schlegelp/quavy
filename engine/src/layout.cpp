@@ -323,7 +323,7 @@ private:
         }
     }
 
-    /** An empty bar is a bar line that was read twice. Bars that are printed blank already got a rest in blank_bars.cpp. */
+    /** If a bar is still empty here, a bar line was read twice, so it is dropped, except for the first. Bars that are printed blank already got a rest in blank_bars.cpp. */
     void addBarline(const std::string& kind) {
         const bool ends = kind != "repeatStart", starts = kind == "repeatStart" || kind == "repeatEndStart";
         if (ends) {
