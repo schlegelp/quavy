@@ -82,7 +82,7 @@ const state = {
     /** A line that belongs at the top of the screen, in lines layout. The places of all others are counted from it. */
     firstLine: 0,
     /** The same for scrolling lines, where it can be between two, and how far the page still has to glide there. Null if nothing has been drawn yet. */
-    scrolled: null as { top: number; rest: number } | null
+    scrolled: null as { top: number; rest: number; isHeld: boolean } | null
 };
 
 const settings = makeSettings();
@@ -124,6 +124,8 @@ function putAt(tick: number) {
 // ---------------------------------------------------------------- Drawing
 
 let lastFrame = 0;
+/** What the finger came down on while the controls were still gliding. */
+let touched: HTMLElement | null = null;
 let api: alphaTab.AlphaTabApi;
 /** Where to begin once the player has loaded the notes, or null if it has. */
 let startAt: number | null = null;
@@ -196,13 +198,15 @@ function scrollTo(timeline: Timeline, tick: number, passed: number): number {
     const { slots, slot } = slotsNow();
     // At the start and at the end the page stands still.
     let top = Math.max(0, Math.min(timeline.linesAt(tick) - 1, timeline.lines.length - slots));
-    // The controls must not cover the line.
-    if (!isShownPlaying()) top = Math.max(top, timeline.at(tick).line + 1 - Math.max(1, freeHeight() / slot));
-    const last = state.scrolled ?? { top, rest: 0 };
+    const isHeld = !!state.moved;
+    // The controls must not cover the line. Under a finger this would make the page leap from line to line, so it waits until then.
+    if (!isShownPlaying() && !isHeld) top = Math.max(top, timeline.at(tick).line + 1 - Math.max(1, freeHeight() / slot));
+    const last = state.scrolled ?? { top, rest: 0, isHeld };
     const jump = top - last.top;
-    // Glide after small jumps, but do not run through half of the piece, and stay under the finger.
-    const rest = state.moved || Math.abs(jump) > slots ? 0 : last.rest + (Math.abs(jump) > 0.1 ? jump : 0);
-    state.scrolled = { top, rest: rest * Math.max(0, 1 - passed / 120) };
+    // Glide after small jumps, but do not run through half of the piece. A quick finger is no jump.
+    const isJump = Math.abs(jump) > 0.1 && !(isHeld && last.isHeld);
+    const rest = Math.abs(jump) > slots ? 0 : last.rest + (isJump ? jump : 0);
+    state.scrolled = { top, rest: rest * Math.max(0, 1 - passed / 120), isHeld };
     return top - state.scrolled.rest;
 }
 
@@ -354,6 +358,7 @@ const showAgain = (changes: { xml?: string }, place: { tick: number } | { bar: n
 
 function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
     drag.finish();
+    pull.finish();
     opened = what;
     const { mark, settings: playSettings, playsRepeats, at = 0, favourite = false, instrument, look } = what.score;
     showFavourite(favourite);
@@ -473,6 +478,8 @@ function openChords(tick = clock.tick) {
     if (!api.score || !state.strumming) return;
     stopFollowing();
     api.pause();
+    // Otherwise the settings could still come up.
+    pull.finish();
     showOptions(false);
     openPanel(true);
     goTo(tick);
@@ -748,7 +755,10 @@ function followFinger(el: HTMLElement, by: typeof drag) {
 }
 followFinger(stage, drag);
 // Any button counts from where the score comes to rest.
-document.addEventListener('pointerdown', e => !stage.contains(e.target as Node) && drag.finish(), true);
+document.addEventListener('pointerdown', e => {
+    touched = null;
+    if (!stage.contains(e.target as Node)) drag.finish();
+}, true);
 
 api = new alphaTab.AlphaTabApi(scoreEl, settings);
 api.postRenderFinished.on(afterRender);
@@ -924,14 +934,25 @@ function beginPull(): Track | null {
 const pull = createDrag(() => 'y', beginPull);
 controls.addEventListener('pointerdown', e => {
     if (!e.isPrimary || e.button) return;
-    // A button counts as soon as it is touched, even if the controls are still gliding.
+    // This moves the controls to their place at once, so the finger may no longer be on the same button.
+    touched = controls.style.bottom ? (e.target as Element).closest<HTMLElement>('button, label') : null;
     pull.finish();
     // The slider needs the finger for itself.
     if (e.target !== seek) pull.down(fingerOf(e));
 });
 followFinger(controls, pull);
-// After pulling, the finger may let go on a button. Clicks without a pointer have no detail.
-controls.addEventListener('click', e => e.detail && !pull.isTap() && (e.stopPropagation(), e.preventDefault()), true);
+document.addEventListener('click', e => {
+    const meant = touched;
+    touched = null;
+    // Clicks without a pointer have no detail.
+    if (!e.detail) return;
+    // After pulling, the finger may let go on a button.
+    const isPull = !pull.isTap() && controls.contains(e.target as Node);
+    if (!isPull && (!meant || meant.contains(e.target as Node))) return;
+    e.stopPropagation();
+    e.preventDefault();
+    if (!isPull) meant?.click();
+}, true);
 $('close').addEventListener('click', () => send({ type: 'close' }));
 favouriteButton.addEventListener('click', () => {
     send({ type: 'favourite', favourite: favouriteButton.ariaPressed !== 'true' });
