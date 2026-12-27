@@ -10,12 +10,14 @@ def buildScoreView = tasks.register('buildScoreView', Exec) {
     workingDir "$repository/score-view"
     commandLine 'node', 'build.mjs'
     inputs.dir "$repository/score-view/src"
+    inputs.dir "$repository/score-view/sounds"
     inputs.files "$repository/score-view/build.mjs", "$repository/package-lock.json"
     outputs.file "$repository/app/assets/score-view.html"
 }
 tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
     inputs.files buildScoreView
     inputs.dir "$repository/score-view/src"
+    inputs.dir "$repository/score-view/sounds"
     inputs.dir "$repository/app/assets/examples"
 }
 `;

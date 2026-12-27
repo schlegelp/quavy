@@ -18,7 +18,7 @@ function tracks(...parts: alphaTab.model.DynamicValue[][]) {
 }
 
 describe('the volume of a piece', () => {
-    const { PP, P, F, FFF, SF, PPPP } = DynamicValue;
+    const { PP, P, F, FFF, FFFF, SF, PPPP } = DynamicValue;
     it('goes by its loudest marking', () => {
         expect(volumeFor(tracks([P, F, PP]))).toBe(1);
         expect(volumeFor(tracks([PP, P]))).toBeCloseTo(2.02);
@@ -28,9 +28,11 @@ describe('the volume of a piece', () => {
     it('is the same for all parts together', () => {
         expect(volumeFor(tracks([P], [F]))).toBe(1);
     });
-    it('takes unusual markings and silence for normal', () => {
+    it('knows the rare markings', () => {
         expect(volumeFor(tracks([PP, SF]))).toBe(1);
-        expect(volumeFor(tracks([PPPP]))).toBe(1);
+        expect(volumeFor(tracks([PP, PPPP]))).toBe(3);
+        expect(volumeFor(tracks([PPPP]))).toBe(3);
+        expect(volumeFor(tracks([F, FFFF]))).toBeCloseTo(0.75);
         expect(volumeFor([])).toBe(1);
     });
 });

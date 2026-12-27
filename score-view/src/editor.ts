@@ -49,6 +49,8 @@ let problems = new Map<number, string>();
 let region: Region | null = null;
 let isWide = false;
 let isUkulele = false;
+/** True once the sounds for the whole piece have been loaded. */
+let hasSounds = false;
 /** The photo that was asked for last, with its picture once it has arrived. Only one is kept, because they are large. */
 let photo: { page: number; picture: Picture | null } | null = null;
 /** Where each note was drawn, before shrinking. */
@@ -85,6 +87,12 @@ export function openEditor(message: Extract<ToView, { type: 'correct' }>) {
     problems = score.problems();
     showBar(Math.max(0, Math.min(score.count - 1, message.bar)));
     $('message').textContent = '';
+    // All at once, so that it need not happen again for each bar, but only after the first one is on the screen.
+    hasSounds = false;
+    setTimeout(() => {
+        hasSounds = true;
+        loadSounds(alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(message.xml), settings), isUkulele, true);
+    }, 100);
 }
 
 export function changeLook({ shown }: LookState) {
@@ -135,7 +143,8 @@ function refresh() {
     for (const { bars } of model.tracks.flatMap(t => t.staves)) {
         for (const b of bars) if (b.barLineRight === alphaTab.model.BarLineStyle.Automatic) b.barLineRight = alphaTab.model.BarLineStyle.Regular;
     }
-    loadSounds(model, isUkulele);
+    // A correction may need another one than those of the whole piece.
+    if (hasSounds) loadSounds(model, isUkulele);
     api.renderScore(model, model.tracks.map(t => t.index));
     showTools();
     showPhotoArea();
@@ -816,9 +825,12 @@ $('e-close').addEventListener('click', () => send({ type: 'close' }));
 
 // ----------------------------------------------------------------- Listening
 
+const applyVolume = () => api.score && api.changeTrackVolume(api.score.tracks, volumeFor(api.score.tracks));
 listen.disabled = true;
 api.playerReady.on(() => {
     listen.disabled = false;
+    // Right after this, alphaTab sets the volume of each part itself.
+    queueMicrotask(applyVolume);
 });
 api.playerStateChanged.on(e => {
     listen.textContent = e.state === alphaTab.synth.PlayerState.Playing ? 'Stop' : 'Listen';
@@ -827,7 +839,7 @@ listen.addEventListener('click', () => {
     if (api.playerState === alphaTab.synth.PlayerState.Playing) api.stop();
     else {
         api.tickPosition = 0;
-        if (api.score) api.changeTrackVolume(api.score.tracks, volumeFor(api.score.tracks));
+        applyVolume();
         api.play();
     }
 });

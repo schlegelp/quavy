@@ -778,7 +778,8 @@ api.error.on(error => {
 });
 api.playerReady.on(() => {
     playButton.disabled = followButton.disabled = seek.disabled = loopButton.disabled = false;
-    applySound();
+    // Right after this, alphaTab sets the volume of each part itself.
+    queueMicrotask(applySound);
 });
 api.midiLoaded.on(() => {
     const start = startAt;

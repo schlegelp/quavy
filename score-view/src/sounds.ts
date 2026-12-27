@@ -15,6 +15,9 @@ function bytesIn(id: string): Uint8Array {
     return data;
 }
 
+/** How hard notes are played if nothing else is printed. */
+const FORTE = 95;
+
 export interface Played {
     key: number;
     /** From 1 to 127. */
@@ -76,20 +79,21 @@ const files: Record<number, (isUkulele: boolean) => string> = {
     25: () => 'steel'
 };
 
-/** Loads what a score needs, before it is played. */
+/** Loads what a score needs, before it is played. If its bars are played one by one, they may lack a marking that was printed earlier. Then they are played forte. */
 export function makeSounds(api: alphaTab.AlphaTabApi) {
     const others = bytesIn('soundfont');
     /** The recordings that alphaTab has now, by the number of the instrument. */
     const loaded = new Map<number, { file: string; recordings: Set<number> }>();
     api.loadSoundFont(others, false);
-    return (score: alphaTab.model.Score, isUkulele: boolean) => {
+    return (score: alphaTab.model.Score, isUkulele: boolean, isInBars = false) => {
         let isMissing = false;
         for (const [program, played] of playedNotes(score, api.settings)) {
             const file = files[program]?.(isUkulele);
             if (!file) continue;
             if (loaded.get(program)?.file !== file) loaded.set(program, { file, recordings: new Set() });
             const { recordings } = loaded.get(program)!;
-            for (const i of recordingsFor(bytesIn(file), played)) {
+            const all = isInBars ? [...played, ...played.map(n => ({ ...n, velocity: FORTE }))] : played;
+            for (const i of recordingsFor(bytesIn(file), all)) {
                 isMissing ||= !recordings.has(i);
                 recordings.add(i);
             }
@@ -106,11 +110,18 @@ export function makeSounds(api: alphaTab.AlphaTabApi) {
  * marked pp throughout could hardly be heard on a phone, and one with fff would be distorted.
  */
 export function volumeFor(tracks: alphaTab.model.Track[]): number {
-    const { F, FFF } = alphaTab.model.DynamicValue;
     const notes = tracks.flatMap(t => t.staves.flatMap(s => s.bars.flatMap(b => b.voices.flatMap(v => v.beats.flatMap(beat => beat.notes)))));
-    // The rare ones after FFF, such as sf or pppp, have an order of their own.
-    const loudest = Math.max(-1, ...new Set(notes.map(n => (n.dynamics > FFF ? F : n.dynamics))));
-    // alphaTab plays them in even steps, from 15 for ppp to 127 for fff.
-    const force = (dynamics: number) => 15 + 16 * dynamics;
-    return loudest < 0 ? 1 : Math.min(3, force(F) / force(loudest));
+    const loudest = Math.max(0, ...[...new Set(notes.map(n => n.dynamics))].map(forceOf));
+    return loudest ? Math.min(3, FORTE / loudest) : 1;
+}
+
+/** How hard alphaTab plays a note with this marking, from 1 to 127. */
+function forceOf(dynamics: alphaTab.model.DynamicValue): number {
+    const { FFF, PPPP, PPPPP, PPPPPP, N, FFFF, FFFFF, FFFFFF } = alphaTab.model.DynamicValue;
+    // In even steps, from 15 for ppp to 127 for fff.
+    if (dynamics <= FFF) return 15 + 16 * dynamics;
+    if ([PPPP, PPPPP, PPPPPP, N].includes(dynamics)) return 10;
+    if ([FFFF, FFFFF, FFFFFF].includes(dynamics)) return 127;
+    // Such as sf, which is about as loud.
+    return FORTE;
 }
