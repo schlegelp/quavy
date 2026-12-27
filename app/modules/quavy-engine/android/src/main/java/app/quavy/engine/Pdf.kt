@@ -47,10 +47,7 @@ internal object Pdf {
         // The paper itself is not part of a PDF.
         picture.eraseColor(Color.WHITE)
         page.render(picture, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-        val drawn = File.createTempFile("page", ".jpg", folder(context))
-        val isWhole = drawn.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-        if (!isWhole) throw CodedException("There is not enough space on this phone.")
-        Uri.fromFile(drawn).toString()
+        picture.saveAsJpeg(File.createTempFile("page", ".jpg", folder(context)))
       } finally {
         picture.recycle()
       }

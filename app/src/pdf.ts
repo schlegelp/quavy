@@ -2,7 +2,7 @@
 
 /** Up to this many are added without asking. More are probably a book with several pieces. */
 export const FEW_PAGES = 8;
-/** Each page stays in memory while the piece is read. */
+/** For one choice. Each page stays in memory while the piece is read. */
 export const MOST_PAGES = 20;
 
 export const isPdf = ({ name, mimeType }: { name: string; mimeType?: string }) => mimeType === 'application/pdf' || /\.pdf$/i.test(name);

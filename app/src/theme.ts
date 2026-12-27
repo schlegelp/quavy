@@ -62,6 +62,8 @@ export const useTexts = makeStyles(colours => ({
     name: { fontSize: 17, fontWeight: '600', color: colours.text },
     /** Smaller text below or beside it. */
     quiet: { fontSize: 14, color: colours.quiet },
+    /** Explains what to do. */
+    hint: { fontSize: 15, lineHeight: 22, color: colours.quiet },
     /** Shown instead of a list without entries. */
     empty: { padding: 32, maxWidth: 420, alignSelf: 'center', fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center' }
 }));

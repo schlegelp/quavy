@@ -203,12 +203,17 @@ private func asJpeg(_ uri: URL) throws -> String {
     kCGImageSourceThumbnailMaxPixelSize: longest / max(1, longest / 3000)
   ]
   let converted = uri.deletingLastPathComponent().appendingPathComponent("photo-\(UUID().uuidString).jpg")
-  guard let picture = CGImageSourceCreateThumbnailAtIndex(photo, 0, options as CFDictionary),
-    let file = CGImageDestinationCreateWithURL(converted as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
-  else { throw problem }
-  CGImageDestinationAddImage(file, picture, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
-  if !CGImageDestinationFinalize(file) { throw EngineException("There is not enough space on this phone.") }
-  return converted.absoluteString
+  guard let picture = CGImageSourceCreateThumbnailAtIndex(photo, 0, options as CFDictionary) else { throw problem }
+  return try saveAsJpeg(picture, to: converted)
+}
+
+/** Returns the address of the file. */
+func saveAsJpeg(_ picture: CGImage, to file: URL) throws -> String {
+  let problem = EngineException("There is not enough space on this phone.")
+  guard let target = CGImageDestinationCreateWithURL(file as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { throw problem }
+  CGImageDestinationAddImage(target, picture, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
+  if !CGImageDestinationFinalize(target) { throw problem }
+  return file.absoluteString
 }
 
 /** The most memory the whole app has used since it started, counted the way iPhones do before they close an app that takes too much. */

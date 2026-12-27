@@ -1,7 +1,5 @@
 import CoreGraphics
 import Foundation
-import ImageIO
-import UniformTypeIdentifiers
 
 /** Turns the pages of a PDF into pictures, which are then read like photos. */
 enum Pdf {
@@ -37,11 +35,8 @@ enum Pdf {
     let folder = URL.cachesDirectory.appendingPathComponent("Pdf")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let drawn = folder.appendingPathComponent("page-\(UUID().uuidString).jpg")
-    guard let picture = canvas.makeImage(), let target = CGImageDestinationCreateWithURL(drawn as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
-    else { throw EngineException("This page cannot be drawn.") }
-    CGImageDestinationAddImage(target, picture, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
-    if !CGImageDestinationFinalize(target) { throw EngineException("There is not enough space on this phone.") }
-    return drawn.absoluteString
+    guard let picture = canvas.makeImage() else { throw EngineException("This page cannot be drawn.") }
+    return try saveAsJpeg(picture, to: drawn)
   }
 
   private static func open(_ file: URL) throws -> CGPDFDocument {

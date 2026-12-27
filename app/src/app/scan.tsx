@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { BackHandler, Image, PermissionsAndroid, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { engine, type Photo } from '../../modules/quavy-engine';
 import { Button } from '../Button';
@@ -10,10 +10,10 @@ import { attempt, messageOf, tell } from '../dialogs';
 import type { Names } from '../heading';
 import { InstrumentField } from '../InstrumentField';
 import { addScan, lastInstrument, photosOf, removePiece, usePiece } from '../library';
-import { NameDialog } from '../NameDialog';
 import { FEW_PAGES, MOST_PAGES, pagesIn } from '../pdf';
 import { readWaiting } from '../reader';
 import { storage } from '../storage';
+import { TextDialog } from '../TextDialog';
 import { makeStyles, useColours, usePagePadding, useTexts } from '../theme';
 
 /** With the id of a piece that could not be read, its photos can be changed and read again. "pdf" is the address of a PDF to begin with. */
@@ -43,14 +43,23 @@ export default function Scan() {
         return () => back.remove();
     }, [isSaving]);
 
-    /** Each of these gives the address of a picture, one after the other. */
-    const addPages = async (sources: (() => Promise<string>)[], kind: 'photo' | 'page') => {
-        setBusy('adding');
+    /** Drawing the pages of a PDF takes a while, and is of no use to someone who has left. */
+    const hasLeft = useRef(false);
+    useEffect(() => {
+        hasLeft.current = false;
+        return () => {
+            hasLeft.current = true;
+        };
+    }, []);
+
+    /** "load" gives the address of the picture. */
+    const addPages = async <T,>(items: T[], load: (item: T) => Promise<string>, kind: 'photo' | 'page') => {
         const problems = new Set<string>();
         let failed = 0;
-        for (const source of sources) {
+        for (const item of items) {
+            if (hasLeft.current) return;
             try {
-                const uri = await source();
+                const uri = await load(item);
                 // When a phone lies flat over a page, photos usually have the top of the page on the right.
                 const turns = (await engine!.isSideways(uri)) ? 3 : 0;
                 setPhotos(all => [...all, { uri, turns }]);
@@ -66,13 +75,12 @@ export default function Scan() {
         try {
             setBusy('adding');
             const { uri, pages: count } = await engine!.openPdf(picked);
-            const pages =
-                count > FEW_PAGES ? await new Promise<number[]>(done => setChoice({ count, done })) : Array.from({ length: count }, (_, i) => i + 1);
-            setChoice(null);
-            await addPages(
-                pages.map(page => () => engine!.drawPage(uri, page)),
-                'page'
-            );
+            if (!hasLeft.current) {
+                const pages =
+                    count > FEW_PAGES ? await new Promise<number[]>(done => setChoice({ count, done })) : Array.from({ length: count }, (_, i) => i + 1);
+                setChoice(null);
+                await addPages(pages, page => engine!.drawPage(uri, page), 'page');
+            }
             storage.removeCopy(uri);
         } catch (error) {
             storage.removePicked(picked);
@@ -105,10 +113,8 @@ export default function Scan() {
                     ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 1 })
                     : await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, allowsMultipleSelection: true, orderedSelection: true });
             if (picked.canceled) return;
-            await addPages(
-                picked.assets.map(asset => () => engine!.asJpeg(asset.uri)),
-                'photo'
-            );
+            setBusy('adding');
+            await addPages(picked.assets, asset => engine!.asJpeg(asset.uri), 'photo');
         } catch (error) {
             await tell('Could not add the photo', messageOf(error));
         } finally {
@@ -142,7 +148,7 @@ export default function Scan() {
     return (
         <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.form, padding]}>
             <Stack.Screen options={{ headerBackVisible: !isSaving, gestureEnabled: !isSaving }} />
-            <Text style={styles.hint}>
+            <Text style={texts.hint}>
                 {photos.length
                     ? 'Turn pages that are not upright. All pages together become one piece, in this order.'
                     : 'Take a photo of each page from straight above, in good light. Press the page flat and fill the picture with it. If you have the music as a PDF, choose that instead.'}
@@ -165,7 +171,7 @@ export default function Scan() {
             <Button label={photos.length ? 'Add existing photos' : 'Choose existing photos'} disabled={!!busy} onPress={() => void add('photos')} />
             <Button label={photos.length ? 'Add pages of a PDF' : 'Choose a PDF'} disabled={!!busy} onPress={() => void choosePdf()} />
             {/* While the pages of a long PDF are being drawn, there may be nothing else to see. */}
-            {busy === 'adding' && !photos.length && <Text style={styles.hint}>Adding pages…</Text>}
+            {busy === 'adding' && !photos.length && <Text style={texts.hint}>Adding pages…</Text>}
             {photos.length > 0 && (
                 <>
                     <TextInput
@@ -182,7 +188,7 @@ export default function Scan() {
                 </>
             )}
             {choice && (
-                <NameDialog
+                <TextDialog
                     title="Which pages?"
                     label="Pages"
                     hint={`This PDF has ${choice.count} pages. Choose those of one piece, at most ${MOST_PAGES}. The first page of the file is number 1.`}
@@ -228,7 +234,6 @@ function Page({ number, photo, disabled, onTurn, onRemove }: PageProps) {
 
 const useStyles = makeStyles(colours => ({
     form: { paddingTop: 16, gap: 14 },
-    hint: { fontSize: 15, lineHeight: 22, color: colours.quiet },
     pages: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
     page: { width: 156, borderRadius: 10, borderWidth: 1, borderColor: colours.line, backgroundColor: colours.card, overflow: 'hidden' },
     frame: { height: 200, alignItems: 'center', justifyContent: 'center', backgroundColor: colours.panel },

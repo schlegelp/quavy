@@ -10,8 +10,11 @@ import { shareFile, storage } from './storage';
 
 export const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-/** For an address with the name of a collection. The router decodes it once too often, which would change a name with "%20" in it. */
-export const nameParam = (name: string) => ({ name: encodeURIComponent(name) });
+/** The router decodes what an address contains once too often, which would change a text with "%20" in it. */
+const forRouter = (text: string) => encodeURIComponent(text);
+
+/** For an address with the name of a collection. */
+export const nameParam = (name: string) => ({ name: forRouter(name) });
 
 /** Lets the user choose files and adds them. A PDF opens the screen for scanning, because its music has to be read first. */
 export async function importFiles(): Promise<void> {
@@ -30,8 +33,7 @@ export async function importFiles(): Promise<void> {
         'Could not import',
         score => addScore(score)
     );
-    // Encoded for the same reason as the name of a collection.
-    if (pdfs.length === 1) return router.push({ pathname: '/scan', params: { pdf: encodeURIComponent(pdfs[0].uri) } });
+    if (pdfs.length === 1) return router.push({ pathname: '/scan', params: { pdf: forRouter(pdfs[0].uri) } });
     for (const { uri } of pdfs) storage.removePicked(uri);
     if (pdfs.length) await tell('Could not import', 'Please choose one PDF at a time.');
 }

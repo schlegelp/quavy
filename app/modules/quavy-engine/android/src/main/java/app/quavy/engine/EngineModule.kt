@@ -218,10 +218,11 @@ class EngineModule : Module() {
     } catch (_: IOException) {
       null
     } ?: throw CodedException("This photo cannot be opened.")
-    val converted = File.createTempFile("photo", ".jpg", file.parentFile)
-    converted.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-    photo.recycle()
-    return Uri.fromFile(converted).toString()
+    try {
+      return photo.saveAsJpeg(File.createTempFile("photo", ".jpg", file.parentFile))
+    } finally {
+      photo.recycle()
+    }
   }
 
   /** The models are packed inside the app. The engine needs them as files, so unpack them once per version. */
@@ -243,4 +244,11 @@ class EngineModule : Module() {
   private fun peakMemoryMb(): Int =
     File("/proc/self/status").readLines().firstOrNull { it.startsWith("VmHWM") }
       ?.filter { it.isDigit() }?.toIntOrNull()?.div(1024) ?: 0
+}
+
+/** Returns the address of the file. */
+internal fun Bitmap.saveAsJpeg(file: File): String {
+  val isWhole = file.outputStream().use { compress(Bitmap.CompressFormat.JPEG, 95, it) }
+  if (!isWhole) throw CodedException("There is not enough space on this phone.")
+  return Uri.fromFile(file).toString()
 }
