@@ -243,18 +243,46 @@ cv::Mat scaleToModelWidth(const cv::Mat& image) {
     return result;
 }
 
+namespace {
+
+/** How many points of a picture are on long thin dark lines that go down. The lines may be bent or tilted a little. */
+int64_t countLongLines(const cv::Mat& grey) {
+    constexpr int smooth = 16, widest = 7, faintest = 8, shortest = 100;
+    cv::Mat flat, thin;
+    // Makes faint lines stand out from the grain of the photo.
+    cv::blur(grey, flat, {1, smooth});
+    // What gets lighter here is narrow. Edges of the paper, beams and dark areas stay as they are.
+    cv::morphologyEx(flat, thin, cv::MORPH_CLOSE, cv::Mat::ones(1, widest, CV_8U));
+    thin -= flat;
+    const int width = thin.cols, height = thin.rows;
+    const auto isOnLine = [&](int y, int x) {
+        const auto* row = thin.ptr<uchar>(y);
+        return row[x] >= faintest && row[x] >= row[x - 1] && row[x] >= row[x + 1];
+    };
+    // How long the line through each point is above it, and then below it. From row to row it may move by one point.
+    cv::Mat above(height + 2, width, CV_32S, cv::Scalar(0)), below = above.clone();
+    const auto follow = [&](cv::Mat& length, int y, int from) {
+        const auto* last = length.ptr<int>(from + 1);
+        auto* now = length.ptr<int>(y + 1);
+        for (int x = 1; x + 1 < width; x++)
+            if (isOnLine(y, x)) now[x] = 1 + std::max({last[x - 1], last[x], last[x + 1]});
+    };
+    for (int y = 0; y < height; y++) follow(above, y, y - 1);
+    for (int y = height - 1; y >= 0; y--) follow(below, y, y + 1);
+    return cv::countNonZero(above + below > shortest);
+}
+
+}  // namespace
+
 bool isSideways(const cv::Mat& photo) {
-    cv::Mat grey, small, ink;
+    cv::Mat grey, small, turned;
     cv::cvtColor(photo, grey, cv::COLOR_BGR2GRAY);
     const double scale = 1200.0 / std::max(grey.cols, grey.rows);
     cv::resize(grey, small, {}, scale, scale, cv::INTER_AREA);
-    cv::adaptiveThreshold(small, ink, 1, cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY_INV, 15, 8);
-    // Staff lines are by far the most common long thin lines on a page.
-    constexpr int length = 31;
-    cv::Mat across, upright;
-    cv::morphologyEx(ink, across, cv::MORPH_OPEN, cv::Mat::ones(1, length, CV_8U));
-    cv::morphologyEx(ink, upright, cv::MORPH_OPEN, cv::Mat::ones(length, 1, CV_8U));
-    return cv::countNonZero(upright) > cv::countNonZero(across);
+    cv::transpose(small, turned);
+    // Staff lines are by far the most common long thin lines on a page of music.
+    // Covers have about as many in both directions, and should stay as they are.
+    return countLongLines(small) > 2 * countLongLines(turned);
 }
 
 cv::Mat removeFaintMarks(const cv::Mat& photo) {

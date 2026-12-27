@@ -95,7 +95,7 @@ std::string toJson(const Heading& heading);
  */
 cv::Mat removeFaintMarks(const cv::Mat& photo);
 
-/** True if the staff lines run up and down, so that the photo needs a quarter turn. */
+/** True if the staff lines run up and down, so that the photo needs a quarter turn. False if there is any doubt, such as on a cover. */
 bool isSideways(const cv::Mat& photo);
 
 /** Called after each step with the share of the work that is done, from 0 to 1. */
