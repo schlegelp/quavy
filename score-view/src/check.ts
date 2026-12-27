@@ -31,24 +31,21 @@ const restsAll = ({ events }: Voice) => events.length === 1 && events[0].notes.s
 export const playedLength = (parts: Bar[]) => lengthOf(parts.flatMap(bar => bar.voices.filter(v => !restsAll(v)).flatMap(v => v.events)).filter(e => e.notes.length));
 
 /**
- * A rest that fills its bar lasts as long as the others play, also in an upbeat or in half of a bar divided by a
- * repeat sign. Expects the same bar of all parts. "halves" are the lengths of other bars that may complete this one.
- * Returns whether a rest got another length.
+ * Shortens rests that fill an upbeat, or half of a bar divided by a repeat sign, to what the others play there.
+ * Expects the same bar of all parts. "halves" are the lengths of other bars that may complete this one. Without the
+ * right one, a note may be missing, and the rests have to show that. Returns the parts that changed.
  */
-export function fitBarRests(parts: Bar[], expected: number, halves: number[]): boolean {
-    const isNear = (a: number, b: number) => Math.abs(a - b) <= SLACK;
+export function fitBarRests(parts: Bar[], expected: number, halves: number[]): Bar[] {
     const played = playedLength(parts);
-    let length: number;
-    if (isNear(played, expected)) length = expected;
-    else if (played && halves.some(half => half && isNear(half + played, expected))) length = played;
-    // Nobody plays, or rather a mistake in the notes. Then the rest has to show that something is missing.
-    else return false;
-    const wrong = parts.flatMap(bar => bar.voices).filter(v => restsAll(v) && !isNear(v.events[0].length, length));
-    for (const { events } of wrong) {
-        events[0].length = length;
-        put(events[0].notes[0], 'duration', String(length));
-    }
-    return wrong.length > 0;
+    if (!played || !halves.some(half => half > SLACK && Math.abs(half + played - expected) <= SLACK)) return [];
+    return parts.filter(bar => {
+        const tooLong = bar.voices.filter(v => restsAll(v) && v.events[0].length > played + SLACK);
+        for (const { events } of tooLong) {
+            events[0].length = played;
+            put(events[0].notes[0], 'duration', String(played));
+        }
+        return tooLong.length > 0;
+    });
 }
 
 /** Describes what is wrong with a bar, or returns "". */

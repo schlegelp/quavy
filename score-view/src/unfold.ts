@@ -2,9 +2,10 @@
  * Writes out repeats: a piece marked "play bars 1-8 twice" becomes 16 bars.
  * The view then only ever moves forwards.
  */
-import { isEvenlyShort } from './check';
+import { readBar } from './bar';
+import { isEvenlyShort, playedLength } from './check';
 import { showLyrics, versesShown } from './lyrics';
-import { parseScore, readFitted, shortBars, type ShortBars } from './score';
+import { halvesFor, parseScore, readFitted, shortBars } from './score';
 import { barLengthIn, removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart } from './signs';
 import { suggestTempo } from './tempo';
 import { all, child } from './xml';
@@ -181,20 +182,21 @@ interface Unfolded {
     tempo: number | null;
 }
 
-/** Whether this is an upbeat, or half of a bar divided by a repeat sign. "before" is what is in force before it. */
-function isShort(bars: Element[][], bar: number, before: State, short: ShortBars): boolean {
-    if (!short.has(bar)) return false;
+/** Whether all hands stop together before the end of the bar. "before" is what is in force before it. */
+function isShort(bars: Element[][], bar: number, before: State, halves: (expected: number) => number[]): boolean {
     const expected = barLengthIn(stateAtStart(bars[0][bar], before));
-    const contents = readFitted(bars, bar, expected, short);
-    const parts = bars.map((measures, part) => ({ bar: contents[part], staves: Math.max(1, ...all(measures[bar], 'staff').map(s => Number(s.textContent))) }));
-    return !!expected && isEvenlyShort(parts, expected);
+    if (!expected) return false;
+    const contents = readFitted(bars, bar, expected, halves(expected));
+    return isEvenlyShort(contents.map((content, part) => ({ bar: content, staves: Math.max(1, ...all(bars[part][bar], 'staff').map(s => Number(s.textContent))) })), expected);
 }
 
 /** For every bar, its number as it is usually printed. An upbeat has 0. After bars were added or removed, those in the file are outdated. */
 export function barNumbers(bars: Element[][], isOutdated = false): number[] {
     const written = bars[0].map(m => (isOutdated ? '' : (m.getAttribute('number') ?? '')));
     const isNumber = (text: string) => /^\d+$/.test(text);
-    const isUpbeat = bars[0].length > 1 && isShort(bars, 0, new Map(), shortBars(bars));
+    // Here it does not matter whether another bar completes it. Otherwise all numbers would change with that bar.
+    const played = playedLength(bars.map(measures => readBar(measures[0])));
+    const isUpbeat = bars[0].length > 1 && isShort(bars, 0, new Map(), expected => [expected - played]);
     if (!written.some(isNumber)) return written.map((_, i) => (isUpbeat ? i : i + 1));
     let last = 0;
     // Names such as "X1" are for an upbeat, or the second half of a divided bar.
@@ -218,7 +220,7 @@ export function unfold(source: string, mark?: string, withRepeats = true): Unfol
     });
     // Without a mark, alphaTab would fill them up with silence.
     const mayBe = shortBars(bars);
-    const short = new Set(bars[0].flatMap((_, i) => (isShort(bars, i, states[0][i], mayBe) ? [i] : [])));
+    const short = new Set(bars[0].flatMap((_, i) => (mayBe.has(i) && isShort(bars, i, states[0][i], () => halvesFor(i, mayBe)) ? [i] : [])));
 
     for (const [p, part] of parts.entries()) {
         const before = states[p];

@@ -450,10 +450,35 @@ describe('rests that fill a bar', () => {
         expect(look(source)).toEqual({ rests: [6], marked: [] });
     });
     it('also fit where the staff is empty', () => expect(look(song([upbeat, upbeat], [full, full], ['', short])).marked).toEqual([]));
-    it('count the upbeat in the same way everywhere', () => {
-        const source = song([rest, upbeat], [full, full], [short, short]);
-        expect(new Correction(source).numbers()).toEqual(unfold(source).numbers);
+    it('fit in a second ending, which the upbeat completes', () => {
+        const ending = (n: number, isEnd: boolean) =>
+            `<barline location="${isEnd ? 'right' : 'left'}"><ending number="${n}" type="${isEnd ? 'stop' : 'start'}"/>${isEnd && n === 1 ? '<repeat direction="backward"/>' : ''}</barline>`;
+        const source = song([upbeat, upbeat], [full, full], [ending(1, false) + rest + ending(1, true), short], [ending(2, false) + rest + ending(2, true), short], [full, full], [full, full]);
+        const c = new Correction(source);
+        expect(c.problems().size).toBe(0);
+        expect(rests(unfold(source).xml)).toEqual([6, 6]);
     });
+    it('do not decide how bars are numbered', () => {
+        for (const end of [short, full]) {
+            const source = song([rest, upbeat], [full, full], [end, end]);
+            expect(new Correction(source).numbers()).toEqual([0, 1, 2]);
+            expect(unfold(source).numbers).toEqual([0, 1, 2]);
+        }
+    });
+    it('offer only the beats of a short bar for chords', () => {
+        expect(new Correction(song([rest, upbeat], [full, full], [short, short])).nameTimes(0)).toEqual([0]);
+        expect(new Correction(song([rest, upbeat], [full, full], [full, full])).nameTimes(0)).toHaveLength(4);
+    });
+    it('leave the other parts alone', () => {
+        const words = '<direction><direction-type><words>rit.</words></direction-type></direction>';
+        const piano = `${voice('C5/6', 1, 1)}<backup><duration>6</duration></backup>${voice('E4/2 E4/2', 2, 1)}${words}${voice('E4/2', 2, 1)}`;
+        const { xml } = unfold(song([upbeat, upbeat], [full, full], [rest, piano]));
+        const notes = xml.slice(xml.indexOf('id="P2"')).replace(/^[^]*number="2"/, '');
+        expect(notes.indexOf('rit.')).toBeGreaterThan(notes.lastIndexOf('<voice>2</voice>', notes.lastIndexOf('<note>')));
+        expect(notes.indexOf('rit.')).toBeLessThan(notes.lastIndexOf('<note>'));
+    });
+    it('are still marked where they are too short', () =>
+        expect([...new Correction(song([rest.replace('>8<', '>2<'), full], [full, full])).problems().keys()]).toEqual([0]));
     it('are judged again after each correction, and stay as they are in the file', () => {
         const c = new Correction(song([upbeat, upbeat], [full, full], [rest, short]));
         const marked = () => [...c.problems().keys()];

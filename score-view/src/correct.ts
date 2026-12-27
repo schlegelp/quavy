@@ -9,7 +9,7 @@ import {
 } from './bar';
 import { findProblem } from './check';
 import { connect, setWord, showLyrics, versesIn, type Word, wordsOf } from './lyrics';
-import { mayBeShort, parseScore, readFitted, shortBars, writeScore } from './score';
+import { halvesFor, mayBeShort, parseScore, readFitted, shortBars, writeScore } from './score';
 import {
     addRepeat, barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, followOctaves, lengthOfTime, readTime,
     removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, writeSign, beamBeatIn
@@ -333,7 +333,7 @@ export class Correction {
         const state = this.stateIn(0, bar);
         const expected = barLengthIn(state);
         if (!expected) return '';
-        const parts = readFitted(this.bars, bar, expected, short).map((content, part) => ({ bar: content, staves: this.staves[part] }));
+        const parts = readFitted(this.bars, bar, expected, halvesFor(bar, short)).map((content, part) => ({ bar: content, staves: this.staves[part] }));
         return findProblem(parts, expected, (QUARTER * 4) / readTime(state).beatType, mayBeShort(this.bars, bar));
     }
 
@@ -713,7 +713,9 @@ export class Correction {
 
     beatsIn(bar: number): { beat: number; length: number } {
         const state = this.stateIn(0, bar);
-        return { beat: beatOf(readTime(state)), length: Math.max(...this.bars.map(measures => barLength(readBar(measures[bar])))) || barLengthIn(state) || QUARTER * 4 };
+        const expected = barLengthIn(state);
+        const contents = readFitted(this.bars, bar, expected, halvesFor(bar, shortBars(this.bars)));
+        return { beat: beatOf(readTime(state)), length: Math.max(...contents.map(barLength)) || expected || QUARTER * 4 };
     }
 
     /** Writes a name, or removes the one that stands there. */

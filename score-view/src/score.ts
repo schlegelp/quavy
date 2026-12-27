@@ -38,22 +38,22 @@ function fitAllBarRests(bars: Element[][]) {
         const expected = barLengthIn(state);
         if (!expected || !hasBarRest(bars, bar)) continue;
         const parts = bars.map(measures => readBar(measures[bar]));
-        if (fitBarRests(parts, expected, halvesFor(bar, short))) parts.forEach((content, part) => writeBar(bars[part][bar], content));
+        for (const content of fitBarRests(parts, expected, halvesFor(bar, short))) writeBar(bars[parts.indexOf(content)][bar], content);
     }
 }
 
 const hasBarRest = (bars: Element[][], bar: number) => bars.some(measures => children(measures[bar], 'note').some(isBarRest));
 
-/** One bar of all parts, in which rests that fill it have the right length. The score itself stays as it is. */
-export function readFitted(bars: Element[][], bar: number, expected: number | null, short: ShortBars): Bar[] {
+/** One bar of all parts, after fitBarRests(). The score itself stays as it is. */
+export function readFitted(bars: Element[][], bar: number, expected: number | null, halves: number[]): Bar[] {
     if (!expected || !hasBarRest(bars, bar)) return bars.map(measures => readBar(measures[bar]));
     const parts = bars.map(measures => readBar(measures[bar].cloneNode(true) as Element));
-    fitBarRests(parts, expected, halvesFor(bar, short));
+    fitBarRests(parts, expected, halves);
     return parts;
 }
 
 /** The lengths of the bars that may complete this one: an end for a beginning, and the other way round. */
-function halvesFor(bar: number, short: ShortBars): number[] {
+export function halvesFor(bar: number, short: ShortBars): number[] {
     const own = short.get(bar);
     if (!own) return [];
     return [...short].filter(([other, { begins, ends }]) => other !== bar && ((own.begins && ends) || (own.ends && begins))).map(([, { length }]) => length);
@@ -66,7 +66,9 @@ export function shortBars(bars: Element[][]): ShortBars {
     const short: ShortBars = new Map();
     for (let bar = 0; bar < bars[0].length; bar++) {
         const [begins, ends] = [mayBegin(bars, bar), mayEnd(bars, bar)];
-        if (begins || ends) short.set(bar, { begins, ends, length: playedLength(bars.map(measures => readBar(measures[bar]))) });
+        // A second ending comes after a repeat sign, but is an end too.
+        const endsEnding = bars.some(m => all(m[bar], 'ending').some(e => e.getAttribute('type') !== 'start'));
+        if (begins || ends) short.set(bar, { begins, ends: ends || endsEnding, length: playedLength(bars.map(measures => readBar(measures[bar]))) });
     }
     return short;
 }
