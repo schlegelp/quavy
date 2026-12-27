@@ -9,7 +9,7 @@ import {
 } from './bar';
 import { findProblem } from './check';
 import { connect, setWord, showLyrics, versesIn, type Word, wordsOf } from './lyrics';
-import { fitBarRestsIn, mayBeShort, parseScore, writeScore } from './score';
+import { fitAllBarRests, mayBeShort, parseScore, writeScore } from './score';
 import {
     addRepeat, barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, followOctaves, lengthOfTime, readTime,
     removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, writeSign, beamBeatIn
@@ -109,6 +109,7 @@ export class Correction {
             const names = voiceNames(measures);
             measures.forEach((m, bar) => this.fillEmptyStaves(m, part, bar, names));
         });
+        fitAllBarRests(bars);
     }
 
     /** Quarter notes per minute, if the score does not say how fast to play it. */
@@ -149,8 +150,8 @@ export class Correction {
         try {
             const result = action();
             isKept = result !== false && result !== null;
-            // A bar may have become longer or shorter, or its neighbour got a repeat sign.
-            if (isKept) for (let bar = 0; bar < this.count; bar++) fitBarRestsIn(this.bars, bar, this.stateBefore(0, bar), part => this.open(part, bar));
+            // Rests that fill a bar follow its length, which may have changed, here or next to a new repeat sign.
+            if (isKept) fitAllBarRests(this.bars, (part, bar) => this.open(part, bar));
             return result;
         } finally {
             this.opened = null;

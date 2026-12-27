@@ -27,23 +27,23 @@ export function parseScore(source: string): Score {
         // In a scan, a bar line can be missed in one part only.
         while (measures.length < count) measures.push(make(doc.documentElement, 'measure'));
     }
-    let before: State = new Map();
-    for (const [bar, measure] of bars[0].entries()) {
-        fitBarRestsIn(bars, bar, before);
-        before = stateAfter(before, measure);
-    }
+    fitAllBarRests(bars);
     return { doc, parts, bars };
 }
 
-/** See fitBarRests(). "before" is what is in force before the bar. "open" gives a bar that may be changed. */
-export function fitBarRestsIn(bars: Element[][], bar: number, before: State, open = (part: number) => bars[part][bar]) {
-    if (!bars.some(measures => children(measures[bar], 'note').some(isBarRest))) return;
-    const expected = barLengthIn(stateAtStart(bars[0][bar], before));
-    if (!expected) return;
-    // Copies, because undoing a correction needs the notes as they were.
-    const parts = bars.map(measures => readBar(measures[bar].cloneNode(true) as Element));
-    const changed = fitBarRests(parts, expected, mayBeShort(bars, bar));
-    for (const [part, content] of parts.entries()) if (changed.includes(content)) writeBar(open(part), content);
+/** See fitBarRests(). "open" gives a bar that may be changed. */
+export function fitAllBarRests(bars: Element[][], open = (part: number, bar: number) => bars[part][bar]) {
+    let next: State = new Map();
+    for (const [bar, measure] of bars[0].entries()) {
+        const before = next;
+        next = stateAfter(before, measure);
+        if (!bars.some(measures => children(measures[bar], 'note').some(isBarRest))) continue;
+        const expected = barLengthIn(stateAtStart(measure, before));
+        if (!expected) continue;
+        // Copies, because undoing a correction needs the notes as they were.
+        const parts = bars.map(measures => readBar(measures[bar].cloneNode(true) as Element));
+        for (const content of fitBarRests(parts, expected, mayBeShort(bars, bar))) writeBar(open(parts.indexOf(content), bar), content);
+    }
 }
 
 export const strummingField = (score: Element) => all(score, 'miscellaneous-field').find(f => [STRUMMING, OLD_STRUMMING].includes(f.getAttribute('name') ?? ''));

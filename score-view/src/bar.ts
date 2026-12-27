@@ -38,7 +38,8 @@ export const firstStaff = (voice: Voice) => staffOf(voice.events.find(e => e.not
 export const isRest = (note: Element) => !child(note, 'pitch');
 /** A rest that fills its bar, however long that is. */
 export const isBarRest = (note: Element) => child(note, 'rest')?.getAttribute('measure') === 'yes';
-const lengthOf = (events: Event[]) => events.reduce((end, e) => Math.max(end, e.start + e.length), 0);
+/** When the last of these events ends. */
+export const lengthOf = (events: Event[]) => events.reduce((end, e) => Math.max(end, e.start + e.length), 0);
 export const barLength = (bar: Bar) => lengthOf(bar.voices.flatMap(v => v.events));
 
 const durationOf = (el: Element) => Math.round(Number(textOf(el, 'duration'))) || 0;

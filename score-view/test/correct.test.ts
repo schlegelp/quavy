@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as alphaTab from '@coderline/alphatab';
-import { QUARTER } from '../src/bar';
+import { isBarRest, QUARTER } from '../src/bar';
 import { placeAllNames } from '../src/chords';
 import { Correction, type Place } from '../src/correct';
 import { syllablesIn, wordText } from '../src/lyrics';
@@ -10,6 +10,7 @@ import { readMusicXml } from '../src/musicxml';
 import { nameKinds, nameText } from '../src/names';
 import { unfold } from '../src/unfold';
 import { findOnPhoto } from '../src/photo';
+import { all, textOf } from '../src/xml';
 
 /** Notes are written as "C4/2": pitch, then length in eighths. "#" and "b" follow the step, "r" is a rest, "+" joins a chord. */
 function voice(text: string, number: number, staff: number) {
@@ -408,7 +409,7 @@ describe('finding problems', () => {
 });
 
 describe('rests that fill a bar', () => {
-    const rest = (length = 8) => `<note><rest measure="yes"/><duration>${length}</duration><voice>1</voice><staff>1</staff></note>`;
+    const rest = '<note><rest measure="yes"/><duration>8</duration><voice>1</voice><staff>1</staff></note>';
     const back = '<barline location="right"><repeat direction="backward"/></barline>';
     const song = (...bars: [singer: string, piano: string][]) => {
         const time = '<attributes><divisions>2</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>';
@@ -419,12 +420,12 @@ describe('rests that fill a bar', () => {
     const short = voice('C4/6', 1, 1);
     /** The lengths of the rests that fill a bar in the first part, in eighths. */
     const rests = (xml: string) =>
-        [...new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagName('part')[0].getElementsByTagName('note')]
-            .filter(n => n.getElementsByTagName('rest')[0]?.getAttribute('measure'))
-            .map(n => Number(n.getElementsByTagName('duration')[0].textContent) / (QUARTER / 2));
+        all(all(new DOMParser().parseFromString(xml, 'application/xml').documentElement, 'part')[0], 'note')
+            .filter(isBarRest)
+            .map(n => Number(textOf(n, 'duration')) / (QUARTER / 2));
 
     it('are as short as the bar before a repeat sign, and at the end', () => {
-        const source = song([full, full], [rest() + back, short], [full, full], [full, full], [rest(), short]);
+        const source = song([full, full], [rest + back, short], [full, full], [full, full], [rest, short]);
         const c = new Correction(source);
         expect(rests(c.toXml())).toEqual([6, 6]);
         expect(c.problems().size).toBe(0);
@@ -432,18 +433,23 @@ describe('rests that fill a bar', () => {
         expect([...xml.matchAll(/<measure[^>]*>/g)].map(m => m[0].includes('implicit="yes"')).slice(0, 7)).toEqual([false, true, false, true, false, false, true]);
     });
     it('keep their length where a short bar must be a mistake', () => {
-        const c = new Correction(song([full, full], [rest(), short], [full, full], [full, full]));
+        const c = new Correction(song([full, full], [rest, short], [full, full], [full, full]));
         expect(rests(c.toXml())).toEqual([8]);
         expect([...c.problems().keys()]).toEqual([1]);
     });
-    it('keep their length in a bar where nobody plays', () => expect(rests(new Correction(song([full, full], [rest(), rest()])).toXml())).toEqual([8]));
+    it('keep their length in a bar where nobody plays', () => expect(rests(new Correction(song([full, full], [rest, rest])).toXml())).toEqual([8]));
     it('also fit within one part', () => {
-        const c = new Correction(`<score-partwise><part-list/><part id="P1">${bar('C4/8', 'C3/8', header())}<measure>${rest()}${backup}${voice('C3/6', 5, 2)}</measure></part></score-partwise>`);
+        const c = new Correction(`<score-partwise><part-list/><part id="P1">${bar('C4/8', 'C3/8', header())}<measure>${rest}${backup}${voice('C3/6', 5, 2)}</measure></part></score-partwise>`);
+        expect(rests(c.toXml())).toEqual([6]);
+        expect(c.problems().size).toBe(0);
+    });
+    it('also fit where the staff was empty', () => {
+        const c = new Correction(song([full, full], ['', short]));
         expect(rests(c.toXml())).toEqual([6]);
         expect(c.problems().size).toBe(0);
     });
     it('follow corrections, and go back with them', () => {
-        const c = new Correction(song([full, full], [rest(), short]));
+        const c = new Correction(song([full, full], [rest, short]));
         c.changeLength(1, { part: 1, voice: 0, event: 0, note: 0 }, { kind: 'whole', dots: 0, isTriplet: false });
         expect(rests(c.toXml())).toEqual([8]);
         c.undo();
