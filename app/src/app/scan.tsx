@@ -1,3 +1,4 @@
+import type { Instrument } from '@quavy/score-view/messages';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -21,7 +22,7 @@ export default function Scan() {
     const styles = useStyles();
     const colours = useColours();
     const texts = useTexts();
-    const { id, pdf } = useLocalSearchParams<{ id?: string; pdf?: string }>();
+    const { id, pdf, instrument: wanted } = useLocalSearchParams<{ id?: string; pdf?: string; instrument?: Instrument }>();
     const old = usePiece(id ?? '');
     // What was read from the old photos may be wrong for the new ones.
     const typed: Partial<Names> = { title: old?.title, composer: old?.composer };
@@ -34,7 +35,7 @@ export default function Scan() {
         return new Map([...unclear.map(page => [photos[page - 1].uri, 'Hard to read'] as const), ...empty.map(page => [photos[page - 1].uri, 'No notes found'] as const)]);
     });
     const [title, setTitle] = useState(typed.title ?? '');
-    const [instrument, setInstrument] = useState(() => old?.instrument ?? lastInstrument());
+    const [instrument, setInstrument] = useState(() => wanted ?? old?.instrument ?? lastInstrument());
     /** Checking photos takes a moment. Until all are there, reading would miss some. So does copying them into the library. */
     const [busy, setBusy] = useState<'adding' | 'saving' | null>(null);
     const isSaving = busy === 'saving';
@@ -72,7 +73,8 @@ export default function Scan() {
                 const uri = await load(item);
                 // When a phone lies flat over a page, photos usually have the top of the page on the right.
                 const turns = (await engine!.isSideways(uri)) ? 3 : 0;
-                setPhotos(all => (instead ? all.map(p => (p.uri === instead.uri ? { uri, turns } : p)) : [...all, { uri, turns }]));
+                // The user may have turned or removed the page meanwhile.
+                setPhotos(all => (all.some(p => p.uri === instead?.uri) ? all.map(p => (p.uri === instead?.uri ? { uri, turns } : p)) : [...all, { uri, turns }]));
             } catch (error) {
                 failed++;
                 problems.add(messageOf(error));
@@ -117,8 +119,6 @@ export default function Scan() {
     };
 
     const add = async (from: 'camera' | 'photos', instead?: Photo) => {
-        // Before the camera opens, so that nobody changes the pages meanwhile.
-        setBusy('adding');
         try {
             if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
                 await tell('No access to the camera', 'Allow it in the settings of your phone, or choose existing photos.');
@@ -129,6 +129,8 @@ export default function Scan() {
                     ? await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 1 })
                     : await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, allowsMultipleSelection: true, orderedSelection: true });
             if (picked.canceled) return;
+            // Not before, because Android sometimes closes the screen behind the camera, and then there is never an answer.
+            setBusy('adding');
             await addPages(picked.assets, asset => engine!.asJpeg(asset.uri), 'photo', instead);
         } catch (error) {
             await tellHere('Could not add the photo', messageOf(error));

@@ -149,7 +149,8 @@ export function checkDetails(raw: any): Details | null {
         favourite: raw.favourite === true || undefined,
         lastOpened: date(raw.lastOpened),
         corrected: raw.corrected === true || undefined,
-        replaces: isText(raw.replaces) ? raw.replaces : undefined,
+        // It may name a piece of this phone, which must not be deleted because of a copy.
+        replaces: undefined,
         settings: raw.settings ? checkSettings(raw.settings) : undefined,
         scan: photos ? checkScan(scan, Math.floor(photos)) : undefined,
         unread: photos && unread ? { tries: number(unread.tries, 0, 100) ?? 0, problem: isText(unread.problem) ? unread.problem : undefined } : undefined

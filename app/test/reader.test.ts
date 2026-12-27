@@ -140,16 +140,34 @@ describe('reading scans in the background', () => {
             await settle();
             expect(find(old)).toBeUndefined();
         });
-        it('leaves the old one alone if the user has played or corrected it meanwhile', async () => {
-            for (const change of [{ corrected: true }, { lastOpened: '2999-01-01T00:00:00.000Z' }]) {
-                await restart();
-                const { old, id } = await again();
-                library.changePiece(old, change);
-                started[1].done();
-                await settle();
-                expect(find(old)).toBeDefined();
-                expect(find(id)!.unread).toBeUndefined();
-            }
+        it.each([
+            ['played', (old: string) => library.changePiece(old, { lastOpened: '2026-01-01T00:00:00.000Z' })],
+            ['changed', (old: string) => library.changePiece(old, { favourite: true })],
+            ['opened for correcting', (old: string) => library.keep(old)]
+        ])('leaves the old one alone if it was %s meanwhile, also after later readings', async (_, use) => {
+            const { old, id } = await again();
+            use(old);
+            await restart();
+            void reader.readWaiting();
+            await settle();
+            started[0].done();
+            await settle();
+            expect(find(id)!.unread).toBeUndefined();
+            expect(find(old)).toBeDefined();
+            void reader.readAgain(id);
+            await settle();
+            started[1].done();
+            await settle();
+            expect(find(old)).toBeDefined();
+        });
+        it('keeps the old one on a full phone too', async () => {
+            const { old } = await again();
+            const write = fillPhone();
+            expect(() => library.changePiece(old, { favourite: true })).toThrow();
+            write.mockRestore();
+            started[1].done();
+            await settle();
+            expect(find(old)).toBeDefined();
         });
     });
     it('fills in the title and composer from the page', async () => {

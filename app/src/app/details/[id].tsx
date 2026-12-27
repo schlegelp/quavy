@@ -9,7 +9,7 @@ import { Chip, ChipField } from '../../Chip';
 import { addCollection, useCollections } from '../../collections';
 import { ask, attempt, messageOf, tell } from '../../dialogs';
 import { InstrumentField } from '../../InstrumentField';
-import { changePiece, type Details, hasEmptyPages, isUnclear, type Piece, readScore, restoreOriginal, usePiece } from '../../library';
+import { changePiece, type Details, hasEmptyPages, isUnclear, keep, type Piece, readScore, restoreOriginal, usePiece } from '../../library';
 import { NameDialog } from '../../NameDialog';
 import { PhotoPreview } from '../../PhotoPreview';
 import { readAgain } from '../../reader';
@@ -45,10 +45,14 @@ function Form({ piece }: { piece: Piece }) {
     const saveAnd = (next: () => void) => {
         if (save()) next();
     };
-    const checkPhotos = () => saveAnd(() => router.push({ pathname: '/scan', params: { id: piece.id } }));
+    /** Another kind of instrument needs another reading, because printed tablature is left out only for some. */
+    const isReadDifferently = !!piece.scan && !piece.unread && !piece.corrected && hasStrings(instrument) !== hasStrings(piece.instrument);
+    const checkPhotos = () => {
+        // The score is still the one for the old instrument if the user comes back without reading.
+        if (save(isReadDifferently ? { instrument: piece.instrument } : {})) router.push({ pathname: '/scan', params: { id: piece.id, instrument } });
+    };
     /** After saving. A change of the instrument can make it worth reading the photos again before that. */
     const leave = async (next: () => void) => {
-        const isReadDifferently = !!piece.scan && !piece.unread && !piece.corrected && hasStrings(instrument) !== hasStrings(piece.instrument);
         const text = 'Quavy leaves out printed tablature when it reads music for guitar or ukulele. It is worth reading the photos again if they show tablature.';
         if (isReadDifferently && (await ask('Read the photos again?', text, 'Read again'))) {
             void readAgain(piece.id);
@@ -72,7 +76,10 @@ function Form({ piece }: { piece: Piece }) {
         try {
             // The next change of a chord writes all strums again, so corrections there would be lost.
             if (hasStrumming(await readScore(piece.id))) await tell('This piece has chords to strum', `To change them, ${hasStrings(piece.instrument) ? '' : 'choose guitar or ukulele here, then '}open the piece and tap “Chords”.`);
-            else router.push({ pathname: '/correct/[id]', params: { id: piece.id } });
+            else {
+                keep(piece.id);
+                router.push({ pathname: '/correct/[id]', params: { id: piece.id } });
+            }
         } catch (error) {
             await tell('Could not open the score', messageOf(error));
         }

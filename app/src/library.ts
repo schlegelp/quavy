@@ -47,7 +47,7 @@ export interface Details {
         /** Why it failed. Without a problem, the piece is waiting or being read. */
         problem?: string;
     };
-    /** For a scan that was made again with other photos: the piece that it takes the place of once it has been read. */
+    /** For a scan that was made again with other photos: the piece that it takes the place of once it has been read. See keep(). */
     replaces?: string;
     /** True once the user has corrected the score. The first version is then kept next to it. */
     corrected?: boolean;
@@ -222,15 +222,28 @@ export function finishScan(id: string, { musicXml, ...result }: Reading) {
     // From an earlier reading of the same photos.
     storage.removeFile(`${folder(id)}/original.mxl`);
     writeScore(id, musicXml);
-    changePiece(id, { scan: { mark: '', ...piece.scan, ...result, ...checkPages(musicXml, piece.scan.photos) }, unread: undefined, corrected: undefined });
+    changePiece(id, { scan: { mark: '', ...piece.scan, ...result, ...checkPages(musicXml, piece.scan.photos) }, unread: undefined, corrected: undefined, replaces: undefined });
 }
 
 export function changePiece(id: string, changes: Partial<Details>) {
     const piece = findPiece(id);
     if (!piece) return;
+    keep(id);
     changes = { automatic: piece.automatic?.filter(name => !(name in changes)), ...changes };
     save({ ...piece, ...changes });
     changeUntilClosed(id, changes);
+}
+
+/** The user is doing something with this piece, so it stays even if it is being scanned again. */
+export function keep(id: string) {
+    for (const { id: other, replaces } of allPieces()) {
+        if (replaces !== id) continue;
+        try {
+            changePiece(other, { replaces: undefined });
+        } catch {
+            changeUntilClosed(other, { replaces: undefined });
+        }
+    }
 }
 
 /** Changes what the app shows without saving it, for when the phone is full. */

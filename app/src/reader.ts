@@ -146,8 +146,9 @@ async function read(piece: Piece) {
         const reading = await engine!.read(photosOf(piece), title, strings);
         if (isOutdated()) mark(id, { tries: 0 });
         else {
+            const replaces = findPiece(id)?.replaces;
             finishScan(id, reading);
-            replaceOld(id);
+            if (replaces && findPiece(id)) replaceOld(replaces, id);
         }
     } catch (error) {
         if (isOutdated()) mark(id, { tries: 0 });
@@ -158,13 +159,11 @@ async function read(piece: Piece) {
     }
 }
 
-/** The earlier scan goes only now, so that it is still there if the new photos cannot be read. It stays if the user has played or corrected it meanwhile. */
-function replaceOld(id: string) {
-    const piece = findPiece(id);
-    const old = piece?.replaces && findPiece(piece.replaces);
-    if (!old || old.corrected || (old.lastOpened ?? '') > piece.added) return;
-    attempt('Could not delete the earlier scan', () => removePiece(old.id));
-    attempt('Could not keep the place in the collections', () => replaceInOrders(old.id, id));
+/** The earlier scan goes only now, so that it is still there if the new photos cannot be read. */
+function replaceOld(id: string, by: string) {
+    if (!findPiece(id)) return;
+    attempt('Could not delete the earlier scan', () => removePiece(id));
+    attempt('Could not keep the place in the collections', () => replaceInOrders(id, by));
 }
 
 /** Works on a full phone too. Then the piece is simply read again after a restart. */
