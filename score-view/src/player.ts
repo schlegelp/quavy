@@ -126,6 +126,8 @@ function putAt(tick: number) {
 let lastFrame = 0;
 /** What the finger came down on while the controls were still gliding. */
 let touched: HTMLElement | null = null;
+/** That button has done its work, so a click of the same finger means nothing. */
+let isAnswered = false;
 let api: alphaTab.AlphaTabApi;
 /** Where to begin once the player has loaded the notes, or null if it has. */
 let startAt: number | null = null;
@@ -757,6 +759,7 @@ followFinger(stage, drag);
 // Any button counts from where the score comes to rest.
 document.addEventListener('pointerdown', e => {
     touched = null;
+    isAnswered = false;
     if (!stage.contains(e.target as Node)) drag.finish();
 }, true);
 
@@ -941,17 +944,18 @@ controls.addEventListener('pointerdown', e => {
     if (e.target !== seek) pull.down(fingerOf(e));
 });
 followFinger(controls, pull);
+// Android sends no click if a button moves away under the finger.
+document.addEventListener('pointerup', e => {
+    if (!touched || !e.isPrimary || !pull.isTap()) return;
+    isAnswered = true;
+    touched.click();
+}, true);
 document.addEventListener('click', e => {
-    const meant = touched;
-    touched = null;
-    // Clicks without a pointer have no detail.
-    if (!e.detail) return;
-    // After pulling, the finger may let go on a button.
+    // After pulling, the finger may let go on a button. Clicks without a pointer have no detail.
     const isPull = !pull.isTap() && controls.contains(e.target as Node);
-    if (!isPull && (!meant || meant.contains(e.target as Node))) return;
+    if (!e.detail || !(isAnswered || isPull)) return;
     e.stopPropagation();
     e.preventDefault();
-    if (!isPull) meant?.click();
 }, true);
 $('close').addEventListener('click', () => send({ type: 'close' }));
 favouriteButton.addEventListener('click', () => {
