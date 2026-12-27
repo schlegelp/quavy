@@ -222,9 +222,13 @@ private:
         if (group.isLongRest()) addLongRest(s);
         else if (s.isTimed()) addNotes(group);
         else if (s.rhythm == "measureRest") {
-            for (int staff : {1, 2})
-                for (const auto& rest : group.symbols)
-                    if (staffOf(rest) == staff) bar.items.push_back(barRest(staff));
+            for (int staff : {1, 2}) {
+                const auto own = std::find_if(group.symbols.begin(), group.symbols.end(), [&](const Symbol& rest) { return staffOf(rest) == staff; });
+                if (own == group.symbols.end()) continue;
+                Note rest = barRest(staff);
+                setPlace(rest, *own);
+                bar.items.push_back(std::move(rest));
+            }
         } else if (s.rhythm == "newline") {
             stopOctaveShifts(bar);
             if (isLast) return;
@@ -439,11 +443,15 @@ private:
             else if (s.slur.starts_with("beamStop")) note.beamState = "end";
         }
         if (!s.articulation.starts_with("dynamic")) addArticulations(note, s.articulation);
+        setPlace(note, s);
+        return note;
+    }
+
+    static void setPlace(Note& note, const Symbol& s) {
         if (s.onPhoto) note.onPhoto = cv::Point(roundEven(s.onPhoto->x), roundEven(s.onPhoto->y));
         note.page = s.page;
         note.system = s.system;
         note.staffNumber = s.staffNumber;
-        return note;
     }
 
     static void addArticulations(Note& note, const std::string& all) {

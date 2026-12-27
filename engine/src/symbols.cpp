@@ -38,6 +38,13 @@ Duration Symbol::duration() const {
 
 std::string Symbol::text() const { return rhythm + " " + pitch + " " + lift + " " + articulation + " " + slur + " " + position; }
 
+Chord barRest(bool grand) {
+    Chord result(grand ? 2 : 1, Symbol{"measureRest"});
+    result.front().position = "upper";
+    if (grand) result.back().position = "lower";
+    return result;
+}
+
 bool hasLowerStaff(const std::vector<Symbol>& symbols) {
     return std::any_of(symbols.begin(), symbols.end(), [](const Symbol& s) { return s.isLower(); });
 }

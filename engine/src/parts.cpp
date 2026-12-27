@@ -61,7 +61,7 @@ Part leadingSigns(const Part& symbols, const std::vector<const char*>& kinds) {
     const auto wanted = [&](const Symbol& s) { return std::any_of(kinds.begin(), kinds.end(), [&](const char* k) { return s.is(k); }); };
     Part result;
     for (const auto& s : symbols) {
-        if (s.isTimed() || s.is("measureRest") || s.rhythm.find("barline") != std::string::npos) break;
+        if (s.isNoteOrRest() || s.rhythm.find("barline") != std::string::npos) break;
         if (!wanted(s)) continue;
         if (!result.empty() && (result.back().is("clef") || s.is("clef"))) result.push_back({"chord"});
         result.push_back(s);
@@ -73,19 +73,10 @@ Part leadingSigns(const Part& symbols, const std::vector<const char*>& kinds) {
 Part restsLike(const Part& shown, bool grand, Part clefs) {
     Part result = std::move(clefs);
     for (const auto& s : leadingSigns(shown, {"keySignature", "timeSignature"})) result.push_back(s);
-    const auto rest = [](const char* position) {
-        Symbol s{"measureRest"};
-        s.position = position;
-        return s;
-    };
     bool inBar = false;
     for (const auto& s : shown) {
-        if (s.isTimed() && !inBar) {
-            result.push_back(rest("upper"));
-            if (grand) {
-                result.push_back({"chord"});
-                result.push_back(rest("lower"));
-            }
+        if (s.isNoteOrRest() && !inBar) {
+            for (auto& rest : fromChords({barRest(grand)})) result.push_back(std::move(rest));
             inBar = true;
         } else if (s.isBarline()) {
             result.push_back({s.rhythm});

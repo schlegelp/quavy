@@ -44,6 +44,8 @@ struct Symbol {
 
     bool is(const char* prefix) const { return rhythm.starts_with(prefix); }
     bool isTimed() const { return is("note") || is("rest"); }
+    /** Also a rest that fills the bar, however long that is. */
+    bool isNoteOrRest() const { return isTimed() || is("measureRest"); }
     bool isGrace() const { return rhythm.find('G') != std::string::npos; }
     /** Notes and rests, but not grace notes. */
     bool takesTime() const { return isTimed() && !isGrace(); }
@@ -66,6 +68,9 @@ using Chord = std::vector<Symbol>;
 std::vector<std::vector<size_t>> chordIndices(const std::vector<Symbol>& symbols);
 std::vector<Chord> toChords(const std::vector<Symbol>& symbols);
 std::vector<Symbol> fromChords(const std::vector<Chord>& chords);
+
+/** A rest that fills the bar, for each staff. */
+Chord barRest(bool grand);
 
 bool hasLowerStaff(const std::vector<Symbol>& symbols);
 
