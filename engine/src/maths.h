@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace quavy {
@@ -32,6 +33,14 @@ inline double deviation(const std::vector<double>& values) {
     double sum = 0;
     for (double v : values) sum += (v - m) * (v - m);
     return values.empty() ? 0 : std::sqrt(sum / static_cast<double>(values.size()));
+}
+
+/** Index of the most likely class, and its probability. */
+inline std::pair<int, double> mostLikely(const float* scores, int classes) {
+    const float* top = std::max_element(scores, scores + classes);
+    double sum = 0;
+    for (int i = 0; i < classes; i++) sum += std::exp(static_cast<double>(scores[i]) - *top);
+    return {static_cast<int>(top - scores), 1 / sum};
 }
 
 /** Sorts by one value, smallest first. Equal items keep their order, as in Python. */

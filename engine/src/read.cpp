@@ -4,6 +4,8 @@
 #include <array>
 #include <cmath>
 
+#include "maths.h"
+
 namespace quavy {
 namespace {
 
@@ -15,11 +17,7 @@ int64_t best(const Ort::Value& scores) {
 
 /** The probability of the best one. */
 double confidence(const Ort::Value& scores) {
-    const float* data = scores.GetTensorData<float>();
-    const double top = data[best(scores)];
-    double sum = 0;
-    for (size_t i = 0; i < scores.GetTensorTypeAndShapeInfo().GetElementCount(); i++) sum += std::exp(data[i] - top);
-    return 1 / sum;
+    return mostLikely(scores.GetTensorData<float>(), static_cast<int>(scores.GetTensorTypeAndShapeInfo().GetElementCount())).second;
 }
 
 /** The model was trained to be no surer than this of the length or kind of a symbol. */

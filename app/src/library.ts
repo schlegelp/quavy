@@ -35,7 +35,7 @@ export interface Details {
         mark?: string;
         /** How often an older scan was searched for it. */
         searches?: number;
-        /** Pages that were hard to read, counted from 1. Missing if there are none. */
+        /** Pages that were hard to read, counted from 1. */
         unclear?: number[];
     };
     /** Only while the music has not been read from the photos yet. There is no score then. */
@@ -215,8 +215,7 @@ export function finishScan(id: string, { musicXml, ...result }: Reading) {
     // From an earlier reading of the same photos.
     storage.removeFile(`${folder(id)}/original.mxl`);
     writeScore(id, musicXml);
-    const pages = unclearPages(musicXml, piece.scan.photos);
-    changePiece(id, { scan: { mark: '', ...piece.scan, ...result, unclear: pages.length ? pages : undefined }, unread: undefined, corrected: undefined });
+    changePiece(id, { scan: { mark: '', ...piece.scan, ...result, unclear: unclearPages(musicXml, piece.scan.photos) }, unread: undefined, corrected: undefined });
 }
 
 export function changePiece(id: string, changes: Partial<Details>) {

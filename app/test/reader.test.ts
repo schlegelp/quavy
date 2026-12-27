@@ -100,14 +100,14 @@ describe('reading scans in the background', () => {
         const id = await add('Scan');
         expect(library.isUnclear(find(id)!)).toBe(false);
         library.finishScan(id, notes(''));
-        expect(find(id)!.scan!.unclear).toBeUndefined();
+        expect(find(id)!.scan!.unclear).toEqual([]);
         library.finishScan(id, notes('<!-- uncertain -->'));
         expect(find(id)!.scan!.unclear).toEqual([1]);
         expect(library.isUnclear(find(id)!)).toBe(true);
         await library.saveScore(id, notes('').musicXml);
         expect(library.isUnclear(find(id)!)).toBe(false);
         library.finishScan(id, notes(''));
-        expect(find(id)!.scan!.unclear).toBeUndefined();
+        expect(find(id)!.scan!.unclear).toEqual([]);
     });
     it('fills in the title and composer from the page', async () => {
         const id = await add();

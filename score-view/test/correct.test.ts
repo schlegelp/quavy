@@ -443,6 +443,13 @@ describe('notes that the engine was not sure of', () => {
             expect(dashed(c)).toEqual([0, 1]);
         }
     });
+    it('is sure of a rest that the user has turned into a note', () => {
+        for (const change of [(c: Correction) => c.toggleRest(0, at(0)), (c: Correction) => c.addToChord(0, at(0))]) {
+            const c = score(unsure(bar('r/4 D4/4', undefined, header()), 0));
+            change(c);
+            expect(dashed(c)).toEqual([]);
+        }
+    });
     it('believes the user that a bar is right, in both hands', () => {
         const c = score(unsure(bar('C4/4 D4/4', undefined, header()), 0, 2), unsure(bar('C4/8'), 0));
         expect(c.markChecked(0)).toBe(true);

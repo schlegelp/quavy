@@ -136,7 +136,7 @@ function Form({ piece }: { piece: Piece }) {
 /** Such as "page 2", or "this page" if there is only one. */
 function pagesText({ photos, unclear }: NonNullable<Piece['scan']>): string {
     if (photos === 1) return 'this page';
-    const pages = unclear!.map(String);
+    const pages = unclear!;
     return pages.length === 1 ? `page ${pages[0]}` : `pages ${pages.slice(0, -1).join(', ')} and ${pages.at(-1)}`;
 }
 

@@ -49,7 +49,7 @@ let isWide = false;
 /** The photo that was asked for last, with its picture once it has arrived. Only one is kept, because they are large. */
 let photo: { page: number; picture: Picture | null } | null = null;
 /** Where each note was drawn, before shrinking. */
-let drawn: ({ place: Place } & Box)[] = [];
+let drawn: ({ place: NoteInfo } & Box)[] = [];
 let scale = 1;
 /** Where each time of the bar is, on the screen before shrinking and on the photo. The times are in the units of QUARTER. */
 let [columns, photoColumns]: { at: number; x: number }[][] = [[], []];
@@ -557,14 +557,18 @@ function fitSheet() {
     showMark();
 }
 
+/** Puts a box around something that was drawn. */
+function surround(box: HTMLElement, { x, y, w, h }: Box, pad: number) {
+    Object.assign(box.style, { left: `${x * scale - pad}px`, top: `${y * scale - pad}px`, width: `${w * scale + 2 * pad}px`, height: `${h * scale + 2 * pad}px` });
+}
+
 /** Dashed boxes around the notes that the engine was not sure of. */
 function showUncertain() {
-    const pad = 7;
-    const boxes = mode === 'names' || mode === 'words' ? [] : drawn.filter(d => notes.some(n => n.isUncertain && isSame(n, d.place)));
+    const boxes = mode === 'names' || mode === 'words' ? [] : drawn.filter(d => d.place.isUncertain);
     $('e-uncertain').replaceChildren(
-        ...boxes.map(({ x, y, w, h }) => {
+        ...boxes.map(note => {
             const box = document.createElement('div');
-            Object.assign(box.style, { left: `${x * scale - pad}px`, top: `${y * scale - pad}px`, width: `${w * scale + 2 * pad}px`, height: `${h * scale + 2 * pad}px` });
+            surround(box, note, 7);
             return box;
         })
     );
@@ -579,13 +583,7 @@ function showMark() {
     mark.hidden = !found;
     mark.classList.toggle('empty', (mode === 'names' || mode === 'words') && !text);
     if (!found) return;
-    const pad = 4;
-    Object.assign(mark.style, {
-        left: `${found.x * scale - pad}px`,
-        top: `${found.y * scale - pad}px`,
-        width: `${found.w * scale + 2 * pad}px`,
-        height: `${found.h * scale + 2 * pad}px`
-    });
+    surround(mark, found, 4);
     mark.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
@@ -604,7 +602,7 @@ stage.addEventListener('click', e => {
 
 /** The word that was tapped, or the note. A tap at another staff goes over to that one. */
 function selectWord(x: number, y: number) {
-    const note = drawn.find(d => Math.hypot(d.x + d.w / 2 - x, d.y + d.h / 2 - y) < 16)?.place as NoteInfo | undefined;
+    const note = drawn.find(d => Math.hypot(d.x + d.w / 2 - x, d.y + d.h / 2 - y) < 16)?.place;
     const word = wordNear(x, y);
     const to = word ? staffAt(word.y) : note;
     if (to && !isStaff(to, staff)) {

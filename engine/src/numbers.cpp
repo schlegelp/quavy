@@ -52,14 +52,6 @@ struct Number {
     double chance = 0;
 };
 
-/** Index of the most likely class, and its probability. */
-std::pair<int, double> mostLikely(const float* scores, int classes) {
-    const float* top = std::max_element(scores, scores + classes);
-    double sum = 0;
-    for (int i = 0; i < classes; i++) sum += std::exp(static_cast<double>(scores[i]) - *top);
-    return {static_cast<int>(top - scores), 1 / sum};
-}
-
 /** The model gives one digit per slot, aligned to the right. Class 0 is an empty slot. */
 Number toNumber(const float* scores, int slots) {
     constexpr int classes = 11;

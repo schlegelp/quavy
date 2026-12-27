@@ -29,7 +29,7 @@ export default function Scan() {
     const padding = usePagePadding();
     const [photos, setPhotos] = useState<Photo[]>(() => (old ? photosOf(old) : []));
     /** The addresses of the photos that were hard to read. */
-    const [unclear] = useState(() => (old ? photosOf(old).filter((_, i) => old.scan?.unclear?.includes(i + 1)).map(p => p.uri) : []));
+    const [unclear] = useState(() => (old?.scan?.unclear ?? []).map(page => photos[page - 1].uri));
     const [title, setTitle] = useState(typed.title ?? '');
     const [instrument, setInstrument] = useState(() => old?.instrument ?? lastInstrument());
     /** Checking photos takes a moment. Until all are there, reading would miss some. So does copying them into the library. */
@@ -217,12 +217,13 @@ interface PageProps {
 
 function Page({ number, photo, isUnclear, disabled, onRetake, onTurn, onRemove }: PageProps) {
     const styles = useStyles();
+    const texts = useTexts();
     return (
         <View style={styles.page}>
             <View style={styles.frame}>
                 <Image source={{ uri: photo.uri }} resizeMethod="resize" resizeMode="contain" style={[styles.photo, { transform: [{ rotate: `${photo.turns * 90}deg` }] }]} />
             </View>
-            {isUnclear && <Text style={styles.unclear}>Hard to read</Text>}
+            {isUnclear && <Text style={[texts.quiet, styles.unclear]}>Hard to read</Text>}
             <Pressable accessibilityRole="button" accessibilityLabel={`Take page ${number} again`} disabled={disabled} onPress={onRetake} style={styles.retake}>
                 <Text style={styles.actionText}>Take again</Text>
             </Pressable>
@@ -245,7 +246,7 @@ const useStyles = makeStyles(colours => ({
     frame: { height: 200, alignItems: 'center', justifyContent: 'center', backgroundColor: colours.panel },
     // Square, so that a turned photo still fits.
     photo: { width: 154, height: 154 },
-    unclear: { paddingTop: 8, fontSize: 14, color: colours.quiet, textAlign: 'center' },
+    unclear: { paddingTop: 8, textAlign: 'center' },
     retake: { minHeight: 46, alignItems: 'center', justifyContent: 'center' },
     actions: { flexDirection: 'row' },
     action: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center' },

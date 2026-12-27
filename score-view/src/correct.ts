@@ -14,6 +14,7 @@ import {
     addRepeat, barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, followOctaves, lengthOfTime, readTime,
     removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, writeSign, beamBeatIn
 } from './signs';
+import { PLACE, UNCERTAIN } from './musicxml';
 import { suggestTempo } from './tempo';
 import { beatOf } from './chords';
 import { type ChordName, isName, nameText, readName, timeOfName, writeName } from './names';
@@ -83,9 +84,9 @@ export interface Slot extends Place {
 type Bars = Element[][];
 
 const CHECKED = ' checked: ';
-/** The engine writes this comment into a note. */
-const isUncertainMark = (node: ChildNode) => node.nodeType === 8 && node.nodeValue === ' uncertain ';
-const uncertainMarks = (note: Element) => [...note.childNodes].filter(isUncertainMark);
+const uncertainMarks = (note: Element) => [...note.childNodes].filter(n => n.nodeType === 8 && n.nodeValue === UNCERTAIN);
+/** The user has changed this note or says that it is right, so nothing about it is uncertain any more. */
+const settle = (note: Element) => uncertainMarks(note).forEach(mark => mark.remove());
 
 export class Correction {
     /** The bars of each part. */
@@ -349,15 +350,7 @@ export class Correction {
         return [...this.bars[0][bar].childNodes].filter(n => n.nodeType === 8 && n.nodeValue!.startsWith(CHECKED));
     }
 
-    private uncertainIn = (bar: number) => this.bars.flatMap(measures => children(measures[bar], 'note').flatMap(uncertainMarks));
-
-    /** The user has changed these notes, so nothing about them is uncertain any more. Only within step(). */
-    private settle(bar: number, places: Place[]) {
-        for (const place of places) {
-            this.open(place.part, bar);
-            for (const mark of uncertainMarks(this.elementAt(bar, place)!)) mark.remove();
-        }
-    }
+    private uncertainIn = (bar: number) => this.bars.flatMap(measures => children(measures[bar], 'note').filter(note => uncertainMarks(note).length));
 
     /** The user looked at a flagged bar and says that it is right. It is flagged again if its lengths change to something else that is wrong. */
     markChecked(bar: number): boolean {
@@ -366,7 +359,7 @@ export class Correction {
             const uncertain = this.uncertainIn(bar).length > 0;
             if (!problem && !uncertain) return false;
             for (const part of this.bars.keys()) this.open(part, bar);
-            for (const mark of this.uncertainIn(bar)) mark.remove();
+            this.uncertainIn(bar).forEach(settle);
             if (!problem) return true;
             const measure = this.open(0, bar);
             for (const mark of this.checkedMarks(bar)) mark.remove();
@@ -402,7 +395,7 @@ export class Correction {
             if (line === null || line + by < 0 || line + by > 69) return false;
             const to = line + by;
             this.setPitchAt(bar, place, to, this.alterInForce(bar, place, to));
-            this.settle(bar, [place]);
+            settle(this.elementAt(bar, place)!);
             return true;
         });
     }
@@ -425,7 +418,7 @@ export class Correction {
                 return !!child(el, 'accidental') || alterOf(el) !== old;
             });
             for (const note of [place, ...followers.slice(0, end < 0 ? undefined : end)]) this.setPitchAt(bar, note, line, alter);
-            this.settle(bar, [place]);
+            settle(this.elementAt(bar, place)!);
             return true;
         });
     }
@@ -533,7 +526,7 @@ export class Correction {
                     }
                     // Choosing a new note value starts without dots.
                     setLength(event, { ...now, ...(change.kind && change.kind !== now.kind ? { dots: 0 } : {}), ...change });
-                    for (const mark of event.notes.flatMap(uncertainMarks)) mark.remove();
+                    event.notes.forEach(settle);
                     return true;
                 }) ?? false
         );
@@ -551,8 +544,8 @@ export class Correction {
                 event.notes = [first];
                 remove(first, 'chord', 'pitch', 'unpitched', 'accidental', 'stem', 'notehead', 'notations', 'lyric');
                 insert(first, make(first, 'rest'));
+                settle(first);
             });
-            this.settle(bar, [{ ...place, note: 0 }]);
             this.writeAccidentals(place.part, bar);
             return { ...place, note: 0 };
         });
@@ -571,6 +564,7 @@ export class Correction {
         this.changeEvent(bar, place, event => {
             setLength(event, readLength(event));
             setPitch(event.notes[0], line, alter);
+            settle(event.notes[0]);
         });
         this.writeAccidentals(place.part, bar);
         return place;
@@ -1202,7 +1196,7 @@ function removeTie(note: Element, type: 'start' | 'stop') {
 
 function photoPoint(note: Element): PhotoPoint | null {
     for (const node of note.childNodes) {
-        const found = node.nodeType === 8 && /imgpos: (-?\d+), (-?\d+)(?: page: (\d+))?/.exec(node.nodeValue ?? '');
+        const found = node.nodeType === 8 && PLACE.exec(node.nodeValue ?? '');
         if (found) return { x: Number(found[1]), y: Number(found[2]), page: Number(found[3] ?? 1) };
     }
     return null;
