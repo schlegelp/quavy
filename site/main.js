@@ -104,6 +104,14 @@
     }
 
     if (moves) {
+        let isPaused = false;
+        const buttons = document.querySelectorAll('.pause');
+        for (const button of buttons) {
+            button.addEventListener('click', () => {
+                isPaused = !isPaused;
+                for (const b of buttons) b.textContent = isPaused ? 'Go on moving' : 'Pause movement';
+            });
+        }
         const seen = new Set();
         const watch = new IntersectionObserver(entries => entries.forEach(e => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target))));
         for (const el of [$('playing'), $('following')]) watch.observe(el);
@@ -113,8 +121,8 @@
             requestAnimationFrame(frame);
             const time = Math.min(60, now - last);
             last = now;
-            if (seen.has($('playing'))) play(time);
-            if (seen.has($('following'))) follow(time, now);
+            if (!isPaused && seen.has($('playing'))) play(time);
+            if (!isPaused && seen.has($('following'))) follow(time, now);
             if (scrollY !== scrolled) {
                 scrolled = scrollY;
                 scroll();
@@ -153,7 +161,11 @@
         if (!isWhite) key.style.left = `${((whites.indexOf(note.replace('♯', '')) + 1) / whites.length) * 100}%`;
         // At once when the key goes down, as on a piano. A click without it comes from the keyboard or a screen reader.
         key.addEventListener('pointerdown', () => strike(key, note));
-        key.addEventListener('click', event => event.detail === 0 && strike(key, note));
+        key.addEventListener('click', event => {
+            if (event.detail === 0) strike(key, note);
+            // iPhones allow sound only from here on.
+            else void audio?.resume();
+        });
         keys.append(key);
     }
 
@@ -162,25 +174,28 @@
         key.classList.remove('no');
         key.classList.add('down');
         setTimeout(() => key.classList.remove('down'), 160);
-        if (tune[next] === note) next++;
+        const isRight = tune[next] === note;
+        if (isRight) next++;
         else if (next < tune.length) {
             void key.offsetWidth;
             key.classList.add('no');
         }
-        showNext();
+        showNext(isRight || next === tune.length ? '' : `That was ${nameOf(note)}. `);
     }
 
-    function showNext() {
+    /** "answer" is what to say about the last key. */
+    function showNext(answer = '') {
         const isDone = next === tune.length;
         show('practice', elise, next * elise.step);
         $('status').textContent = isDone ? 'That was the last note' : 'Waiting for you';
-        $('hint').textContent = isDone ? 'Well played!' : `Next note: ${nameOf(tune[next])}`;
+        $('hint').textContent = isDone ? 'Well played!' : `${answer}Next note: ${nameOf(tune[next])}`;
     }
     $('again').addEventListener('click', () => {
         next = 0;
         showNext();
     });
     showNext();
+    document.documentElement.classList.add('ready');
 
     let audio;
     /** A short tone, a little like a piano. */

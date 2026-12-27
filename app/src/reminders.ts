@@ -16,6 +16,10 @@ export async function remind(of: keyof typeof reminders): Promise<boolean> {
     const { seen, title, request } = reminders[of];
     if (await storage.read(seen)) return true;
     const agreed = await ask(title, `Much sheet music is protected by copyright. ${request}`, 'Continue');
-    if (agreed) storage.write(seen, 'yes');
+    try {
+        if (agreed) storage.write(seen, 'yes');
+    } catch {
+        // On a full phone, it simply comes again.
+    }
     return agreed;
 }

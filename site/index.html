@@ -50,6 +50,7 @@
       <div class="ribbon" id="playing"><img class="strip" src="img/strip.webp" width="4188" height="750" alt=""><i class="marker"></i></div>
     </div>
     <div class="rising" id="rising" aria-hidden="true"></div>
+    <button class="pause" type="button">Pause movement</button>
   </div>
 </header>
 
@@ -73,12 +74,12 @@
   <div class="words">
     <h2>It waits until you play the right note</h2>
     <p>In “Wait for me”, the marker moves on only when Quavy hears the notes on the page. Wrong notes don’t count. Take one hand at a time, as slowly as you like.</p>
-    <p class="try">Try it: play Für Elise on the keys.</p>
+    <p class="try scripted">Try it: play Für Elise on the keys.</p>
   </div>
   <div class="demo">
-    <div class="ribbon" id="practice"><img class="strip" src="img/strip.webp" width="4188" height="750" alt="" loading="lazy"><i class="marker"></i><span class="status" id="status" role="status">Waiting for you</span></div>
-    <div class="keys" id="keys" role="group" aria-label="Piano keys"></div>
-    <p class="hint"><span id="hint">Next note: E</span><button id="again" type="button">Start again</button></p>
+    <div class="ribbon" id="practice"><img class="strip" src="img/strip.webp" width="4188" height="750" alt="" loading="lazy"><i class="marker"></i><span class="status" id="status">Waiting for you</span></div>
+    <div class="keys scripted" id="keys" role="group" aria-label="Piano keys"></div>
+    <p class="hint scripted"><span id="hint" role="status"></span><button id="again" type="button">Start again</button></p>
   </div>
 </section>
 
@@ -98,6 +99,7 @@
   <div class="words">
     <h2>It listens and scrolls along</h2>
     <p>With “Follow me”, Quavy hears where you are and moves the score along. It stops when you stop, and a slip doesn’t throw it off.</p>
+    <button class="pause" type="button">Pause movement</button>
     <ul>
       <li>Or scroll at a set tempo, with sound, a metronome and a count-in</li>
       <li>Loop the bars you are working on</li>
@@ -143,6 +145,7 @@
   <p>Quavy is free software under the <a href="https://github.com/schlegelp/quavy/blob/main/LICENSE">AGPL-3.0</a>. The code is on <a href="https://github.com/schlegelp/quavy">GitHub</a>.</p>
   <p>Uses homr (<a href="https://github.com/liebharc/homr">https://github.com/liebharc/homr</a>), licensed under AGPL-3.0. Scores are drawn by <a href="https://alphatab.net">alphaTab</a>. Für Elise was typeset by Conservatorio Almendralejo, Greensleeves by Aaron Fontaine, and April comes from Public-Domain Scores.</p>
 </footer>
-<script src="main.js"></script>
+<!-- Without the script, the page stands still. -->
+<script src="main.js" onerror="document.documentElement.classList.remove('motion')"></script>
 </body>
 </html>

@@ -72,3 +72,13 @@ it('reminds separately before scanning and before sharing, but not for music fil
     expect(ask.mock.calls.map(call => call[0])).toEqual(['Before you scan', 'Before you share']);
     expect(shareFile).toHaveBeenCalledTimes(2);
 });
+
+it('scans even if the phone is too full to remember the reminder', async () => {
+    const { storage } = await import('../src/storage');
+    storage.write = () => {
+        throw new Error('No space left');
+    };
+    const { startScan } = await import('../src/actions');
+    await startScan();
+    expect(push).toHaveBeenCalledWith('/scan');
+});
