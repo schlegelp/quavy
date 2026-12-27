@@ -177,7 +177,7 @@ function checkSettings(raw: any): Every<PlaySettings> {
     const { zoom, sound, metronome, countIn } = defaultSettings;
     return {
         tempo: number(raw.tempo, 20, 300) ?? null,
-        layout: one(raw.layout, 'auto', 'ribbon', 'lines') ?? 'auto',
+        layout: one(raw.layout, 'auto', 'ribbon', 'lines', 'scroll') ?? 'auto',
         staves: one(raw.staves, 'both', 'notes', 'tablature'),
         strings: one(raw.strings, 'nylon', 'steel'),
         melody: yes(raw.melody),

@@ -54,6 +54,7 @@ function makeChoice<T extends string>(id: string, onChange: (value: T) => void) 
 const MARKER = 1 / 3;
 
 const state = {
+    /** How the score is drawn. Scrolling lines are drawn like others. */
     layout: 'ribbon' as 'ribbon' | 'lines',
     settings: structuredClone(defaultSettings) as PlaySettings,
     /** From the file or the printed page, or our own guess. In quarter notes per minute. */
@@ -79,7 +80,9 @@ const state = {
     /** While the user moves the score. "goesOn" if it was playing before, and "top" is the line at the top of the screen, which can be between two. */
     moved: null as { goesOn: boolean; top: number | null } | null,
     /** A line that belongs at the top of the screen, in lines layout. The places of all others are counted from it. */
-    firstLine: 0
+    firstLine: 0,
+    /** The same for scrolling lines, where it can be between two, and how far the page still has to glide there. Null if nothing has been drawn yet. */
+    scrolled: null as { top: number; rest: number } | null
 };
 
 const settings = makeSettings();
@@ -148,7 +151,7 @@ function drawFrame(now: number) {
     if (timeline) {
         const tick = currentTick(now);
         if (state.layout === 'ribbon') drawRibbon(timeline, tick);
-        else drawLines(timeline, tick);
+        else drawLines(timeline, tick, now - lastFrame);
         progress.style.transform = `scaleX(${Math.min(1, tick / timeline.endTick)})`;
     }
     lastFrame = now;
@@ -186,11 +189,28 @@ function slotsNow() {
 /** Each line keeps its place until it has been played, then the next unseen line replaces it. Nothing moves while you read it. */
 const slotOf = (line: number, slots: number) => (((line - state.firstLine) % slots) + slots) % slots;
 
-function drawLines(timeline: Timeline, tick: number) {
+const isScrolling = () => state.settings.layout === 'scroll';
+
+/** The line at the top of the screen while the lines scroll. Each one begins below the one before, and is at the top when it ends. */
+function scrollTo(timeline: Timeline, tick: number, passed: number): number {
+    const { slots, slot } = slotsNow();
+    // At the start and at the end the page stands still.
+    let top = Math.max(0, Math.min(timeline.linesAt(tick) - 1, timeline.lines.length - slots));
+    // The controls must not cover the line.
+    if (!isShownPlaying()) top = Math.max(top, timeline.at(tick).line + 1 - Math.max(1, freeHeight() / slot));
+    const last = state.scrolled ?? { top, rest: 0 };
+    const jump = top - last.top;
+    // Glide after small jumps, but do not run through half of the piece, and stay under the finger.
+    const rest = state.moved || Math.abs(jump) > slots ? 0 : last.rest + (Math.abs(jump) > 0.1 ? jump : 0);
+    state.scrolled = { top, rest: rest * Math.max(0, 1 - passed / 120) };
+    return top - state.scrolled.rest;
+}
+
+function drawLines(timeline: Timeline, tick: number, passed: number) {
     const position = timeline.at(tick);
     const { slots, slot } = slotsNow();
-    // Under a finger they are simply below each other.
-    const top = state.moved?.top ?? null;
+    // Under a finger they are simply below each other, and always when they scroll.
+    const top = isScrolling() ? scrollTo(timeline, tick, passed) : (state.moved?.top ?? null);
     const topOf = (line: number) => (top === null ? slotOf(line, slots) : line - top) * slot + Math.max(0, (slot - timeline.lines[line].height) / 2);
     const bottom = topOf(position.line) + timeline.lines[position.line].height;
     const isCovered = bottom > freeHeight() && !isShownPlaying();
@@ -221,7 +241,8 @@ function setStyle(el: HTMLElement, name: 'display' | 'transform' | 'opacity' | '
 // ---------------------------------------------------------------- Layout
 
 function chosenLayout() {
-    if (state.settings.layout !== 'auto') return state.settings.layout;
+    if (isScrolling()) return 'lines';
+    if (state.settings.layout !== 'auto') return state.settings.layout as 'lines' | 'ribbon';
     return window.innerWidth > window.innerHeight ? 'ribbon' : 'lines';
 }
 
@@ -258,6 +279,7 @@ function afterRender() {
         return;
     }
     state.firstLine = 0;
+    state.scrolled = null;
     state.slots = Math.max(2, Math.min(4, Math.floor(stage.clientHeight / tallest)));
     state.timeline = timeline;
     readTiles();
@@ -671,20 +693,21 @@ function beginMove(): Track | null {
         } else goTo(tick);
         if (isPlaying) api.play();
     };
+    /** Every place on the way belongs to a moment in the music, and the finger moves from one to the other. */
+    const moveAlong = (placeOf: (tick: number) => number, tickOf: (place: number) => number): Track => ({
+        from: placeOf(start),
+        least: placeOf(0),
+        most: placeOf(good.at(-1)!),
+        restAt: place => placeOf(nearest(tickOf(place))),
+        onMove: place => putAt(tickOf(place)),
+        onRest: place => rest(nearest(tickOf(place)))
+    });
     if (state.layout === 'ribbon') {
         const reach = state.barTicks / 2;
-        const xOf = (tick: number) => timeline.smoothX(tick, reach);
-        const tickOf = (x: number) => timeline.tickAt(x, reach);
-        return {
-            from: xOf(start),
-            least: xOf(0),
-            most: xOf(good.at(-1)!),
-            restAt: x => xOf(nearest(tickOf(x))),
-            onMove: x => putAt(tickOf(x)),
-            onRest: x => rest(nearest(tickOf(x)))
-        };
+        return moveAlong(tick => timeline.smoothX(tick, reach), x => timeline.tickAt(x, reach));
     }
     const { slots, slot } = slotsNow();
+    if (isScrolling()) return moveAlong(tick => timeline.linesAt(tick) * slot, y => timeline.tickAtLines(y / slot));
     const { line } = timeline.at(start);
     /** The line to go on from stays where it is on the screen, with so many lines above it. */
     const above = slotOf(line, slots);

@@ -17,6 +17,8 @@ interface Line {
 export class Timeline {
     readonly points: Point[] = [];
     readonly lines: Line[] = [];
+    /** The first point of each line. */
+    private readonly starts: Point[] = [];
 
     constructor(bounds: alphaTab.rendering.BoundsLookup, readonly endTick: number) {
         const byTick = new Map<number, Point>();
@@ -40,6 +42,7 @@ export class Timeline {
             const last = this.points.at(-1);
             if (last && (point.line < last.line || (point.line === last.line && point.x <= last.x))) continue;
             this.points.push(point);
+            if (point.line !== last?.line) this.starts.push(point);
         }
     }
 
@@ -61,6 +64,25 @@ export class Timeline {
         const share = toTick > from.tick ? Math.min(1, (tick - from.tick) / (toTick - from.tick)) : 0;
         return { tick, x: from.x + (toX - from.x) * share, line: from.line };
     }
+
+    /** How many lines have been played: 2.5 is in the middle of the third line, counted in time. */
+    linesAt(tick: number): number {
+        const { line } = this.at(tick);
+        const i = this.starts.findIndex(p => p.line === line);
+        if (i < 0) return 0;
+        const [from, to] = this.timeOf(i);
+        return line + Math.max(0, Math.min(1, (tick - from) / (to - from || 1)));
+    }
+
+    /** The other way round. */
+    tickAtLines(lines: number): number {
+        const i = this.starts.findLastIndex(p => p.line <= lines);
+        if (i < 0) return this.starts[0]?.tick ?? 0;
+        const [from, to] = this.timeOf(i);
+        return from + (to - from) * Math.min(1, lines - this.starts[i].line);
+    }
+
+    private timeOf = (i: number) => [this.starts[i].tick, this.starts[i + 1]?.tick ?? this.endTick];
 
     /**
      * Position averaged over the surrounding time. Notes are not evenly spaced
