@@ -1,10 +1,10 @@
-import * as alphaTab from '@coderline/alphatab';
 import { describe, expect, it } from 'vitest';
 import { arrange } from '../src/arrange';
 import { ChordFollower } from '../src/chord-follower';
 import { Follower, type Piece } from '../src/follower';
 import { pieceOf } from '../src/piece';
 import { unfold } from '../src/unfold';
+import { back, load, note, scoreOf, start } from './scores';
 import { type Played, RATE, soundOf } from './sounds';
 
 const melody = [60, 64, 67, 72, 71, 67, 62, 65, 69, 74, 72, 69, 64, 67, 71, 76, 74, 71, 65, 69, 72, 77, 76, 72, 67, 71, 74, 79, 77, 74, 72, 60];
@@ -182,19 +182,15 @@ describe('following chords', () => {
 });
 
 describe('notes to listen for', () => {
-    const note = (step: string, octave: number, staff: number, tie = '') =>
-        `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>4</duration>${tie && `<tie type="${tie}"/>`}<voice>${staff}</voice><type>whole</type><staff>${staff}</staff>${tie && `<notations><tied type="${tie}"/></notations>`}</note>`;
-    const back = '<backup><duration>4</duration></backup>';
-    const start = '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>';
     const repeat = '<barline location="right"><repeat direction="backward"/></barline>';
     const bars = [
-        start + note('C', 5, 1, 'start') + back + note('C', 3, 2),
-        note('C', 5, 1, 'stop') + back + note('G', 2, 2) + repeat,
+        start(2) + note('C', 5, 1, { tie: 'start' }) + back + note('C', 3, 2),
+        note('C', 5, 1, { tie: 'stop' }) + back + note('G', 2, 2) + repeat,
         note('E', 5, 1) + back + note('A', 2, 2)
     ];
     function readPiece(bars: string[]): Piece {
-        const { xml, order } = unfold(`<score-partwise><part-list><score-part id="P1"><part-name/></score-part></part-list><part id="P1">${bars.map((b, i) => `<measure number="${i + 1}">${b}</measure>`).join('')}</part></score-partwise>`);
-        return pieceOf(alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(xml), new alphaTab.Settings()), order, 100);
+        const { xml, order } = unfold(scoreOf(bars));
+        return pieceOf(load(xml), order, 100);
     }
     const read = readPiece(bars);
 
@@ -205,16 +201,16 @@ describe('notes to listen for', () => {
     it('knows where a first ending may be left out', () => {
         const ending = (n: string, type: string) => `<barline location="${type === 'start' ? 'left' : 'right'}"><ending number="${n}" type="${type}"/>${n === '1' && type === 'stop' ? '<repeat direction="backward"/>' : ''}</barline>`;
         const long = (attributes = '') => attributes + note('C', 5, 1) + back + note('C', 3, 2);
-        const read = readPiece([long(start), long(), ending('1', 'start') + long() + ending('1', 'stop'), ending('2', 'start') + long() + ending('2', 'stop')]);
+        const read = readPiece([long(start(2)), long(), ending('1', 'start') + long() + ending('1', 'stop'), ending('2', 'start') + long() + ending('2', 'stop')]);
         expect(read.skips).toEqual([{ from: 2 * 3840, to: 5 * 3840 }, { from: 3 * 3840, to: 5 * 3840 }]);
     });
     it('knows where the last repeat before a da capo may be left out', () => {
-        const trio = [start + note('C', 5, 1), '<barline location="left"><repeat direction="forward"/></barline>' + note('E', 5, 1), note('G', 5, 1) + repeat.replace('</barline>', '</barline><direction><direction-type><words>D.C.</words></direction-type><sound dacapo="yes"/></direction>')];
+        const trio = [start(2) + note('C', 5, 1), '<barline location="left"><repeat direction="forward"/></barline>' + note('E', 5, 1), note('G', 5, 1) + repeat.replace('</barline>', '</barline><direction><direction-type><words>D.C.</words></direction-type><sound dacapo="yes"/></direction>')];
         expect(readPiece(trio).skips).toEqual([{ from: 3 * 3840, to: 5 * 3840 }]);
     });
     it('follows the tempo changes in the score', () => {
         const mark = (tempo: number) => `<direction><direction-type><words>x</words></direction-type><sound tempo="${tempo}"/></direction>`;
-        const read = readPiece([start + mark(60) + note('C', 5, 1), mark(90) + note('C', 5, 1)]);
+        const read = readPiece([start(2) + mark(60) + note('C', 5, 1), mark(90) + note('C', 5, 1)]);
         expect(read.tempos).toEqual([{ from: 0, tempo: 100 }, { from: 3840, tempo: 150 }]);
     });
     it('knows the chords and silences of a piece to strum', () => {
@@ -224,7 +220,7 @@ describe('notes to listen for', () => {
         const source = `<score-partwise><part-list><score-part id="P1"><part-name/></score-part></part-list><part id="P1">${[time + wide('', ['A', 'C', 'E', 'G']), wide('', ['C', 'E', 'G']), rest].map((b, i) => `<measure number="${i + 1}">${b}</measure>`).join('')}</part></score-partwise>`;
         const strumming = { pattern: 'folk' as const, chords: [{ bar: 0, at: 0, chord: { root: 9, kind: 'minor-seventh' as const } }, { bar: 1, at: 0, chord: { root: 0, kind: 'major' as const } }, { bar: 2, at: 0, chord: null }] };
         const { xml, order } = unfold(arrange(source, 'guitar', 'strum', 0, '', strumming).xml);
-        const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(xml), new alphaTab.Settings());
+        const score = load(xml);
         const { chords, beats } = pieceOf(score, order, 100, true).strummed!;
         // Am7 has all the notes of C, which still is a chord of its own.
         expect(chords).toEqual([{ from: 0, notes: [0, 4, 7, 9] }, { from: 3840, notes: [0, 4, 7] }, { from: 7680, notes: null }]);

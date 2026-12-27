@@ -8,7 +8,7 @@
  * it keeps a probability for every place and tempo (a hidden Markov model).
  */
 import { centred, dot, Ear, LOWEST, type Moment } from './ear';
-import { bestStretch, CELL, cellAt, type Heard, isRepeatBetween, Marker, paceOf, type Piece } from './follower';
+import { bestStretch, CELL, cellAt, Doubt, type Heard, Marker, paceOf, type Piece, type Skip } from './follower';
 
 /** Tuned on recordings; see the "Following" part of the plan. */
 export const strumTuning = {
@@ -78,7 +78,7 @@ export class ChordFollower {
     private readonly chordAt: Int32Array;
     /** The chord whose strings may still ring where nothing is strummed. */
     private readonly ringing: Int32Array;
-    /** 1 for each cell in or shortly before a silence of the piece. There, a pause cannot be told apart, so the marker goes on. */
+    /** 1 for each cell in or shortly before a silence of the piece. There, a pause cannot be told apart, so the follower goes on. */
     private readonly isQuiet: Uint8Array;
     /** How strong each of the twelve notes should be. */
     private readonly shapes: Float32Array[];
@@ -90,7 +90,7 @@ export class ChordFollower {
     private readonly bar: number;
     /** How far one moment can lead. */
     private readonly reach: number;
-    private readonly skips: { from: number; to: number }[];
+    private readonly skips: Skip[];
     private rows: Float64Array[];
     private spare: Float64Array[];
     /** All possible cells lie between these two. */
@@ -102,12 +102,11 @@ export class ChordFollower {
     private mix: Float32Array | null = null;
     /** The moment of the last strum, and the moments between the strums before it. */
     private lastStrum = 0;
-    /** The last moment at which the marker was where nothing is strummed. */
+    /** The last moment at which the most likely place was where nothing is strummed. */
     private lastSilence = 0;
     private gaps: number[] = [];
     private tempo = USUAL;
-    /** For how many moments another place has been better. */
-    private doubt = 0;
+    private readonly doubt: Doubt;
     /** The most likely place, in ticks. */
     private place = 0;
     private readonly marker: Marker;
@@ -126,6 +125,7 @@ export class ChordFollower {
         this.beat = Math.round((beats[1] ?? beats[0]) / CELL);
         this.reach = Math.max(this.beat, this.bar, Math.ceil(this.speeds.at(-1)! * this.pace.reduce((a, b) => Math.max(a, b))) + 1);
         this.skips = piece.skips.map(s => ({ from: cellAt(s.from, this.cells), to: cellAt(s.to, this.cells) }));
+        this.doubt = new Doubt(this.ear.frame, this.skips, strumTuning);
 
         this.chordAt = new Int32Array(this.cells).fill(-1);
         const different: number[][] = [];
@@ -136,7 +136,7 @@ export class ChordFollower {
         }
         this.ringing = this.chordAt.slice();
         for (let c = 1; c < this.cells; c++) if (this.ringing[c] < 0) this.ringing[c] = this.ringing[c - 1];
-        // The marker can be late when a silence begins, because the strings still ring.
+        // The follower can be late when a silence begins, because the strings still ring.
         this.isQuiet = Uint8Array.from(this.chordAt, (_, c) => Number(this.chordAt.subarray(c, c + 2 * BEAT).some(index => index < 0)));
         this.first = Math.max(0, this.chordAt.findIndex(index => index >= 0));
         const { fifth, third, onBeat, onEighth, onSixteenth } = strumTuning;
@@ -173,7 +173,7 @@ export class ChordFollower {
         this.start = next < 0 ? cell : next;
         this.place = this.start * CELL;
         this.marker.putAt(this.place);
-        this.doubt = 0;
+        this.doubt.reset();
         this.hasBegun = false;
         this.lastStrum = this.lastSilence = 0;
         this.gaps = [];
@@ -255,12 +255,12 @@ export class ChordFollower {
         return this.best(sums);
     }
 
-    /** The moments in a quarter note where the marker is. */
+    /** The moments in a quarter note at the most likely place. */
     private inBeat(): number {
         return BEAT / (this.speeds[USUAL] * this.pace[Math.round(this.place / CELL)]);
     }
 
-    /** Whether nothing had to be strummed since the last strum. The marker can be a little late, so a short time does not count. */
+    /** Whether nothing had to be strummed since the last strum. The follower can be a little late, so a short time does not count. */
     private isAfterSilence(): boolean {
         return this.lastSilence > this.lastStrum + this.inBeat();
     }
@@ -334,23 +334,16 @@ export class ChordFollower {
         this.spare = rows;
     }
 
-    /** The most likely place near the marker. "sums" has the probability of all cells before each one. */
+    /** The most likely place near the last one. "sums" has the probability of all cells before each one. */
     private best(sums: Float64Array): Heard {
-        const { convince, patience, convinceBack, patienceBack } = strumTuning;
         const { cells, rows, speeds } = this;
         const { frame } = this.ear;
         const bestIn = (from: number, to: number) => bestStretch(sums, BEAT, from, to);
         const here = Math.round(this.place / CELL);
         const anywhere = bestIn(0, cells);
         let found = bestIn(here - 2 * BEAT, here + 4 * BEAT);
-        const isBack = anywhere.at < found.at;
-        this.doubt = anywhere.certainty > (isBack ? convinceBack : convince) * found.certainty ? this.doubt + 1 : 0;
-        const isElsewhere = this.doubt * frame > (isBack ? patienceBack : patience);
-        const isLeap = isElsewhere && (isBack || isRepeatBetween(this.skips, found.at, anywhere.at));
-        if (isElsewhere) {
-            this.doubt = 0;
-            found = anywhere;
-        }
+        const verdict = this.doubt.judge(found, anywhere);
+        if (verdict !== 'stay') found = anywhere;
         let place = 0;
         let speed = 0;
         let tempo = 0;
@@ -367,8 +360,8 @@ export class ChordFollower {
         if (moving > 1e-6) this.tempo = Math.round(tempo / moving);
         const certainty = Math.max(0, found.certainty);
         if (certainty > 1e-9) this.place = (place / certainty) * CELL;
-        if (isLeap) this.marker.putAt(this.place);
-        const usual = (speeds[USUAL] * this.pace[here] * CELL) / frame;
+        if (verdict === 'leap') this.marker.putAt(this.place);
+        const usual = speeds[USUAL] * this.pace[here] * CELL;
         return this.marker.glide({ tick: this.place, ticksPerSecond: ((speed / (certainty || 1)) * CELL) / frame, certainty }, usual);
     }
 }

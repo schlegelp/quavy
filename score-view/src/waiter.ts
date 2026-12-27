@@ -7,7 +7,7 @@
  * A key counts as struck if it stands out from its neighbours, which would
  * leave similar traces. A step is done when all of its keys were struck.
  */
-import { addTo, dot, Ear, type Moment } from './ear';
+import { dot, Ear, type Moment, unit } from './ear';
 import type { Heard } from './follower';
 
 /** Notes that start together. */
@@ -16,7 +16,7 @@ export interface Step {
     midis: number[];
 }
 
-/** Steps to wait for, and where the piece ends. */
+/** Steps to wait for, only with keys that are audible, and where the piece ends. */
 export interface Practice {
     steps: Step[];
     end: number;
@@ -26,10 +26,14 @@ export interface Practice {
 export const waitTuning = {
     /** New sound is compared with the quietest of so many moments before it. */
     back: 6,
+    /** Bands per semitone, and how much they overlap, for notes that are out of tune. */
+    fine: 3,
+    overlap: 1.3,
     /** How fast the room can get louder. Slowly, or a note that is repeated for a while would be taken for a noise in it. */
     adapts: 0.0003,
-    /** A new sound must be this loud, compared with the loudest of the last seconds. */
+    /** A new sound must be this loud, compared with the loudest of the last seconds. That fades by this factor at each moment. */
     loud: 0.0208,
+    fading: 0.9985,
     /** The sum of its peaks must be this share of the whole. A knock has a bit of every pitch. */
     peaks: 0.62,
     /** Each key must have this share of the loudest one. */
@@ -63,19 +67,15 @@ export const waitTuning = {
 /** Keys outside of this range are hard to hear for a phone. */
 const LOW = 28;
 const COUNT = 73;
-const isAudible = (midi: number) => midi >= LOW && midi < LOW + COUNT;
-/** Bands per semitone. */
-const FINE = 3;
+export const isAudible = (midi: number) => midi >= LOW && midi < LOW + COUNT;
 /** How far overtones are above a note, in semitones. */
 const OVERTONES = [12, 19, 24, 28, 31, 36];
 
 export class Waiter {
     private readonly ear: Ear;
-    private readonly steps: Step[];
-    private readonly end: number;
-    /** Two patterns for each key: a usual one, and then those with strong overtones. All have length 1. */
-    private readonly tones: Float32Array[];
-    private readonly sizes: number[];
+    private peak = 1e-5;
+    /** Two patterns for each key: a usual one, and then those with strong overtones. */
+    private readonly patterns: Pattern[];
     /** The step to wait for. */
     private index = 0;
     private past: Float32Array[] = [];
@@ -89,24 +89,15 @@ export class Waiter {
     private tries = 0;
     private lastTry = -Infinity;
 
-    constructor({ steps, end }: Practice, rate: number) {
-        this.ear = new Ear(rate, FINE, waitTuning.adapts);
-        this.steps = steps.map(({ tick, midis }) => ({ tick, midis: midis.filter(isAudible) })).filter(s => s.midis.length);
-        this.end = end;
-        this.tones = [undefined, 0].flatMap(fading =>
-            Array.from({ length: COUNT }, (_, key) => {
-                const tone = this.ear.tone(LOW + key, fading).map(Math.sqrt);
-                const size = Math.sqrt(dot(tone, tone)) || 1;
-                return tone.map(v => v / size);
-            })
-        );
-        this.sizes = this.tones.map(tone => tone.reduce((sum, v) => sum + v, 0));
+    constructor(private readonly practice: Practice, rate: number) {
+        this.ear = new Ear(rate, waitTuning);
+        this.patterns = [undefined, 0].flatMap(fading => Array.from({ length: COUNT }, (_, key) => patternOf(unit(this.ear.tone(LOW + key, fading).map(Math.sqrt)))));
     }
 
     /** Waits for the first notes from this place on. */
     goTo(tick: number) {
-        const next = this.steps.findIndex(s => s.tick >= tick);
-        this.index = next < 0 ? this.steps.length : next;
+        const next = this.practice.steps.findIndex(s => s.tick >= tick);
+        this.index = next < 0 ? this.practice.steps.length : next;
         this.strokes = [];
         this.begin();
     }
@@ -120,21 +111,21 @@ export class Waiter {
         this.lastTry = -Infinity;
     }
 
-    private midisAt = (index: number) => this.steps[index]?.midis ?? [];
+    private midisAt = (index: number) => this.practice.steps[index]?.midis ?? [];
     private secondsSince = (frame: number) => (this.ear.frames - frame) * this.ear.frame;
 
     private step(moment: Moment): Heard {
         const { ear, past } = this;
-        const { back, loud, peaks, keep, apart } = waitTuning;
+        const { back, loud, fading, peaks, keep, apart } = waitTuning;
         const { strengths, loudest, room } = moment;
-        ear.peak = Math.max(loudest, ear.peak * 0.9985, room, 1e-5);
+        this.peak = Math.max(loudest, this.peak * fading, room, 1e-5);
         const before = quietest(past);
         past.push(strengths);
         if (past.length > back) past.shift();
         if (before) {
             const rise = strengths.map((v, b) => Math.max(0, v - before[b]));
             const size = Math.sqrt(dot(rise, rise));
-            const least = loud * ear.peak;
+            const least = loud * this.peak;
             const isNote = size > least && loudest > room && peaksOf(rise) / size >= peaks;
             if (isNote && this.secondsSince(this.lastTry) > apart) {
                 this.tries++;
@@ -143,11 +134,8 @@ export class Waiter {
             this.findStrokes(isNote ? this.split(rise) : new Float32Array(COUNT), least);
         }
         this.strokes = this.strokes.filter(s => this.secondsSince(s.at) < keep);
-        while (this.isDone()) {
-            this.index++;
-            this.begin();
-        }
-        return { tick: this.steps[this.index]?.tick ?? this.end, ticksPerSecond: 0, certainty: 1 };
+        while (this.finishStep());
+        return { tick: this.practice.steps[this.index]?.tick ?? this.practice.end, ticksPerSecond: 0, certainty: 1 };
     }
 
     /** Which keys were struck at this moment. "power" says how strongly each is in the new sound. */
@@ -180,14 +168,14 @@ export class Waiter {
             // Expected keys are no rivals of each other, but the next step may be a trace of this one.
             const rivals = (...steps: number[]) => Math.max(...steps.map(d => (now.includes(midi) && wanted.has(midi + d) ? 0 : (power[key + d] ?? 0))));
             const isClear = v >= neighbours * rivals(-2, -1, 1, 2) && v >= below * rivals(-12, -19, -24) && v >= foreign * strangest;
-            if (!isClear || v === 0 || v < need * ease) continue;
+            if (!isClear || v < need * ease) continue;
             this.loudest[key] = v;
             this.strokes.push({ key, at: this.ear.frames });
         }
     }
 
-    /** Whether all keys of the step were struck. If so, their strokes are used up, and all before them. */
-    private isDone(): boolean {
+    /** Goes on to the next step if all keys of this one were struck. That uses up their strokes, and all before them. */
+    private finishStep(): boolean {
         const now = this.midisAt(this.index);
         const found = now.map(midi => this.strokes.findLast(s => s.key === midi - LOW));
         if (!now.length || !found.every(s => s !== undefined)) return false;
@@ -198,26 +186,50 @@ export class Waiter {
         for (let key = 0; key < COUNT; key++) if (isAlong(key)) this.counted[key] = this.ear.frames;
         // Anything new has to be louder than from now on.
         this.past = this.past.slice(-1);
+        this.index++;
+        this.begin();
         return true;
     }
 
     /** How strongly each key is in this sound. */
     private split(sound: Float32Array): Float32Array {
         const { sparse, unexpected, rounds } = waitTuning;
-        const { tones, sizes } = this;
+        const { patterns } = this;
         // The neighbours cost no more than the expected keys, so that they are not taken for them.
         const cheap = new Set(this.midisAt(this.index).flatMap(m => [-2, -1, 0, 1, 2].map(d => m + d - LOW)));
-        const costs = sizes.map((size, i) => size + 3 * sparse * (cheap.has(i % COUNT) ? 1 : unexpected));
-        const shares = new Float32Array(tones.length).fill(sound.reduce((sum, v) => sum + v, 0) / tones.length);
+        const costs = patterns.map(({ size }, i) => size + 3 * sparse * (cheap.has(i % COUNT) ? 1 : unexpected));
+        const shares = new Float32Array(patterns.length).fill(sound.reduce((sum, v) => sum + v, 0) / patterns.length);
         const ratio = new Float32Array(sound.length);
+        // This is nearly all of the work, so it has plain loops.
         for (let round = 0; round < rounds; round++) {
             ratio.fill(1e-9);
-            for (const [i, tone] of tones.entries()) if (shares[i] >= 1e-9) addTo(ratio, tone, shares[i]);
+            for (const [i, { first, values }] of patterns.entries()) {
+                const share = shares[i];
+                if (share >= 1e-9) for (let b = 0; b < values.length; b++) ratio[first + b] += values[b] * share;
+            }
             for (let b = 0; b < ratio.length; b++) ratio[b] = sound[b] / ratio[b];
-            for (const [i, tone] of tones.entries()) if (shares[i] >= 1e-9) shares[i] *= dot(tone, ratio) / costs[i];
+            for (const [i, { first, values }] of patterns.entries()) {
+                if (shares[i] < 1e-9) continue;
+                let sum = 0;
+                for (let b = 0; b < values.length; b++) sum += values[b] * ratio[first + b];
+                shares[i] *= sum / costs[i];
+            }
         }
         return shares.slice(0, COUNT).map((v, key) => v + shares[key + COUNT]);
     }
+}
+
+/** What a key sounds like, from the first band that has a part of it to the last one. */
+interface Pattern {
+    first: number;
+    values: Float32Array;
+    /** The sum of all values. */
+    size: number;
+}
+
+function patternOf(tone: Float32Array): Pattern {
+    const first = tone.findIndex(v => v > 0);
+    return { first, values: tone.slice(first, tone.findLastIndex(v => v > 0) + 1), size: tone.reduce((sum, v) => sum + v, 0) };
 }
 
 /** For each band, the least of these moments without the last one, in which a new note may have begun already. */
@@ -230,7 +242,7 @@ function quietest(past: Float32Array[]): Float32Array | null {
 
 /** How much of a sound stands out from the bands around it. */
 function peaksOf(rise: Float32Array): number {
-    const reach = 3 * FINE;
+    const reach = 3 * waitTuning.fine;
     let sum = 0;
     let around = 0;
     for (let b = 0; b < reach; b++) around += rise[b];

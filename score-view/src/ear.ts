@@ -57,15 +57,19 @@ export class Ear {
     private smooth: Float32Array | null = null;
     private history: Float32Array[] = [];
 
-    /** "fine" is the number of bands per semitone. The room may get louder by the share "adapts" at each moment. */
-    constructor(rate: number, private readonly fine = 1, private readonly adapts = 0.003) {
+    /** How much louder the room may get at each moment, as a share. */
+    private readonly adapts: number;
+
+    /** "fine" is the number of bands per semitone. Each reaches as far as the next one, times "overlap". */
+    constructor(rate: number, { fine = 1, overlap = 1, adapts = 0.003 } = {}) {
+        this.adapts = adapts;
         this.shrink = Math.max(1, Math.round(rate / 12000));
         this.rate = rate / this.shrink;
         this.hop = Math.round(this.rate * 0.032);
         this.frame = this.hop / this.rate;
         this.filter = lowPass(this.shrink);
         this.tail = new Float32Array(this.filter.length - 1);
-        this.makeBands();
+        this.makeBands(fine, overlap / fine);
     }
 
     /** Takes the next sound, calls "step" for each new moment and gives its last result, or null if there was none. */
@@ -133,11 +137,8 @@ export class Ear {
     }
 
     /** Each band is wide enough for the resolution of the spectrum. */
-    private makeBands() {
-        const { fine } = this;
+    private makeBands(fine: number, semitones: number) {
         const width = this.rate / SIZE;
-        // Narrow bands overlap a little more, for notes that are out of tune.
-        const semitones = fine > 1 ? 1.3 / fine : 1;
         for (let b = 0; b < BANDS * fine; b++) {
             const centre = frequency(LOWEST + b / fine);
             const reach = Math.max(centre * 0.0595 * semitones, 1.5 * width);
@@ -186,7 +187,8 @@ export function dot(a: Float32Array, b: Float32Array): number {
     return sum;
 }
 
-function unit(values: Float32Array): Float32Array {
+/** The same shape, with length 1. */
+export function unit(values: Float32Array): Float32Array {
     const size = Math.sqrt(dot(values, values));
     return size > 1e-9 ? values.map(v => v / size) : values;
 }

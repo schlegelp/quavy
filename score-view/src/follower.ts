@@ -11,6 +11,12 @@
 
 import { addTo, BANDS, centred, compress, dot, Ear, type Moment, shapeOfNote } from './ear';
 
+/** A repeat that the player may leave out. */
+export interface Skip {
+    from: number;
+    to: number;
+}
+
 /** All times are in ticks, 960 per quarter note. */
 export interface Piece {
     /** The lowest staff is hand 1, all others are hand 0. */
@@ -18,7 +24,7 @@ export interface Piece {
     /** Where each bar starts. After a jump, playing goes on from one of these. */
     bars: number[];
     /** Places where the player may leave out a repeat. */
-    skips: { from: number; to: number }[];
+    skips: Skip[];
     end: number;
     /** Expected quarter notes per minute, from each of these places on. The real tempo may be from a third to about twice this. */
     tempos: { from: number; tempo: number }[];
@@ -94,7 +100,7 @@ export const markerTuning = {
 
 /** What the player sees. It catches up instead of leaping, and waits instead of twitching back. */
 export class Marker {
-    tick = 0;
+    private tick = 0;
     /** For how many results it has been ahead of the player. */
     private early = 0;
 
@@ -106,14 +112,44 @@ export class Marker {
         this.early = 0;
     }
 
-    /** "usual" is how fast the music is expected to go here, in ticks per second. */
+    /** "usual" is how far the music is expected to go here from one result to the next, in ticks. */
     glide(heard: Heard, usual: number): Heard {
         const { catchUp, ahead, patience } = markerTuning;
         this.early = heard.tick < this.tick ? this.early + 1 : 0;
         if (this.early && this.tick - heard.tick < ahead && this.early * this.frame < patience) return { ...heard, tick: this.tick, ticksPerSecond: 0 };
-        const most = catchUp * usual * this.frame;
+        const most = catchUp * usual;
         this.tick = Math.max(this.tick - most, Math.min(this.tick + most, heard.tick));
         return { ...heard, tick: this.tick };
+    }
+}
+
+/** When to believe that the player is elsewhere, for both followers. */
+export class Doubt {
+    /** For how many results another place has been better. */
+    private count = 0;
+
+    /** Another place must be so many times as likely, for so many seconds. The last two are for places further back. */
+    constructor(private readonly frame: number, private readonly skips: Skip[], private readonly tuned: { convince: number; patience: number; convinceBack: number; patienceBack: number }) {}
+
+    reset(): 'stay' {
+        this.count = 0;
+        return 'stay';
+    }
+
+    /** Whether to stay near the last place, to hurry on to the other one, or to leap there: only back, or over a repeat. */
+    judge(near: Stretch, other: Stretch): 'stay' | 'hurry' | 'leap' {
+        const { convince, patience, convinceBack, patienceBack } = this.tuned;
+        const isBack = other.at < near.at;
+        this.count = other.certainty >= (isBack ? convinceBack : convince) * near.certainty ? this.count + 1 : 0;
+        if (this.count * this.frame < (isBack ? patienceBack : patience)) return 'stay';
+        this.count = 0;
+        return isBack || this.isRepeatBetween(near.at, other.at) ? 'leap' : 'hurry';
+    }
+
+    /** Whether the player may have come from one cell to the other by leaving out a repeat, some seconds ago. */
+    private isRepeatBetween(from: number, to: number): boolean {
+        const beat = 960 / CELL;
+        return this.skips.some(s => s.from >= from - 16 * beat && s.from <= from + 2 * beat && to >= s.to - 2 * beat && to <= s.to + 16 * beat);
     }
 }
 
@@ -152,8 +188,7 @@ export class Follower {
     private place = 0;
     /** The marker may not pass this tick yet. */
     private limit = Infinity;
-    /** For how many results another place has been better. */
-    private doubt = 0;
+    private readonly doubt: Doubt;
     private readonly marker: Marker;
 
     /** Moments at which notes start, as cells, and what they should sound like. */
@@ -169,7 +204,7 @@ export class Follower {
     private readonly nextEvent: Int32Array;
     private readonly cells: number;
     private readonly barCells: number[];
-    private readonly skipCells: { from: number; to: number }[];
+    private readonly skipCells: Skip[];
     /** Cells per frame for each tempo, at the start of the piece. The first row is standing still. */
     private readonly speeds: number[];
     /** For each cell, how much faster than at the start of the piece the music is expected to go. */
@@ -186,6 +221,7 @@ export class Follower {
         const cellOf = (tick: number) => cellAt(tick, this.cells);
         this.barCells = [...new Set(piece.bars.map(cellOf))];
         this.skipCells = piece.skips.map(s => ({ from: cellOf(s.from), to: cellOf(s.to) }));
+        this.doubt = new Doubt(this.ear.frame, this.skipCells, tuning);
         const ticksPerSecond = (piece.tempos[0].tempo / 60) * 960;
         this.pace = paceOf(piece, this.cells);
         this.speeds = [0, ...TEMPOS.map(t => t * (ticksPerSecond / CELL) * this.ear.frame)];
@@ -224,7 +260,7 @@ export class Follower {
     goTo(tick: number) {
         this.start = this.place = cellAt(tick, this.cells);
         this.marker.putAt(this.start * CELL);
-        this.doubt = 0;
+        this.doubt.reset();
         for (const row of this.rows) row.fill(0);
         // Just before the note, so that it still has to be heard.
         const waiting = Math.max(0, this.start - 1);
@@ -371,7 +407,7 @@ export class Follower {
         if ((clarity > tuning.heard && this.isExpected(riseShape)) || this.limit === Infinity) {
             this.limit = this.nextEvent[Math.round(this.place)] * CELL;
         }
-        const usual = (this.speeds[this.speeds.length >> 1] * this.pace[Math.round(this.place)] * CELL) / frame;
+        const usual = this.speeds[this.speeds.length >> 1] * this.pace[Math.round(this.place)] * CELL;
         return this.marker.glide(heard.tick < this.limit ? heard : { ...heard, tick: this.limit, ticksPerSecond: 0 }, usual);
     }
 
@@ -461,7 +497,6 @@ export class Follower {
      */
     private best(): Heard {
         const { cells, rows } = this;
-        const { convince, patience, convinceBack, patienceBack } = tuning;
         const sum = new Float64Array(cells + 1);
         for (const row of rows) for (const cell of this.live) sum[cell + 1] += row[cell];
         for (let cell = 0; cell < cells; cell++) sum[cell + 1] += sum[cell];
@@ -471,11 +506,8 @@ export class Follower {
         let found = bestIn(0, cells - reach);
         const near = bestIn(Math.round(this.place) - 2 * reach, Math.round(this.place) + reach);
         const elsewhere = Math.abs(found.at - near.at) > reach;
-        const isBack = found.at < near.at;
-        this.doubt = elsewhere && found.certainty >= (isBack ? convinceBack : convince) * near.certainty ? this.doubt + 1 : 0;
-        const isElsewhere = this.doubt * this.ear.frame >= (isBack ? patienceBack : patience);
-        if (isElsewhere) {
-            this.doubt = 0;
+        const verdict = elsewhere ? this.doubt.judge(near, found) : this.doubt.reset();
+        if (verdict !== 'stay') {
             // The limit was for the old place.
             this.limit = Infinity;
         } else if (elsewhere) {
@@ -494,20 +526,19 @@ export class Follower {
         }
         const scale = found.certainty || 1;
         this.place = place / scale;
-        // Further on without a repeat between, the marker had only fallen behind, and catches up.
-        if (isElsewhere && (isBack || isRepeatBetween(this.skipCells, near.at, found.at))) this.marker.putAt(this.place * CELL);
+        if (verdict === 'leap') this.marker.putAt(this.place * CELL);
         return { tick: this.place * CELL, ticksPerSecond: ((speed / scale) * CELL) / this.ear.frame, certainty: found.certainty };
     }
 }
 
-/** Whether the player may have come from one cell to the other by leaving out a repeat, some seconds ago. */
-export function isRepeatBetween(skips: { from: number; to: number }[], from: number, to: number): boolean {
-    const beat = 960 / CELL;
-    return skips.some(s => s.from >= from - 16 * beat && s.from <= from + 2 * beat && to >= s.to - 2 * beat && to <= s.to + 16 * beat);
+/** Some cells in a row, and how likely the player is in one of them. */
+interface Stretch {
+    at: number;
+    certainty: number;
 }
 
 /** The most likely stretch of this many cells that begins between two places. "sums" has the probability of all cells before each one. */
-export function bestStretch(sums: Float64Array, length: number, from: number, to: number) {
+export function bestStretch(sums: Float64Array, length: number, from: number, to: number): Stretch {
     let at = Math.max(0, from);
     let certainty = -1;
     for (let c = at; c <= Math.min(sums.length - 1 - length, to); c++) {

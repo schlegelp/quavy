@@ -1,7 +1,7 @@
-import * as alphaTab from '@coderline/alphatab';
 import { describe, expect, it } from 'vitest';
 import { practiceOf } from '../src/piece';
 import { type Step, Waiter } from '../src/waiter';
+import { back, load, note, scoreOf, start } from './scores';
 import { type Played, RATE, soundOf } from './sounds';
 
 const END = 9600;
@@ -55,26 +55,12 @@ describe('waiting for the right notes', () => {
         expect(wait(tune, each([67]), { from: 1900 })).toBe(3);
         expect(wait(tune, [], { from: 1000 })).toBe(2);
     });
-    it('passes over notes that a phone can hardly hear', () => expect(wait(steps([60], [22], [22, 64], [65]), each([60], [64]))).toBe(3));
 });
 
 describe('notes to wait for', () => {
-    const note = (step: string, octave: number, staff: number, inside = '', length = '<duration>4</duration>', type = 'whole') =>
-        `<note>${length === '' ? '<grace/>' : ''}<pitch><step>${step}</step><octave>${octave}</octave></pitch>${length}${inside && `<tie type="${inside}"/>`}<voice>${staff}</voice><type>${type}</type><staff>${staff}</staff>${inside && `<notations><tied type="${inside}"/></notations>`}</note>`;
-    const back = '<backup><duration>4</duration></backup>';
-    const start = (staves: number) => `<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>${staves}</staves></attributes>`;
-    const part = (id: string, bars: string[]) => `<part id="${id}">${bars.map((b, i) => `<measure number="${i + 1}">${b}</measure>`).join('')}</part>`;
-    const piano = part('P2', [
-        start(2) + note('D', 5, 1, '', '', 'eighth') + note('C', 5, 1, 'start') + back + note('C', 3, 2),
-        note('C', 5, 1, 'stop') + back + note('G', 2, 2)
-    ]);
-    const voice = part('P1', [start(1) + note('E', 5, 1), note('F', 5, 1)]);
-    const read = (parts: string, ids: string[]) =>
-        alphaTab.importer.ScoreLoader.loadScoreFromBytes(
-            new TextEncoder().encode(`<score-partwise><part-list>${ids.map(id => `<score-part id="${id}"><part-name/></score-part>`).join('')}</part-list>${parts}</score-partwise>`),
-            new alphaTab.Settings()
-        );
-    const song = read(voice + piano, ['P1', 'P2']);
+    const piano = [start(2) + note('D', 5, 1, { isGrace: true }) + note('C', 5, 1, { tie: 'start' }) + back + note('C', 3, 2), note('C', 5, 1, { tie: 'stop' }) + back + note('G', 2, 2)];
+    const voice = [start(1) + note('E', 5, 1), note('F', 5, 1)];
+    const song = load(scoreOf(voice, piano));
 
     it('leaves out the voice, grace notes and the end of ties', () => {
         const { steps, end } = practiceOf(song);
@@ -85,5 +71,9 @@ describe('notes to wait for', () => {
         expect(practiceOf(song, 'right').steps).toEqual([{ tick: 0, midis: [72] }]);
         expect(practiceOf(song, 'left').steps).toEqual([{ tick: 0, midis: [48] }, { tick: 3840, midis: [43] }]);
     });
-    it('takes all parts when none is a piano', () => expect(practiceOf(read(voice, ['P1'])).steps.map(s => s.midis)).toEqual([[76], [77]]));
+    it('takes all parts when none is a piano', () => expect(practiceOf(load(scoreOf(voice))).steps.map(s => s.midis)).toEqual([[76], [77]]));
+    it('leaves out notes that a phone can hardly hear', () => {
+        const low = [start(2) + note('E', 5, 1) + back + note('C', 1, 2), note('C', 8, 1) + back + note('C', 3, 2)];
+        expect(practiceOf(load(scoreOf(low))).steps.map(s => s.midis)).toEqual([[76], [48]]);
+    });
 });

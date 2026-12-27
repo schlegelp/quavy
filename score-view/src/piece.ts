@@ -4,7 +4,7 @@ import { QUARTER } from './bar';
 import { beatOf } from './chords';
 import type { Piece } from './follower';
 import type { Hand } from './messages';
-import type { Practice } from './waiter';
+import { isAudible, type Practice } from './waiter';
 
 /** "order" has the original bar for every bar shown, because repeats are written out. Of a strummed piece, only the first part is played. */
 export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: number, isStrummed = false): Piece {
@@ -42,7 +42,7 @@ export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: num
     return { notes, bars, skips, end, tempos, ...(isStrummed && { strummed: chordsIn(score, staves[0]) }) };
 }
 
-function endOf(score: alphaTab.model.Score): number {
+export function endOf(score: alphaTab.model.Score): number {
     const last = score.masterBars.at(-1)!;
     return last.start + last.calculateDuration();
 }
@@ -62,7 +62,7 @@ export function practiceOf(score: alphaTab.model.Score, hand?: Hand): Practice {
         // Grace notes are too quick to insist on them.
         if (beat.graceType !== alphaTab.model.GraceType.None) continue;
         for (const note of beat.notes) {
-            if (note.isTieDestination) continue;
+            if (note.isTieDestination || !isAudible(note.realValue)) continue;
             // As written, because grace notes delay the note after them in one hand only.
             const tick = beat.absoluteDisplayStart;
             const midis = steps.get(tick) ?? new Set();
