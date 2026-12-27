@@ -143,6 +143,7 @@ function readTiles() {
 function drawFrame(now: number) {
     requestAnimationFrame(drawFrame);
     drag.step(now - lastFrame);
+    pull.step(now - lastFrame);
     const timeline = state.timeline;
     if (timeline) {
         const tick = currentTick(now);
@@ -715,10 +716,14 @@ const fingerOf = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY, at: e.timeS
 stage.addEventListener('pointerdown', e => {
     if (e.isPrimary && !e.button) drag.down(fingerOf(e));
 });
-stage.addEventListener('pointermove', e => {
-    if (e.isPrimary && drag.move(fingerOf(e)) && !stage.hasPointerCapture(e.pointerId)) stage.setPointerCapture(e.pointerId);
-});
-for (const type of ['pointerup', 'pointercancel'] as const) stage.addEventListener(type, e => e.isPrimary && drag.up(e.timeStamp));
+/** After the finger has come down on an element. */
+function followFinger(el: HTMLElement, by: typeof drag) {
+    el.addEventListener('pointermove', e => {
+        if (e.isPrimary && by.move(fingerOf(e)) && !el.hasPointerCapture(e.pointerId)) el.setPointerCapture(e.pointerId);
+    });
+    for (const type of ['pointerup', 'pointercancel'] as const) el.addEventListener(type, e => e.isPrimary && by.up(e.timeStamp));
+}
+followFinger(stage, drag);
 // Any button counts from where the score comes to rest.
 document.addEventListener('pointerdown', e => !stage.contains(e.target as Node) && drag.finish(), true);
 
@@ -859,11 +864,51 @@ const showStrings = makeChoice<Strings>('strings', strings => {
     remember();
 });
 const showLookChoice = makeChoice<LookState['chosen']>('look', look => send({ type: 'look', look }));
+const options = $('options');
 function showOptions(isOpen: boolean) {
-    $('options').hidden = !isOpen;
+    options.hidden = !isOpen;
     settingsButton.ariaExpanded = String(isOpen);
 }
 settingsButton.addEventListener('click', () => showOptions(settingsButton.ariaExpanded !== 'true'));
+
+/** Dragging the controls up brings the settings with them, and dragging them down puts them away. */
+function beginPull(): Track | null {
+    if (isPanelOpen()) return null;
+    const isOpen = !options.hidden;
+    options.hidden = true;
+    const low = controls.offsetHeight;
+    options.hidden = false;
+    const most = controls.offsetHeight - low;
+    const onMove = (height: number) => {
+        // The rest of the settings is still below the screen.
+        controls.style.bottom = `${height - most}px`;
+        options.style.opacity = String(Math.min(1, height / 60));
+    };
+    const from = isOpen ? most : 0;
+    onMove(from);
+    return {
+        from,
+        least: 0,
+        most,
+        restAt: height => (height > most / 2 ? most : 0),
+        onMove,
+        onRest(height) {
+            controls.style.bottom = options.style.opacity = '';
+            showOptions(height > 0);
+        }
+    };
+}
+const pull = createDrag(() => 'y', beginPull);
+controls.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button) return;
+    // A button counts as soon as it is touched, even if the controls are still gliding.
+    pull.finish();
+    // The slider needs the finger for itself.
+    if (e.target !== seek) pull.down(fingerOf(e));
+});
+followFinger(controls, pull);
+// After pulling, the finger may let go on a button. Clicks without a pointer have no detail.
+controls.addEventListener('click', e => e.detail && !pull.isTap() && (e.stopPropagation(), e.preventDefault()), true);
 $('close').addEventListener('click', () => send({ type: 'close' }));
 favouriteButton.addEventListener('click', () => {
     send({ type: 'favourite', favourite: favouriteButton.ariaPressed !== 'true' });
