@@ -2,11 +2,16 @@
 import * as alphaTab from '@coderline/alphatab';
 import { $ } from './page';
 
+const unpacked = new Map<string, Uint8Array>();
+
 function bytesIn(id: string): Uint8Array {
+    const known = unpacked.get(id);
+    if (known) return known;
     const text = atob($(id).textContent!);
     const data = new Uint8Array(text.length);
     // More than a million bytes, so no function call for each one.
     for (let i = 0; i < text.length; i++) data[i] = text.charCodeAt(i);
+    unpacked.set(id, data);
     return data;
 }
 
@@ -16,24 +21,21 @@ export interface Played {
     velocity: number;
 }
 
-/** The first sound of General MIDI. */
-const PIANO = 0;
-
-/** All that is played on the piano, also trills and other notes that are not printed. */
-export function pianoNotes(score: alphaTab.model.Score, settings: alphaTab.Settings): Played[] {
+/** All that is played, by the numbers of the instruments in General MIDI. Also trills and other notes that are not printed. */
+export function playedNotes(score: alphaTab.model.Score, settings: alphaTab.Settings): Map<number, Played[]> {
     const played = new Map<number, Played & { channel: number }>();
-    const pianos = new Set<number>();
+    const programs = new Map<number, Set<number>>();
     const nothing = () => {};
     const generator = new alphaTab.midi.MidiFileGenerator(score, settings, {
         addNote: (_track, _start, _length, key, velocity, channel) => void played.set((channel * 128 + key) * 128 + velocity, { key, velocity, channel }),
-        addProgramChange: (_track, _tick, channel, program) => void (program === PIANO && pianos.add(channel)),
+        addProgramChange: (_track, _tick, channel, program) => void programs.set(program, (programs.get(program) ?? new Set()).add(channel)),
         addTimeSignature: nothing, addRest: nothing, addControlChange: nothing, addTempo: nothing, addNoteBend: nothing, addBend: nothing, finishTrack: nothing, addTickShift: nothing, addMetronome: nothing
     });
     generator.generate();
-    return [...played.values()].filter(n => pianos.has(n.channel));
+    return new Map([...programs].map(([program, channels]) => [program, [...played.values()].filter(n => channels.has(n.channel))]));
 }
 
-/** The recordings in piano.sf3: for which notes each one is, and where it is described in the file. See make-piano.py. */
+/** The recordings in one of our files: for which notes each one is, and where it is described there. See make-sounds.py. */
 function recordingsIn(file: Uint8Array) {
     const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
     const places = new Map<string, number>();
@@ -66,19 +68,36 @@ export function withOnly(file: Uint8Array, needed: Set<number>): Uint8Array {
     return copy;
 }
 
-/** Loads what a score needs, before it is shown. */
+/** Our own recordings, by the number of the instrument. All others are in a small file that comes with alphaTab. */
+const files: Record<number, (isUkulele: boolean) => string> = {
+    0: () => 'piano',
+    // There is no ukulele among the usual instruments.
+    24: isUkulele => (isUkulele ? 'ukulele' : 'nylon'),
+    25: () => 'steel'
+};
+
+/** Loads what a score needs, before it is played. */
 export function makeSounds(api: alphaTab.AlphaTabApi) {
     const others = bytesIn('soundfont');
-    const piano = bytesIn('piano');
-    const loaded = new Set<number>();
+    /** The recordings that alphaTab has now, by the number of the instrument. */
+    const loaded = new Map<number, { file: string; recordings: Set<number> }>();
     api.loadSoundFont(others, false);
-    return (score: alphaTab.model.Score) => {
-        const missing = recordingsFor(piano, pianoNotes(score, api.settings)).filter(i => !loaded.has(i));
-        if (!missing.length) return;
-        for (const i of missing) loaded.add(i);
+    return (score: alphaTab.model.Score, isUkulele: boolean) => {
+        let isMissing = false;
+        for (const [program, played] of playedNotes(score, api.settings)) {
+            const file = files[program]?.(isUkulele);
+            if (!file) continue;
+            if (loaded.get(program)?.file !== file) loaded.set(program, { file, recordings: new Set() });
+            const { recordings } = loaded.get(program)!;
+            for (const i of recordingsFor(bytesIn(file), played)) {
+                isMissing ||= !recordings.has(i);
+                recordings.add(i);
+            }
+        }
+        if (!isMissing) return;
         api.loadSoundFont(others, false);
-        // alphaTab takes the last sound for an instrument, so the better piano comes second.
-        api.loadSoundFont(withOnly(piano, loaded), true);
+        // alphaTab takes the last sound for an instrument, so the better ones come after it.
+        for (const { file, recordings } of loaded.values()) if (recordings.size) api.loadSoundFont(withOnly(bytesIn(file), recordings), true);
     };
 }
 

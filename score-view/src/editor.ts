@@ -7,6 +7,7 @@ import { placeAllNames } from './chords';
 import { Correction, isSame, type NoteInfo, type Place, type Slot, type SlotPlace, type StaffPlace } from './correct';
 import { isLyric, syllablesIn, type Word, wordText } from './lyrics';
 import type { LookState, ToView } from './messages';
+import { readInstrument } from './musicxml';
 import { type ChordName, nameKinds, nameText, noChord, toneText, type Tone } from './names';
 import { $, closest, send } from './page';
 import { findOnPhoto, PhotoView, type Picture, type Region } from './photo';
@@ -47,6 +48,7 @@ let turns: (number | null)[] = [];
 let problems = new Map<number, string>();
 let region: Region | null = null;
 let isWide = false;
+let isUkulele = false;
 /** The photo that was asked for last, with its picture once it has arrived. Only one is kept, because they are large. */
 let photo: { page: number; picture: Picture | null } | null = null;
 /** Where each note was drawn, before shrinking. */
@@ -75,6 +77,7 @@ export function openEditor(message: Extract<ToView, { type: 'correct' }>) {
     applyLook(settings, message.look.shown);
     api.updateSettings();
     score = new Correction(message.xml);
+    isUkulele = readInstrument(message.xml) === 'ukulele';
     turns = message.turns;
     // As in the player, the chosen tempo is for the start of the piece, and later changes follow it.
     suggested = score.suggestedTempo(message.mark);
@@ -132,7 +135,7 @@ function refresh() {
     for (const { bars } of model.tracks.flatMap(t => t.staves)) {
         for (const b of bars) if (b.barLineRight === alphaTab.model.BarLineStyle.Automatic) b.barLineRight = alphaTab.model.BarLineStyle.Regular;
     }
-    loadSounds(model);
+    loadSounds(model, isUkulele);
     api.renderScore(model, model.tracks.map(t => t.index));
     showTools();
     showPhotoArea();

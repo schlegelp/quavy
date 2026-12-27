@@ -38,6 +38,18 @@ export const credits: { title: string; items: Credit[] }[] = [
                 url: 'https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html',
                 licence: 'YDP Grand Piano'
             },
+            {
+                name: 'Spanish classical guitar and Ukulele',
+                text: 'The nylon guitar by Roberto and the ukulele by Mateusz Dąbrowski, both for the FreePats project. Free for any use (CC0).',
+                url: 'https://freepats.zenvoid.org/Guitar/acoustic-guitar.html',
+                licence: 'Spanish classical guitar and Ukulele'
+            },
+            {
+                name: 'FSS Steel-String Acoustic Guitar',
+                text: 'The steel guitar. Recorded by Gary Campion of FlameStudios, and made into an instrument by Roberto for the FreePats project. Licensed under GPL 3.0 or later. Shortened and evened out for this app.',
+                url: 'https://freepats.zenvoid.org/Guitar/steel-acoustic-guitar.html',
+                licence: 'FSS Steel-String Acoustic Guitar'
+            },
             { name: 'Sonivox', text: 'All other sounds, by Sonic Network, licensed under Apache 2.0.', url: 'https://android.googlesource.com/platform/external/sonivox', licence: 'Sonivox' }
         ]
     },

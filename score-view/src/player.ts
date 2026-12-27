@@ -381,11 +381,11 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         hideNameRests(score, named);
         setInstrument(score, instrument, playSettings.staves);
         if (state.strumming) setStrumming(score);
-        // Strummed on steel, the chords stand out from the piano.
-        const strings = playSettings.strings ?? (state.strumming ? 'steel' : 'nylon');
+        // Strummed on steel, the chords stand out from the piano. A ukulele always has nylon strings.
+        const strings = instrument === 'ukulele' ? 'nylon' : (playSettings.strings ?? (state.strumming ? 'steel' : 'nylon'));
         if (hasStrings(instrument)) setStringSound(score, strings, !!state.strumming);
         showStrings(strings);
-        $('strings-option').hidden = !hasStrings(instrument);
+        $('strings-option').hidden = instrument !== 'guitar';
         $('melody-option').hidden = !state.strumming;
         document.body.classList.toggle('strummed', !!state.strumming);
         $('change-chords').hidden = !state.strumming;
@@ -423,7 +423,7 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         startAt = start;
         applyDisplaySettings();
         api.updateSettings();
-        loadSounds(score);
+        loadSounds(score, instrument === 'ukulele');
         // Show every part: piano files sometimes store the hands as two parts.
         api.renderScore(score, score.tracks.map(t => t.index));
         if (isPanelOpen()) showChords();
@@ -902,6 +902,7 @@ const showStrings = makeChoice<Strings>('strings', strings => {
     if (!api.score) return;
     state.settings.strings = strings;
     setStringSound(api.score, strings, !!state.strumming);
+    loadSounds(api.score, false);
     // Loading the notes again must not change the place.
     startAt = clock.tick;
     api.loadMidiForScore();

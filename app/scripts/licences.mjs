@@ -14,6 +14,7 @@ const modules = join(root, 'node_modules');
 const opencv = join(root, 'engine/build/src/opencv-5.1.0');
 const onnx = join(root, 'engine/build/src/onnxruntime-osx-arm64-1.28.0');
 const alphaTab = join(modules, '@coderline/alphatab');
+const sounds = join(root, 'score-view/sounds/licences');
 
 const apache = read(join(opencv, 'LICENSE'));
 const reactNative = read(join(modules, 'react-native/LICENSE'));
@@ -28,7 +29,9 @@ const found = [
     ['alphaTab', 'MPL-2.0', read(join(alphaTab, 'LICENSE'))],
     ['TinySoundFont and SFZero', 'MIT', text('tinysoundfont')],
     ['Bravura', 'OFL-1.1', read(join(alphaTab, 'dist/font/Bravura-OFL.txt'))],
-    ['YDP Grand Piano', 'CC BY 3.0', read(join(root, 'score-view/sounds/LICENSE'))],
+    ['YDP Grand Piano', 'CC BY 3.0', read(join(sounds, 'piano.txt'))],
+    ['Spanish classical guitar and Ukulele', 'CC0-1.0', read(join(sounds, 'nylon-and-ukulele.txt'))],
+    ['FSS Steel-String Acoustic Guitar', 'GPL-3.0', read(join(sounds, 'steel.txt'))],
     ['Sonivox', 'Apache-2.0', `${read(join(alphaTab, 'dist/soundfont/LICENSE'))}\n\n${apache}`],
     ['OpenCV', 'Apache-2.0', `${read(join(opencv, 'COPYRIGHT'))}\n\n${apache}`],
     ['Carotene', 'BSD-3-Clause', text('carotene'), 'android'],

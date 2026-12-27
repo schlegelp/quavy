@@ -19,7 +19,7 @@ interface Properties {
 
 export const instruments: Record<StringInstrument, Properties> = {
     guitar: { name: 'Guitar', tuning: [64, 59, 55, 50, 45, 40], octaves: -1, program: 24 },
-    // The fourth string is higher than the third. There is no ukulele among the usual sounds.
+    // The fourth string is higher than the third. There is no ukulele among the usual sounds, see sounds.ts.
     ukulele: { name: 'Ukulele', tuning: [69, 64, 60, 67], octaves: 0, program: 24 }
 };
 

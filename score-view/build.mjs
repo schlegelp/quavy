@@ -38,7 +38,7 @@ const base64 = async path => (await readFile(path)).toString('base64');
 const parts = {
     STYLE: await readFile(join(here, 'src/style.css'), 'utf8'),
     ALPHATAB: inline(await readFile(join(alphaTab, 'alphaTab.min.js'), 'utf8')),
-    PIANO: await base64(join(here, 'sounds/piano.sf3')),
+    ...Object.fromEntries(await Promise.all(['piano', 'nylon', 'steel', 'ukulele'].map(async name => [name.toUpperCase(), await base64(join(here, `sounds/${name}.sf3`))]))),
     SOUNDFONT: await base64(join(alphaTab, 'soundfont/sonivox.sf3')),
     FONT: await base64(join(alphaTab, 'font/Bravura.woff2')),
     FOLLOWER: inline(follower.outputFiles[0].text),

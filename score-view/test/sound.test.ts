@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import * as alphaTab from '@coderline/alphatab';
 import { describe, expect, it } from 'vitest';
-import { pianoNotes, recordingsFor, volumeFor, withOnly } from '../src/sounds';
+import { playedNotes, recordingsFor, volumeFor, withOnly } from '../src/sounds';
 import { readMusicXml } from '../src/musicxml';
 
 const { DynamicValue } = alphaTab.model;
@@ -44,7 +44,7 @@ describe('the piano', () => {
         for (let key = 21; key <= 108; key++) for (const velocity of [1, 31, 80, 81, 95, 104, 105, 127]) expect(recordingsFor(file, [{ key, velocity }]), `${key} ${velocity}`).toHaveLength(1);
     });
     it('is needed only in part', () => {
-        const used = (name: string) => recordingsFor(file, pianoNotes(load(name), new alphaTab.Settings())).length;
+        const used = (name: string) => recordingsFor(file, playedNotes(load(name), new alphaTab.Settings()).get(0)!).length;
         expect(used('fur-elise')).toBeGreaterThan(10);
         expect(used('fur-elise')).toBeLessThanOrEqual(30);
         expect(used('minuet')).toBeLessThanOrEqual(20);
@@ -62,6 +62,17 @@ describe('the piano', () => {
         expect([after[3], after[40]]).toEqual([before[3], before[40]]);
     });
     it('has an even length of sounds, because alphaTab does not skip the byte after an odd one', () => {
+        expect(file.readUInt32LE(file.indexOf('smpl') + 4) % 2).toBe(0);
+    });
+});
+
+describe.each([['nylon', 24], ['steel', 25], ['ukulele', 24]])('the sound of %s', (name, program) => {
+    const file = readFileSync(`sounds/${name}.sf3`);
+    it('has one recording for each key, however hard it is played', () => {
+        for (let key = 0; key <= 127; key++) for (const velocity of [1, 95, 127]) expect(recordingsFor(file, [{ key, velocity }]), `${key}`).toHaveLength(1);
+    });
+    it('is for the right instrument', () => {
+        expect(file.readUInt16LE(file.indexOf('phdr') + 8 + 20)).toBe(program);
         expect(file.readUInt32LE(file.indexOf('smpl') + 4) % 2).toBe(0);
     });
 });

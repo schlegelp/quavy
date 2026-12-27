@@ -81,7 +81,7 @@ Behaviour in all of them:
 
 - Scrolling follows the audio clock, so sight and sound stay together.
 - Repeats are written out in playing order, so the view never jumps back. They can also be skipped, for one piece or as the default for all: then each passage comes once, with its last ending. A D.C. or D.S. that leads to a Fine or Coda is still followed. The bars have their printed numbers, with "2nd time" in a repeat.
-- **Sounds:** alphaTab's synthesizer plays recordings. The piano is a Yamaha grand ([where it comes from](score-view/sounds/README.md)); guitars, clicks and all others are from the small file that comes with alphaTab. Unpacking recordings takes most of the time, so only those that a piece needs are loaded.
+- **Sounds:** alphaTab's synthesizer plays recordings. Piano, nylon guitar, steel guitar and ukulele are recordings of real instruments ([where they come from](score-view/sounds/README.md)); clicks and all others are from the small file that comes with alphaTab. Unpacking recordings takes most of the time, so only those that a piece needs are loaded.
 - **Volume:** goes by the loudest marking of a piece, so that one marked *pp* throughout can be heard on a phone, and a loud one is not distorted.
 - Controls: tempo, note size, count-in, metronome, sound on or off, looping a section. A tap pauses. The screen stays on.
 - homr does not read tempo markings, so the user sets the tempo once and the app remembers it.
@@ -205,7 +205,7 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 
 | Step | State |
 |---|---|
-| Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. The lists show an icon for it. The user can choose nylon or steel strings. There is no ukulele sound, so it uses those of a guitar |
+| Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. The lists show an icon for it. For a guitar, the user can choose nylon or steel strings |
 | Tablature worked out from the notes, shown below them or alone | Built. Positions printed in an imported file are kept |
 | Arranging piano music for guitar or ukulele, and guitar music for ukulele, as a new piece | First version built: melody and bass, as full as one hand can hold, or chords to strum, in the original or an easier key. See [below](#arranging-piano-music-for-guitar-and-ukulele-status-on-25-december-2026) |
 | Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on 60 clean or drawn pages, some altered to look like photos |
