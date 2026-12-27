@@ -116,7 +116,7 @@ export class Ear {
         this.history.push(now);
         if (this.history.length > 3) this.history.shift();
         const rise = now.map((v, b) => Math.max(0, v - before[b]));
-        return { now, rise, clarity: Math.min(1, Math.sqrt(dot(rise, rise)) / (0.35 * Math.sqrt(BANDS) * 0.6)) };
+        return { now, rise, clarity: Math.min(1, Math.sqrt(dot(rise, rise)) / (0.35 * Math.sqrt(now.length) * 0.6)) };
     }
 
     /** Keeps only every few samples, after removing the high tones that would disturb the result. */

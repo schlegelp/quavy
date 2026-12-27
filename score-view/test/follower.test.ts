@@ -217,7 +217,7 @@ describe('notes to listen for', () => {
         const wide = (kind: string, fifths: string[]) => fifths.map((n, i) => `<note>${i ? '<chord/>' : ''}<pitch><step>${n}</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>`).join('') + kind;
         const time = '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>';
         const rest = '<note><rest measure="yes"/><duration>4</duration></note>';
-        const source = `<score-partwise><part-list><score-part id="P1"><part-name/></score-part></part-list><part id="P1">${[time + wide('', ['A', 'C', 'E', 'G']), wide('', ['C', 'E', 'G']), rest].map((b, i) => `<measure number="${i + 1}">${b}</measure>`).join('')}</part></score-partwise>`;
+        const source = scoreOf([time + wide('', ['A', 'C', 'E', 'G']), wide('', ['C', 'E', 'G']), rest]);
         const strumming = { pattern: 'folk' as const, chords: [{ bar: 0, at: 0, chord: { root: 9, kind: 'minor-seventh' as const } }, { bar: 1, at: 0, chord: { root: 0, kind: 'major' as const } }, { bar: 2, at: 0, chord: null }] };
         const { xml, order } = unfold(arrange(source, 'guitar', 'strum', 0, '', strumming).xml);
         const score = load(xml);

@@ -8,7 +8,7 @@ import { Correction, isSame, type NoteInfo, type Place, type Slot, type SlotPlac
 import { isLyric, syllablesIn, type Word, wordText } from './lyrics';
 import type { LookState, ToView } from './messages';
 import { type ChordName, nameKinds, nameText, noChord, toneText, type Tone } from './names';
-import { $, send } from './page';
+import { $, closest, send } from './page';
 import { findOnPhoto, PhotoView, type Picture, type Region } from './photo';
 
 const stage = $('e-stage');
@@ -334,9 +334,6 @@ function columnOf(at: number, all: typeof columns): number | null {
     const [a, b] = [all[next - 1], all[next]];
     return !a || b.at === at ? b.x : a.x + ((b.x - a.x) * (at - a.at)) / (b.at - a.at);
 }
-
-/** The first of those with the smallest distance. */
-const closest = <T>(all: T[], distance: (item: T) => number): T | undefined => (all.length ? all.reduce((a, b) => (distance(b) < distance(a) ? b : a)) : undefined);
 
 function timeNear(x: number, all: typeof columns): number {
     return closest(times, at => Math.abs((columnOf(at, all) ?? 0) - x))!;

@@ -48,7 +48,7 @@ export const waitTuning = {
     below: 0.8,
     foreign: 0.47,
     /** The cost of any key, and how much more an unexpected one costs. */
-    sparse: 0.0737,
+    sparse: 3 * 0.0737,
     unexpected: 3,
     rounds: 30,
     /** A key can be struck again once it has fallen to this share. */
@@ -197,7 +197,7 @@ export class Waiter {
         const { patterns } = this;
         // The neighbours cost no more than the expected keys, so that they are not taken for them.
         const cheap = new Set(this.midisAt(this.index).flatMap(m => [-2, -1, 0, 1, 2].map(d => m + d - LOW)));
-        const costs = patterns.map(({ size }, i) => size + 3 * sparse * (cheap.has(i % COUNT) ? 1 : unexpected));
+        const costs = patterns.map(({ size }, i) => size + sparse * (cheap.has(i % COUNT) ? 1 : unexpected));
         const shares = new Float32Array(patterns.length).fill(sound.reduce((sum, v) => sum + v, 0) / patterns.length);
         const ratio = new Float32Array(sound.length);
         // This is nearly all of the work, so it has plain loops.

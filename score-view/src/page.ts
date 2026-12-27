@@ -8,6 +8,9 @@ export const scriptUrl = (script: string) => URL.createObjectURL(new Blob([scrip
 /** Only iPhones have this. It tells them what the page uses sound for. */
 export const audioSession = (navigator as { audioSession?: { type: string } }).audioSession;
 
+/** The first of those with the smallest distance. */
+export const closest = <T>(all: T[], distance: (item: T) => number): T | undefined => (all.length ? all.reduce((a, b) => (distance(b) < distance(a) ? b : a)) : undefined);
+
 export function send(message: FromView) {
     const app = (window as { ReactNativeWebView?: { postMessage(text: string): void } }).ReactNativeWebView;
     if (app) app.postMessage(JSON.stringify(message));
