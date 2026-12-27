@@ -30,10 +30,7 @@ export async function importFiles(): Promise<void> {
     if (picked.canceled) return;
     const pdfs = engine ? picked.assets.filter(isPdf) : [];
     // At once: while the other files are being read, the user may open another screen.
-    if (pdfs.length === 1) {
-        if (await remindToScan()) router.push({ pathname: '/scan', params: { pdf: forRouter(pdfs[0].uri) } });
-        else storage.removePicked(pdfs[0].uri);
-    }
+    if (pdfs.length === 1) await startScan(pdfs[0].uri);
     await openFiles(
         picked.assets.filter(file => !pdfs.includes(file)),
         'Could not import',
@@ -44,15 +41,14 @@ export async function importFiles(): Promise<void> {
     await tell('Could not import', 'Please choose one PDF at a time.');
 }
 
-const remindToScan = () => remind('scan', 'Before you scan', 'Please only scan music that you are allowed to copy.');
-
-/** Opens the screen for scanning a new piece. */
-export async function startScan(): Promise<void> {
-    if (await remindToScan()) router.push('/scan');
+/** Opens the screen for scanning a new piece, from a PDF if the user has chosen one. */
+export async function startScan(pdf?: string): Promise<void> {
+    if (await remind('scan')) router.push(pdf ? { pathname: '/scan', params: { pdf: forRouter(pdf) } } : '/scan');
+    else if (pdf) storage.removePicked(pdf);
 }
 
 export async function sharePiece(piece: Piece): Promise<void> {
-    if (!(await remind('share', 'Before you share', 'Please only share music that you are allowed to pass on.'))) return;
+    if (!(await remind('share'))) return;
     try {
         await shareFile(fileNameFor(piece.title), await readScoreFile(piece.id), 'application/vnd.recordare.musicxml');
     } catch (error) {

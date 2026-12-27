@@ -3,15 +3,19 @@ import { ask } from './dialogs';
 import { storage } from './storage';
 
 /**
- * The files that say which of them the user has agreed to. The one for scanning is not part of a copy of
+ * "seen" is the file that says that the user has agreed. The one for scanning is not part of a copy of
  * the library, because older versions of the app refuse copies with files that they don't know.
  */
-const remindersSeen = { share: 'share-reminder-seen', scan: 'scan-reminder-seen' };
+export const reminders = {
+    share: { seen: 'share-reminder-seen', title: 'Before you share', request: 'Please only share music that you are allowed to pass on.' },
+    scan: { seen: 'scan-reminder-seen', title: 'Before you scan', request: 'Please only scan music that you are allowed to copy.' }
+};
 
 /** Returns whether to go on. */
-export async function remind(of: keyof typeof remindersSeen, title: string, request: string): Promise<boolean> {
-    if (await storage.read(remindersSeen[of])) return true;
+export async function remind(of: keyof typeof reminders): Promise<boolean> {
+    const { seen, title, request } = reminders[of];
+    if (await storage.read(seen)) return true;
     const agreed = await ask(title, `Much sheet music is protected by copyright. ${request}`, 'Continue');
-    if (agreed) storage.write(remindersSeen[of], 'yes');
+    if (agreed) storage.write(seen, 'yes');
     return agreed;
 }

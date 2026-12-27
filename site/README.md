@@ -10,4 +10,6 @@ python3 -m http.server
 
 **Pictures.** All screens are from the app itself. `strip.webp` and `april.webp` are scores in ribbon layout, and `main.js` knows where their notes are. `photo.webp` is a computer-made picture of a page, and `read.webp` shows what the engine read from it.
 
+The icon is a copy of [the app's](../app/assets/icon/icon.svg). Its shape is also in `index.html`, where it can change colours.
+
 **Fonts.** [Gabarito](https://github.com/naipefoundry/gabarito) and [Instrument Sans](https://github.com/Instrument/instrument-sans), both under the SIL Open Font License. The licences are next to the files.

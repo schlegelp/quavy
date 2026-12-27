@@ -7,6 +7,7 @@ import { addLists, listAll, piecesIn, removeCollection } from './collections';
 import { messageOf, tell } from './dialogs';
 import { addFolders, allPieces, type Details, findPiece, loadLibrary, type Piece, removePiece } from './library';
 import { readWaiting } from './reader';
+import { reminders } from './reminders';
 import { choosePlaysRepeats } from './repeats';
 import { storage } from './storage';
 import { createStore } from './store';
@@ -119,7 +120,8 @@ function takeSettings() {
     if (look && (look === 'auto' || look in looks)) chooseLook(look as LookChoice);
     const repeats = incoming('repeats');
     if (repeats) choosePlaysRepeats(repeats !== 'skip');
-    if (incoming('share-reminder-seen')) storage.write('share-reminder-seen', 'yes');
+    const { seen } = reminders.share;
+    if (incoming(seen)) storage.write(seen, 'yes');
 }
 
 // ------------------------------------------------ Details from elsewhere
