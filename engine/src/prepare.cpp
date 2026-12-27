@@ -246,8 +246,8 @@ cv::Mat scaleToModelWidth(const cv::Mat& image) {
 namespace {
 
 /** How many points of a picture are on long thin dark lines that go down. The lines may be bent or tilted a little. */
-int64_t countLongLines(const cv::Mat& grey) {
-    constexpr int smooth = 16, widest = 7, faintest = 8, shortest = 100;
+int countLongLines(const cv::Mat& grey) {
+    constexpr int smooth = 16, widest = 11, faintest = 8, shortest = 100;
     cv::Mat flat, thin;
     // Makes faint lines stand out from the grain of the photo.
     cv::blur(grey, flat, {1, smooth});
@@ -275,14 +275,24 @@ int64_t countLongLines(const cv::Mat& grey) {
 }  // namespace
 
 bool isSideways(const cv::Mat& photo) {
-    cv::Mat grey, small, turned;
-    cv::cvtColor(photo, grey, cv::COLOR_BGR2GRAY);
-    const double scale = 1200.0 / std::max(grey.cols, grey.rows);
-    cv::resize(grey, small, {}, scale, scale, cv::INTER_AREA);
-    cv::transpose(small, turned);
+    const auto shrink = [](const cv::Mat& image) {
+        cv::Mat small;
+        const double scale = 1200.0 / std::max(image.cols, image.rows);
+        cv::resize(image, small, {}, scale, scale, cv::INTER_AREA);
+        return small;
+    };
+    // Without the table, because wood has long thin lines too.
+    cv::Point origin;
+    cv::Mat grey, turned;
+    cv::cvtColor(cropToPaper(shrink(photo), origin), grey, cv::COLOR_BGR2GRAY);
+    grey = shrink(grey);
+    cv::transpose(grey, turned);
+    const int down = countLongLines(grey), across = countLongLines(turned);
     // Staff lines are by far the most common long thin lines on a page of music.
     // Covers have about as many in both directions, and should stay as they are.
-    return countLongLines(small) > 2 * countLongLines(turned);
+    // If there are hardly any, a fold in the paper would decide.
+    constexpr int fewest = 500;
+    return down >= fewest && down > 2 * across;
 }
 
 cv::Mat removeFaintMarks(const cv::Mat& photo) {
