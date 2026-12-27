@@ -8,7 +8,7 @@
  * it keeps a probability for every place and tempo (a hidden Markov model).
  */
 import { centred, dot, Ear, LOWEST, type Moment } from './ear';
-import { bestStretch, CELL, cellAt, type Heard, paceOf, type Piece } from './follower';
+import { bestStretch, CELL, cellAt, type Heard, isRepeatBetween, Marker, paceOf, type Piece } from './follower';
 
 /** Tuned on recordings; see the "Following" part of the plan. */
 export const strumTuning = {
@@ -47,8 +47,9 @@ export const strumTuning = {
     /** Another place must be this many times as likely, for this many seconds. */
     convince: 3,
     patience: 1.4,
-    /** The marker moves up to this many times as fast as the music. */
-    catchUp: 4,
+    /** The same for a leap back. */
+    convinceBack: 100,
+    patienceBack: 3,
     /** A sound this clear is taken for a strum. */
     heard: 0.35,
     /** The first strum has to be this much like the first chord. Otherwise it is a noise, unless this many follow. */
@@ -107,13 +108,15 @@ export class ChordFollower {
     private tempo = USUAL;
     /** For how many moments another place has been better. */
     private doubt = 0;
-    /** Where the marker is, in ticks. */
-    private shown = 0;
+    /** The most likely place, in ticks. */
+    private place = 0;
+    private readonly marker: Marker;
 
     constructor(piece: Piece, rate: number) {
         const { bars, end } = piece;
         const { chords, beats } = piece.strummed!;
         this.ear = new Ear(rate);
+        this.marker = new Marker(this.ear.frame);
         this.cells = Math.ceil(end / CELL) + 1;
         this.pace = paceOf(piece, this.cells);
         const ticksPerSecond = (piece.tempos[0].tempo / 60) * 960;
@@ -168,7 +171,9 @@ export class ChordFollower {
         const cell = cellAt(tick, this.cells);
         const next = this.chordAt.findIndex((index, c) => c >= cell && index >= 0);
         this.start = next < 0 ? cell : next;
-        this.shown = this.start * CELL;
+        this.place = this.start * CELL;
+        this.marker.putAt(this.place);
+        this.doubt = 0;
         this.hasBegun = false;
         this.lastStrum = this.lastSilence = 0;
         this.gaps = [];
@@ -199,7 +204,7 @@ export class ChordFollower {
     private step(moment: Moment): Heard {
         const { chord, beat, usual, high, blur, heard, alike, enough, alone } = strumTuning;
         const { now, clarity } = this.ear.compare(moment);
-        if (this.hasBegun && this.chordAt[Math.round(this.shown / CELL)] < 0) this.lastSilence = this.ear.frames;
+        if (this.hasBegun && this.chordAt[Math.round(this.place / CELL)] < 0) this.lastSilence = this.ear.frames;
         const isOverdue = this.countStrums(clarity > heard);
 
         const mix = new Float32Array(12);
@@ -216,7 +221,7 @@ export class ChordFollower {
             // Until something like the first chord stands out from the room, nobody plays yet.
             const first = this.shapes[this.chordAt[this.start]];
             const isStrum = this.lastStrum > 0 && !isAlone && moment.loudest > moment.room && (this.gaps.length >= enough || (!!first && dot(sound, first) > alike));
-            if (!isStrum) return { tick: this.shown, ticksPerSecond: 0, certainty: 1 };
+            if (!isStrum) return { tick: this.place, ticksPerSecond: 0, certainty: 1 };
             this.begin();
         }
 
@@ -252,7 +257,7 @@ export class ChordFollower {
 
     /** The moments in a quarter note where the marker is. */
     private inBeat(): number {
-        return BEAT / (this.speeds[USUAL] * this.pace[Math.round(this.shown / CELL)]);
+        return BEAT / (this.speeds[USUAL] * this.pace[Math.round(this.place / CELL)]);
     }
 
     /** Whether nothing had to be strummed since the last strum. The marker can be a little late, so a short time does not count. */
@@ -331,15 +336,17 @@ export class ChordFollower {
 
     /** The most likely place near the marker. "sums" has the probability of all cells before each one. */
     private best(sums: Float64Array): Heard {
-        const { convince, patience, catchUp } = strumTuning;
+        const { convince, patience, convinceBack, patienceBack } = strumTuning;
         const { cells, rows, speeds } = this;
         const { frame } = this.ear;
         const bestIn = (from: number, to: number) => bestStretch(sums, BEAT, from, to);
-        const here = Math.round(this.shown / CELL);
+        const here = Math.round(this.place / CELL);
         const anywhere = bestIn(0, cells);
         let found = bestIn(here - 2 * BEAT, here + 4 * BEAT);
-        this.doubt = anywhere.certainty > convince * found.certainty ? this.doubt + 1 : 0;
-        const isElsewhere = this.doubt * frame > patience;
+        const isBack = anywhere.at < found.at;
+        this.doubt = anywhere.certainty > (isBack ? convinceBack : convince) * found.certainty ? this.doubt + 1 : 0;
+        const isElsewhere = this.doubt * frame > (isBack ? patienceBack : patience);
+        const isLeap = isElsewhere && (isBack || isRepeatBetween(this.skips, found.at, anywhere.at));
         if (isElsewhere) {
             this.doubt = 0;
             found = anywhere;
@@ -358,9 +365,10 @@ export class ChordFollower {
             }
         }
         if (moving > 1e-6) this.tempo = Math.round(tempo / moving);
-        const goal = found.certainty > 1e-9 ? (place / found.certainty) * CELL : this.shown;
-        const most = catchUp * speeds[USUAL] * this.pace[here] * CELL;
-        this.shown = isElsewhere ? goal : Math.max(this.shown - most, Math.min(this.shown + most, goal));
-        return { tick: this.shown, ticksPerSecond: ((speed / (found.certainty || 1)) * CELL) / frame, certainty: Math.max(0, found.certainty) };
+        const certainty = Math.max(0, found.certainty);
+        if (certainty > 1e-9) this.place = (place / certainty) * CELL;
+        if (isLeap) this.marker.putAt(this.place);
+        const usual = (speeds[USUAL] * this.pace[here] * CELL) / frame;
+        return this.marker.glide({ tick: this.place, ticksPerSecond: ((speed / (certainty || 1)) * CELL) / frame, certainty }, usual);
     }
 }

@@ -5,8 +5,8 @@ import { ChordFollower } from '../src/chord-follower';
 import { Follower, type Piece } from '../src/follower';
 import { pieceOf } from '../src/piece';
 import { unfold } from '../src/unfold';
+import { type Played, RATE, soundOf } from './sounds';
 
-const RATE = 24000;
 const melody = [60, 64, 67, 72, 71, 67, 62, 65, 69, 74, 72, 69, 64, 67, 71, 76, 74, 71, 65, 69, 72, 77, 76, 72, 67, 71, 74, 79, 77, 74, 72, 60];
 const bass = [48, 43, 50, 45, 52, 47, 53, 48];
 /** Eight bars of four quarter notes, with one bass note per bar. */
@@ -21,48 +21,11 @@ const piece: Piece = {
     tempos: [{ from: 0, tempo: 100 }]
 };
 
-interface Played {
-    midi: number;
-    at: number;
-    /** 1 is normal. */
-    loud?: number;
-    /** Released after a quarter of a second. */
-    short?: boolean;
-    /** The string is not stopped, and sounds for some seconds. */
-    rings?: boolean;
-}
-
 /** Plays the notes from one moment on, each at its place in time. */
 function play(from: number, to: number, start: number, tempo: number, hands = [0, 1]): Played[] {
     return piece.notes
         .filter(n => hands.includes(n.hand) && n.start >= from && n.start < to)
         .map(n => ({ midi: n.midi, at: start + ((n.start - from) / 960) * (60 / tempo) }));
-}
-
-/** Sound of these notes, with quiet noise. "bumps" are knocks at these moments, such as from a chair. */
-function soundOf(played: Played[], seconds: number, bumps: number[] = []): Float32Array {
-    const sound = new Float32Array(Math.round(seconds * RATE));
-    let seed = 1;
-    for (let i = 0; i < sound.length; i++) {
-        seed = (seed * 16807) % 2147483647;
-        sound[i] = (seed / 2147483647 - 0.5) * 0.0005;
-    }
-    for (const at of bumps) {
-        for (let i = 0; i < RATE / 4; i++) {
-            seed = (seed * 16807) % 2147483647;
-            sound[Math.round(at * RATE) + i] += 0.05 * (seed / 2147483647 - 0.5) * Math.exp((-20 * i) / RATE);
-        }
-    }
-    for (const { midi, at, loud = 1, short, rings } of played) {
-        const first = Math.round(at * RATE);
-        for (let i = 0; i < (rings ? 4 : 1) * RATE && first + i < sound.length; i++) {
-            const t = i / RATE;
-            let wave = 0;
-            for (let h = 1; h <= 6; h++) wave += Math.sin(2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) * h * t) / h;
-            sound[first + i] += 0.05 * loud * wave * Math.exp((rings ? -0.8 : -3) * t - (short ? Math.max(0, t - 0.25) * 40 : 0)) * Math.min(1, t * 200);
-        }
-    }
-    return sound;
 }
 
 /** The place heard at each of these moments, in quarter notes. */
@@ -93,7 +56,7 @@ describe('following', () => {
     });
     it('finds the place after going back two bars', () => {
         const played = [...play(0, 15360, 1, 100), ...play(7680, 1e9, 11.5, 100)];
-        near(follow(played, [10, 14.5]), [15, 13]);
+        near(follow(played, [10, 15.5]), [15, 14.7]);
     });
     it('follows one hand alone', () => near(follow(play(0, 1e9, 1, 100, [0]), [7, 13]), [10, 20]));
     it('stays in place when loud playing follows a soft beginning', () => {
@@ -124,6 +87,11 @@ describe('following', () => {
         const played = [...play(0, 9600, 1, 100), ...play(7680, 1e9, 7.3, 100)];
         expect(largestStep(follow(played, everyTenth(1.5, 20)))).toBeLessThan(1);
         near(follow(played, [13, 17]), [17.5, 24.2]);
+    });
+    it('catches up without a leap when two bars are left out', () => {
+        const played = [...play(0, 7680, 1, 100), ...play(15360, 1e9, 5.8, 100)];
+        expect(largestStep(follow(played, everyTenth(1.5, 15)))).toBeLessThan(1);
+        near(follow(played, [13]), [28]);
     });
     it('does not run ahead when there are noises during a pause', () => {
         const played = [...play(0, 7680, 1, 100), ...play(7680, 1e9, 12, 100)];

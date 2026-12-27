@@ -5,8 +5,8 @@
  * (a hidden Markov model). Each new bit of sound makes the places that would
  * sound like it more likely. The player can wait anywhere, but the piece is
  * expected in order: a wrong note, a stumble or a noise in the room must not
- * move the score. Only when another place has fitted far better for some seconds
- * does it go there.
+ * move the score. Only when a place further back has fitted far better for some
+ * seconds does it leap there. It never leaps ahead, except over a repeat.
  */
 
 import { addTo, BANDS, centred, compress, dot, Ear, type Moment, shapeOfNote } from './ear';
@@ -70,17 +70,52 @@ export const tuning = {
     heard: 0.2,
     /** The marker moves on only after a sound that is this much like one of the notes around it. */
     alike: 0.3,
-    /** Another place must be this many times as likely, for this many seconds. */
+    /** A place further on must be this many times as likely, for this many seconds. The marker then hurries there. */
     convince: 150,
     patience: 2,
+    /** The same for a leap back. */
+    convinceBack: 1e5,
+    patienceBack: 3,
     /** Chance that a new sound is not from the piece at all. */
     noise: 0.12,
-    /** The marker moves up to this many times as fast as the music. */
-    catchUp: 4,
     /** Below the first, the sound fits nothing in the piece and does not count; from the second on it counts fully. */
     poor: 0.15,
     good: 0.5
 };
+
+/** For the marker of both followers. */
+export const markerTuning = {
+    /** It moves up to this many times as fast as the music. */
+    catchUp: 3,
+    /** If it is ahead by less than so many ticks, it waits there for the player, for up to so many seconds. */
+    ahead: 3840,
+    patience: 3
+};
+
+/** What the player sees. It catches up instead of leaping, and waits instead of twitching back. */
+export class Marker {
+    tick = 0;
+    /** For how many results it has been ahead of the player. */
+    private early = 0;
+
+    /** "frame" is the time between two results, in seconds. */
+    constructor(private readonly frame: number) {}
+
+    putAt(tick: number) {
+        this.tick = tick;
+        this.early = 0;
+    }
+
+    /** "usual" is how fast the music is expected to go here, in ticks per second. */
+    glide(heard: Heard, usual: number): Heard {
+        const { catchUp, ahead, patience } = markerTuning;
+        this.early = heard.tick < this.tick ? this.early + 1 : 0;
+        if (this.early && this.tick - heard.tick < ahead && this.early * this.frame < patience) return { ...heard, tick: this.tick, ticksPerSecond: 0 };
+        const most = catchUp * usual * this.frame;
+        this.tick = Math.max(this.tick - most, Math.min(this.tick + most, heard.tick));
+        return { ...heard, tick: this.tick };
+    }
+}
 
 /** The length of one place, in ticks. */
 export const CELL = 80;
@@ -119,8 +154,7 @@ export class Follower {
     private limit = Infinity;
     /** For how many results another place has been better. */
     private doubt = 0;
-    /** Where the marker is, in ticks. */
-    private shown = 0;
+    private readonly marker: Marker;
 
     /** Moments at which notes start, as cells, and what they should sound like. */
     private readonly events: number[];
@@ -147,6 +181,7 @@ export class Follower {
 
     constructor(piece: Piece, rate: number) {
         this.ear = new Ear(rate);
+        this.marker = new Marker(this.ear.frame);
         this.cells = Math.ceil(piece.end / CELL) + 1;
         const cellOf = (tick: number) => cellAt(tick, this.cells);
         this.barCells = [...new Set(piece.bars.map(cellOf))];
@@ -188,7 +223,8 @@ export class Follower {
     /** Expect the player at this place, for example after a tap on the screen. */
     goTo(tick: number) {
         this.start = this.place = cellAt(tick, this.cells);
-        this.shown = this.start * CELL;
+        this.marker.putAt(this.start * CELL);
+        this.doubt = 0;
         for (const row of this.rows) row.fill(0);
         // Just before the note, so that it still has to be heard.
         const waiting = Math.max(0, this.start - 1);
@@ -335,7 +371,8 @@ export class Follower {
         if ((clarity > tuning.heard && this.isExpected(riseShape)) || this.limit === Infinity) {
             this.limit = this.nextEvent[Math.round(this.place)] * CELL;
         }
-        return this.glide(heard.tick < this.limit ? heard : { ...heard, tick: this.limit, ticksPerSecond: 0 });
+        const usual = (this.speeds[this.speeds.length >> 1] * this.pace[Math.round(this.place)] * CELL) / frame;
+        return this.marker.glide(heard.tick < this.limit ? heard : { ...heard, tick: this.limit, ticksPerSecond: 0 }, usual);
     }
 
     /** How much a sound is like the most similar place of the piece. The search ends when that is "enough". */
@@ -353,13 +390,6 @@ export class Follower {
         const next = this.events.findIndex(cell => cell >= Math.round(this.place));
         const from = next < 0 ? this.events.length : next;
         return this.expected[0].struck.slice(Math.max(0, from - 2), from + 3).some(notes => notes && dot(rise, notes) > tuning.alike);
-    }
-
-    /** Lets the marker catch up instead of leaping, unless the player has gone to another place. */
-    private glide(heard: Heard): Heard {
-        const most = tuning.catchUp * this.speeds[this.speeds.length >> 1] * this.pace[Math.round(this.shown / CELL)] * CELL;
-        this.shown = Math.max(this.shown - most, Math.min(this.shown + most, heard.tick));
-        return { ...heard, tick: this.shown };
     }
 
     /** Moves every possibility on by one frame. */
@@ -431,6 +461,7 @@ export class Follower {
      */
     private best(): Heard {
         const { cells, rows } = this;
+        const { convince, patience, convinceBack, patienceBack } = tuning;
         const sum = new Float64Array(cells + 1);
         for (const row of rows) for (const cell of this.live) sum[cell + 1] += row[cell];
         for (let cell = 0; cell < cells; cell++) sum[cell + 1] += sum[cell];
@@ -440,8 +471,9 @@ export class Follower {
         let found = bestIn(0, cells - reach);
         const near = bestIn(Math.round(this.place) - 2 * reach, Math.round(this.place) + reach);
         const elsewhere = Math.abs(found.at - near.at) > reach;
-        this.doubt = elsewhere && found.certainty >= tuning.convince * near.certainty ? this.doubt + 1 : 0;
-        const isElsewhere = this.doubt * this.ear.frame >= tuning.patience;
+        const isBack = found.at < near.at;
+        this.doubt = elsewhere && found.certainty >= (isBack ? convinceBack : convince) * near.certainty ? this.doubt + 1 : 0;
+        const isElsewhere = this.doubt * this.ear.frame >= (isBack ? patienceBack : patience);
         if (isElsewhere) {
             this.doubt = 0;
             // The limit was for the old place.
@@ -462,9 +494,16 @@ export class Follower {
         }
         const scale = found.certainty || 1;
         this.place = place / scale;
-        if (isElsewhere) this.shown = this.place * CELL;
+        // Further on without a repeat between, the marker had only fallen behind, and catches up.
+        if (isElsewhere && (isBack || isRepeatBetween(this.skipCells, near.at, found.at))) this.marker.putAt(this.place * CELL);
         return { tick: this.place * CELL, ticksPerSecond: ((speed / scale) * CELL) / this.ear.frame, certainty: found.certainty };
     }
+}
+
+/** Whether the player may have come from one cell to the other by leaving out a repeat, some seconds ago. */
+export function isRepeatBetween(skips: { from: number; to: number }[], from: number, to: number): boolean {
+    const beat = 960 / CELL;
+    return skips.some(s => s.from >= from - 16 * beat && s.from <= from + 2 * beat && to >= s.to - 2 * beat && to <= s.to + 16 * beat);
 }
 
 /** The most likely stretch of this many cells that begins between two places. "sums" has the probability of all cells before each one. */
