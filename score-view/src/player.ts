@@ -101,8 +101,8 @@ function currentTick(now: number): number {
     const target = clock.running ? clock.tick + since * clock.perMs : clock.tick;
     const difference = target - clock.shown;
     const far = Math.abs(difference) > 960;
-    // The player went to another place: glide there, so that the eye can follow.
-    if (following && (far || difference < -240)) clock.shown += difference * Math.min(1, (now - lastFrame) / 120);
+    // The player went to another place, or on to the next notes to wait for: glide there, so that the eye can follow.
+    if (following && (far || difference < -240 || state.listener!.waits)) clock.shown += difference * Math.min(1, (now - lastFrame) / 120);
     // Large differences are real jumps (restart, new piece); small ones are drift.
     else if (far || !clock.running) clock.shown = target;
     else {
@@ -497,15 +497,16 @@ const isWaiting = () => !!state.settings.waits && !state.strumming;
 function showListening(score: alphaTab.model.Score) {
     followButton.querySelector('span')!.textContent = isWaiting() ? 'Wait for me' : 'Follow me';
     $('waits-option').hidden = !!state.strumming;
-    const staves = playedStaves(score);
+    const { instrument } = opened.score;
+    const staves = playedStaves(score, instrument);
     $('hand-option').hidden = !isWaiting() || staves.length < 2;
-    const names = opened.score.instrument === 'piano' && staves.length === 2 ? [0, 1].map(i => handName(i, 2, '')) : ['Upper staff', 'Lower staff'];
+    const names = instrument === 'piano' && staves.length === 2 ? [0, 1].map(i => handName(i, 2, '')) : ['Upper staff', 'Lower staff'];
     for (const [i, name] of names.entries()) $('hand').querySelectorAll('button')[i + 1].textContent = name;
 }
 
 function follow() {
     if (!api.score || !state.timeline || state.listener) return;
-    const practice = isWaiting() ? practiceOf(api.score, state.settings.hand) : null;
+    const practice = isWaiting() ? practiceOf(api.score, opened.score.instrument, state.settings.hand) : null;
     // People begin at the start of a bar when they play themselves, unless the score waits for them.
     const places = practice ? practice.steps.map(s => s.tick) : state.bars.map(b => b.start);
     const range = loopRange();
@@ -568,12 +569,14 @@ function endRound(tick: number): boolean {
 
 function stopFollowing() {
     if (!state.listener) return;
+    const { waits } = state.listener;
     state.listener.stop();
     state.listener = null;
     showStatus('');
     showMode();
     // The next start, in either way, goes on from here, or from the top after the end.
-    const atEnd = clock.tick >= state.bars.at(-1)!.end - 960;
+    // What was heard last is not quite exact.
+    const atEnd = clock.tick >= state.bars.at(-1)!.end - (waits ? 0 : 960);
     Object.assign(clock, { tick: atEnd ? 0 : clock.tick, running: false });
     api.tickPosition = clock.tick;
 }
@@ -763,7 +766,11 @@ $('chord-listen').addEventListener('click', playPause);
 $('chord-done').addEventListener('click', () => openPanel(false));
 playButton.addEventListener('click', playPause);
 followButton.addEventListener('click', follow);
-skipButton.addEventListener('click', () => state.listener?.goTo(state.listener.places.find(tick => tick > clock.tick) ?? state.bars.at(-1)!.end));
+skipButton.addEventListener('click', () => {
+    if (!state.listener) return;
+    clock.tick = state.listener.places.find(tick => tick > clock.tick) ?? state.bars.at(-1)!.end;
+    state.listener.goTo(clock.tick);
+});
 // Never listen while something else is on the screen.
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;

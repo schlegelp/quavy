@@ -462,7 +462,7 @@ The first version of all had 17.7 wrong leaps in ten minutes. "Sudden" is what a
 
 The strumming follower has the same calm marker since 27 December: sudden moves to a wrong place fell from 1.9 to 0.3 in ten minutes, and it is within one quarter note as often as before.
 
-**Waiting for the right notes** is for practising, and is chosen in the player's settings ("When I play: Wait for me"). The marker stands at the next notes until they are played. Wrong notes don't move it, and no note can be left out. It can wait for one hand only. "Skip" passes over a note, dragging the score goes to any beat, and a loop starts again by itself. If a piano accompanies a singer, only the piano counts. Grace notes and the ends of ties are not waited for. It is not offered for chords to strum.
+**Waiting for the right notes** is for practising, and is chosen in the player's settings ("When I play: Wait for me"). The marker stands at the next notes until they are played. Wrong notes don't move it, and no note can be left out. It can wait for one hand only. "Skip" passes over a note, dragging the score goes to any beat, and a loop starts again by itself. If a piano accompanies a singer, only the piano counts, as far as the file tells them apart. Grace notes and the ends of ties are not waited for. It is not offered for chords to strum.
 
 How it works ([waiter.ts](score-view/src/waiter.ts)): it takes the sound that is new, and works out which keys could have made it. A key counts if it stands out from its neighbours, and a step is done when all of its keys were struck within 1.5 seconds. So chords can be broken, and the tempo does not matter. It reacts after about 0.1 seconds.
 
@@ -478,7 +478,7 @@ Tested with recorded piano notes in five rooms, and a simulated player who watch
 | A chord with one note missing | Accepted in 14–22% of cases; only about 30 were tried |
 
 - Recordings of real pianists at concert speed: 2–5% of the steps are missed, and 13% in a fast waltz with chords of four and five notes. Guitar notes: 2%.
-- The same note can be repeated about three times in a second. If it is faster, some strokes are lost.
+- The same note can be repeated about three times in a second. If it is faster, some strokes are lost. The same goes for steps up by an octave at more than five notes in a second.
 - Talking next to the instrument moves the marker on by one to nine notes in a minute.
 - We tried a sign for wrong notes, but it also came after one of ten to fifteen right notes. So there is none: the marker just stays.
 

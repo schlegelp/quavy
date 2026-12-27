@@ -3,7 +3,7 @@ import * as alphaTab from '@coderline/alphatab';
 import { QUARTER } from './bar';
 import { beatOf } from './chords';
 import type { Piece } from './follower';
-import type { Hand } from './messages';
+import { type Hand, hasStrings, type Instrument } from './messages';
 import { isAudible, type Practice, type Step } from './waiter';
 
 /** "order" has the original bar for every bar shown, because repeats are written out. Of a strummed piece, only the first part is played. */
@@ -47,18 +47,24 @@ export function endOf(score: alphaTab.model.Score): number {
     return last.start + last.calculateDuration();
 }
 
-/** The staves that one player reads: those of the piano if someone sings or plays along with it, and otherwise all. */
-export function playedStaves(score: alphaTab.model.Score): alphaTab.model.Staff[] {
-    const pianos = score.tracks.filter(t => t.staves.length > 1);
-    if (pianos.length) return pianos.flatMap(t => t.staves.slice(-2));
-    // Some files have a part for each hand.
-    const named = score.tracks.filter(t => /piano|klavier/i.test(t.name));
-    return (named.length > 1 ? named : score.tracks).flatMap(t => t.staves);
+/** The staves that a player of this instrument reads. If someone sings or plays along, their parts are left out as far as they can be told apart. */
+export function playedStaves({ tracks }: alphaTab.model.Score, instrument: Instrument): alphaTab.model.Staff[] {
+    const isStrings = hasStrings(instrument);
+    const some = [
+        // A piano has several staves, or in some files a part for each hand.
+        tracks.filter(t => !isStrings && t.staves.length > 1),
+        tracks.filter(t => (isStrings ? /guitar|gitarre|ukulele/i : /piano|klavier/i).test(t.name)),
+        tracks.filter(t => isStrings && t.staves.length === 1),
+        tracks
+    ].find(found => found.length)!;
+    return some.flatMap(({ staves }) => (staves.length > 2 && isSung(staves[0]) ? staves.slice(1) : staves));
 }
 
+const isSung = (staff: alphaTab.model.Staff) => staff.bars.some(b => b.voices.some(v => v.beats.some(beat => beat.lyrics?.length)));
+
 /** The notes to wait for. The first staff is for the right hand, and the last one for the left. */
-export function practiceOf(score: alphaTab.model.Score, hand?: Hand): Practice {
-    const all = playedStaves(score);
+export function practiceOf(score: alphaTab.model.Score, instrument: Instrument, hand?: Hand): Practice {
+    const all = playedStaves(score, instrument);
     const staves = hand && all.length > 1 ? [hand === 'right' ? all[0] : all.at(-1)!] : all;
     /** By where they are written, because grace notes delay the note after them in one hand only. */
     const steps = new Map<number, Step>();
@@ -66,7 +72,9 @@ export function practiceOf(score: alphaTab.model.Score, hand?: Hand): Practice {
         // Grace notes are too quick to insist on them.
         if (beat.graceType !== alphaTab.model.GraceType.None) continue;
         for (const note of beat.notes) {
-            if (note.isTieDestination || !note.isVisible || !isAudible(note.realValue)) continue;
+            // A tied note goes on sounding, unless it is tied to a grace note.
+            const isHeld = note.isTieDestination && note.tieOrigin?.beat.graceType === alphaTab.model.GraceType.None;
+            if (isHeld || !note.isVisible || !isAudible(note.realValue)) continue;
             // Groups such as septuplets end a tiny bit beside the next beat.
             const written = Math.round(beat.absoluteDisplayStart);
             const tick = beat.absolutePlaybackStart;
