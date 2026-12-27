@@ -9,7 +9,7 @@ import {
 } from './bar';
 import { findProblem } from './check';
 import { connect, setWord, showLyrics, versesIn, type Word, wordsOf } from './lyrics';
-import { fitAllBarRests, mayBeShort, parseScore, writeScore } from './score';
+import { mayBeShort, parseScore, readFitted, shortBars, writeScore } from './score';
 import {
     addRepeat, barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, followOctaves, lengthOfTime, readTime,
     removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, writeSign, beamBeatIn
@@ -97,7 +97,7 @@ export class Correction {
     private opened: Set<Element> | null = null;
 
     constructor(source: string) {
-        const { doc, parts, bars } = parseScore(source);
+        const { doc, parts, bars } = parseScore(source, true);
         this.doc = doc;
         this.partElements = parts;
         this.bars = bars;
@@ -109,7 +109,6 @@ export class Correction {
             const names = voiceNames(measures);
             measures.forEach((m, bar) => this.fillEmptyStaves(m, part, bar, names));
         });
-        fitAllBarRests(bars);
     }
 
     /** Quarter notes per minute, if the score does not say how fast to play it. */
@@ -150,8 +149,6 @@ export class Correction {
         try {
             const result = action();
             isKept = result !== false && result !== null;
-            // Rests that fill a bar follow its length, which may have changed, here or next to a new repeat sign.
-            if (isKept) fitAllBarRests(this.bars, (part, bar) => this.open(part, bar));
             return result;
         } finally {
             this.opened = null;
@@ -324,18 +321,19 @@ export class Correction {
     /** Bars whose notes don't add up, with a short description of what is wrong. */
     problems(): Map<number, string> {
         const found = new Map<number, string>();
+        const short = shortBars(this.bars);
         for (let bar = 0; bar < this.count; bar++) {
-            const problem = this.problem(bar);
+            const problem = this.problem(bar, short);
             if (problem && !this.checkedMarks(bar).some(mark => mark.nodeValue === CHECKED + problem)) found.set(bar, problem);
         }
         return found;
     }
 
-    private problem(bar: number): string {
+    private problem(bar: number, short = shortBars(this.bars)): string {
         const state = this.stateIn(0, bar);
         const expected = barLengthIn(state);
         if (!expected) return '';
-        const parts = this.bars.map((measures, part) => ({ bar: readBar(measures[bar]), staves: this.staves[part] }));
+        const parts = readFitted(this.bars, bar, expected, short).map((content, part) => ({ bar: content, staves: this.staves[part] }));
         return findProblem(parts, expected, (QUARTER * 4) / readTime(state).beatType, mayBeShort(this.bars, bar));
     }
 
@@ -577,11 +575,9 @@ export class Correction {
     addAfter(bar: number, place: Place): Place | null {
         return this.step(() => {
             const done = this.changeEvent(bar, place, (event, voice) => {
-                // It will no longer be alone in its bar.
-                if (isBarRest(event.notes[0])) setLength(event, readLength(event));
                 const copy = bare(event.notes[place.note]);
                 const added: Event = { ...event, notes: [copy] };
-                if (!textOf(copy, 'type')) setLength(added, readLength(event));
+                if (isBarRest(copy) || !textOf(copy, 'type')) setLength(added, readLength(event));
                 voice.events.splice(place.event + 1, 0, added);
                 return true;
             });

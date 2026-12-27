@@ -1,5 +1,5 @@
 /** Reads a MusicXML score into a form that is easier to work with. */
-import { isBarRest, QUARTER, readBar, writeBar } from './bar';
+import { type Bar, isBarRest, QUARTER, readBar, writeBar } from './bar';
 import { fitBarRests, playedLength } from './check';
 import { OLD_STRUMMING, STRUMMING } from './messages';
 import { numberVerses } from './lyrics';
@@ -13,7 +13,8 @@ export interface Score {
     bars: Element[][];
 }
 
-export function parseScore(source: string): Score {
+/** For playing or arranging a score. For correcting it, "keepRests" leaves the rests as they are in the file. */
+export function parseScore(source: string, keepRests = false): Score {
     const doc = new DOMParser().parseFromString(source, 'application/xml');
     if (all(doc.documentElement, 'parsererror').length || doc.documentElement.tagName === 'parsererror') throw new Error('This file is not valid XML.');
     if (doc.documentElement.tagName !== 'score-partwise') throw new Error('This is not a MusicXML score (score-partwise).');
@@ -27,22 +28,47 @@ export function parseScore(source: string): Score {
         // In a scan, a bar line can be missed in one part only.
         while (measures.length < count) measures.push(make(doc.documentElement, 'measure'));
     }
-    fitAllBarRests(bars);
+    if (!keepRests) fitAllBarRests(bars);
     return { doc, parts, bars };
 }
 
-/** See fitBarRests(). "open" gives a bar that may be changed. */
-export function fitAllBarRests(bars: Element[][], open = (part: number, bar: number) => bars[part][bar]) {
-    const short = new Map(bars[0].flatMap((_, bar) => (mayBeShort(bars, bar) ? [[bar, playedLength(bars.map(measures => readBar(measures[bar])))]] : [])));
+function fitAllBarRests(bars: Element[][]) {
+    const short = shortBars(bars);
     for (const [bar, state] of statesIn(bars[0]).entries()) {
-        if (!bars.some(measures => children(measures[bar], 'note').some(isBarRest))) continue;
         const expected = barLengthIn(state);
-        if (!expected) continue;
-        // Copies, because undoing a correction needs the notes as they were.
-        const parts = bars.map(measures => readBar(measures[bar].cloneNode(true) as Element));
-        const halves = short.has(bar) ? [...short].filter(([other]) => other !== bar).map(([, length]) => length) : [];
-        for (const content of fitBarRests(parts, expected, halves)) writeBar(open(parts.indexOf(content), bar), content);
+        if (!expected || !hasBarRest(bars, bar)) continue;
+        const parts = bars.map(measures => readBar(measures[bar]));
+        if (fitBarRests(parts, expected, halvesFor(bar, short))) parts.forEach((content, part) => writeBar(bars[part][bar], content));
     }
+}
+
+const hasBarRest = (bars: Element[][], bar: number) => bars.some(measures => children(measures[bar], 'note').some(isBarRest));
+
+/** One bar of all parts, in which rests that fill it have the right length. The score itself stays as it is. */
+export function readFitted(bars: Element[][], bar: number, expected: number | null, short: ShortBars): Bar[] {
+    if (!expected || !hasBarRest(bars, bar)) return bars.map(measures => readBar(measures[bar]));
+    const parts = bars.map(measures => readBar(measures[bar].cloneNode(true) as Element));
+    fitBarRests(parts, expected, halvesFor(bar, short));
+    return parts;
+}
+
+/** The lengths of the bars that may complete this one: an end for a beginning, and the other way round. */
+function halvesFor(bar: number, short: ShortBars): number[] {
+    const own = short.get(bar);
+    if (!own) return [];
+    return [...short].filter(([other, { begins, ends }]) => other !== bar && ((own.begins && ends) || (own.ends && begins))).map(([, { length }]) => length);
+}
+
+/** By number, the bars that may be shorter than the others: an upbeat, the last bar, or a bar divided by a repeat sign. */
+export type ShortBars = Map<number, { begins: boolean; ends: boolean; length: number }>;
+
+export function shortBars(bars: Element[][]): ShortBars {
+    const short: ShortBars = new Map();
+    for (let bar = 0; bar < bars[0].length; bar++) {
+        const [begins, ends] = [mayBegin(bars, bar), mayEnd(bars, bar)];
+        if (begins || ends) short.set(bar, { begins, ends, length: playedLength(bars.map(measures => readBar(measures[bar]))) });
+    }
+    return short;
 }
 
 export const strummingField = (score: Element) => all(score, 'miscellaneous-field').find(f => [STRUMMING, OLD_STRUMMING].includes(f.getAttribute('name') ?? ''));
@@ -69,8 +95,11 @@ function unifyUnits(measures: Element[]) {
     }
 }
 
+const hasRepeat = (bars: Element[][], bar: number, direction: 'forward' | 'backward') => bars.some(m => m[bar] && repeatsOf(m[bar], direction).length);
+/** Whether music begins here, perhaps with an upbeat. */
+const mayBegin = (bars: Element[][], bar: number) => bar === 0 || hasRepeat(bars, bar, 'forward') || hasRepeat(bars, bar - 1, 'backward');
+/** Whether music ends here, perhaps before the bar is full. */
+const mayEnd = (bars: Element[][], bar: number) => bar === bars[0].length - 1 || hasRepeat(bars, bar, 'backward') || hasRepeat(bars, bar + 1, 'forward');
+
 /** An upbeat, the last bar, or a bar divided by a repeat sign may be shorter than the others. */
-export function mayBeShort(bars: Element[][], bar: number): boolean {
-    const has = (b: number, direction: 'forward' | 'backward') => bars.some(m => m[b] && repeatsOf(m[b], direction).length);
-    return bar === 0 || bar === bars[0].length - 1 || has(bar, 'backward') || has(bar, 'forward') || has(bar - 1, 'backward') || has(bar + 1, 'forward');
-}
+export const mayBeShort = (bars: Element[][], bar: number) => mayBegin(bars, bar) || mayEnd(bars, bar);

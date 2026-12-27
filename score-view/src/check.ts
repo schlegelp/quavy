@@ -32,28 +32,23 @@ export const playedLength = (parts: Bar[]) => lengthOf(parts.flatMap(bar => bar.
 
 /**
  * A rest that fills its bar lasts as long as the others play, also in an upbeat or in half of a bar divided by a
- * repeat sign. Expects the same bar of all parts, and returns those in which a rest got another length.
- * "halves" are the lengths of other bars that may complete this one.
+ * repeat sign. Expects the same bar of all parts. "halves" are the lengths of other bars that may complete this one.
+ * Returns whether a rest got another length.
  */
-export function fitBarRests(parts: Bar[], expected: number, halves: number[]): Bar[] {
+export function fitBarRests(parts: Bar[], expected: number, halves: number[]): boolean {
     const isNear = (a: number, b: number) => Math.abs(a - b) <= SLACK;
-    const resting = parts.flatMap(bar => bar.voices.filter(restsAll));
     const played = playedLength(parts);
     let length: number;
-    if (!played) {
-        // Nobody plays. The rests can still differ, if notes were deleted.
-        if (resting.every(v => isNear(v.events[0].length, resting[0].events[0].length))) return [];
-        length = expected;
-    } else if (isNear(played, expected)) length = expected;
-    else if (halves.some(half => half && isNear(half + played, expected))) length = played;
-    // Rather a mistake in the notes, so the rest has to show that something is missing.
-    else return [];
-    const wrong = new Set(resting.filter(v => !isNear(v.events[0].length, length)));
+    if (isNear(played, expected)) length = expected;
+    else if (played && halves.some(half => half && isNear(half + played, expected))) length = played;
+    // Nobody plays, or rather a mistake in the notes. Then the rest has to show that something is missing.
+    else return false;
+    const wrong = parts.flatMap(bar => bar.voices).filter(v => restsAll(v) && !isNear(v.events[0].length, length));
     for (const { events } of wrong) {
         events[0].length = length;
         put(events[0].notes[0], 'duration', String(length));
     }
-    return parts.filter(bar => bar.voices.some(v => wrong.has(v)));
+    return wrong.length > 0;
 }
 
 /** Describes what is wrong with a bar, or returns "". */

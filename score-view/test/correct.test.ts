@@ -418,71 +418,58 @@ describe('rests that fill a bar', () => {
     };
     const full = voice('C4/8', 1, 1);
     const short = voice('C4/6', 1, 1);
+    const upbeat = voice('C4/2', 1, 1);
     /** The lengths of the rests that fill a bar in the first part, in eighths. */
-    const rests = (c: Correction) =>
-        all(all(new DOMParser().parseFromString(c.toXml(), 'application/xml').documentElement, 'part')[0], 'note')
+    const rests = (xml: string) =>
+        all(all(new DOMParser().parseFromString(xml, 'application/xml').documentElement, 'part')[0], 'note')
             .filter(isBarRest)
             .map(n => Number(textOf(n, 'duration')) / (QUARTER / 2));
-
-    const upbeat = voice('C4/2', 1, 1);
-    const last = { ...at(0), part: 1 };
+    /** How long they are in the player, and which bars are marked for the user. */
+    const look = (source: string) => ({ rests: rests(unfold(source, undefined, false).xml), marked: [...new Correction(source).problems().keys()] });
 
     it('are as short as an upbeat, the bar before a repeat sign and the last bar', () => {
-        const source = song([rest, upbeat], [full, full], [rest + back, short], [full, full], [rest, short]);
-        const c = new Correction(source);
-        expect(rests(c)).toEqual([2, 6, 6]);
-        expect(c.problems().size).toBe(0);
-        const isImplicit = [...unfold(source).xml.matchAll(/<measure[^>]*>/g)].map(m => m[0].includes('implicit="yes"'));
-        expect(isImplicit.slice(0, 8)).toEqual([true, false, true, true, false, true, false, true]);
+        const source = song([rest, upbeat], [full, full], [rest + back, short], [upbeat, upbeat], [full, full], [rest, short]);
+        expect(look(source)).toEqual({ rests: [2, 6, 6], marked: [] });
+        const isImplicit = [...unfold(source, undefined, false).xml.matchAll(/<measure[^>]*>/g)].map(m => m[0].includes('implicit="yes"'));
+        expect(isImplicit.slice(0, 6)).toEqual([true, false, true, true, false, true]);
     });
-    it('keep their length where a short bar must be a mistake', () => {
-        const c = new Correction(song([upbeat, upbeat], [rest, short], [full, full], [short, short]));
-        expect(rests(c)).toEqual([8]);
-        expect([...c.problems().keys()]).toEqual([1]);
+    it('keep their length where a short bar must be a mistake', () =>
+        expect(look(song([upbeat, upbeat], [rest, short], [full, full], [short, short]))).toEqual({ rests: [8], marked: [1] }));
+    it('still show that notes are missing in the last bar', () => expect(look(song([full, full], [full, full], [rest, short]))).toEqual({ rests: [8], marked: [2] }));
+    it('still show that notes are missing where a section begins, which an upbeat cannot complete', () => {
+        const forward = '<barline location="left"><repeat direction="forward"/></barline>';
+        expect(look(song([upbeat, upbeat], [full, full], [forward + rest, short], [full, full]))).toEqual({ rests: [8], marked: [2] });
     });
-    it('still show that notes are missing in the last bar', () => {
-        const c = new Correction(song([full, full], [full, full], [rest, short]));
-        expect(rests(c)).toEqual([8]);
-        expect([...c.problems().keys()]).toEqual([2]);
-    });
-    it('do not follow a voice that ends with a gap', () => {
-        const c = new Correction(song([upbeat, upbeat], [full, full], [rest, `${upbeat}<forward><duration>6</duration></forward>`]));
-        expect(rests(c)).toEqual([8]);
-    });
-    it('keep their length in a bar where nobody plays', () => expect(rests(new Correction(song([full, full], [rest, rest])))).toEqual([8]));
+    it('do not follow a voice that ends with a gap', () =>
+        expect(look(song([upbeat, upbeat], [full, full], [rest, `${upbeat}<forward><duration>6</duration></forward>`])).rests).toEqual([8]));
+    it('keep their length in a bar where nobody plays', () => expect(look(song([upbeat, upbeat], [full, full], [rest, rest]))).toEqual({ rests: [8], marked: [] }));
     it('also fit within one part', () => {
-        const c = score(`<measure>${header()}${voice('C4/2', 1, 1)}<backup><duration>2</duration></backup>${voice('C3/2', 5, 2)}</measure>`, bar('C4/8'), `<measure>${rest}${backup}${voice('C3/6', 5, 2)}</measure>`);
-        expect(rests(c)).toEqual([6]);
-        expect(c.problems().size).toBe(0);
+        const start = `<measure>${header()}${voice('C4/2', 1, 1)}<backup><duration>2</duration></backup>${voice('C3/2', 5, 2)}</measure>`;
+        const end = `<measure>${rest}${backup}${voice('C3/6', 5, 2)}</measure>`;
+        const source = `<score-partwise><part-list/><part id="P1">${start}${bar('C4/8')}${end}</part></score-partwise>`;
+        expect(look(source)).toEqual({ rests: [6], marked: [] });
     });
-    it('also fit where the staff was empty', () => {
-        const c = new Correction(song([upbeat, upbeat], [full, full], ['', short]));
-        expect(rests(c)).toEqual([6]);
-        expect(c.problems().size).toBe(0);
+    it('also fit where the staff is empty', () => expect(look(song([upbeat, upbeat], [full, full], ['', short])).marked).toEqual([]));
+    it('count the upbeat in the same way everywhere', () => {
+        const source = song([rest, upbeat], [full, full], [short, short]);
+        expect(new Correction(source).numbers()).toEqual(unfold(source).numbers);
     });
-    it('follow corrections, and go back with them', () => {
+    it('are judged again after each correction, and stay as they are in the file', () => {
         const c = new Correction(song([upbeat, upbeat], [full, full], [rest, short]));
-        c.changeLength(2, last, { kind: 'whole' });
-        expect(rests(c)).toEqual([8]);
-        c.undo();
-        expect(rests(c)).toEqual([6]);
-        // Now something is missing.
+        const marked = () => [...c.problems().keys()];
+        const last = { ...at(0), part: 1 };
+        expect(marked()).toEqual([]);
         c.changeLength(2, last, { kind: 'half', dots: 0 });
-        expect([...c.problems().keys()]).toEqual([2]);
-    });
-    it('are equal again after the only notes were deleted', () => {
-        const c = new Correction(song([upbeat, upbeat], [full, full], [rest, short]));
+        expect(marked()).toEqual([2]);
+        c.undo();
+        expect(marked()).toEqual([]);
+        // Without the upbeat, a note must be missing in the last bar.
+        c.changeLength(0, at(0), { kind: 'whole' });
+        c.changeLength(0, last, { kind: 'whole' });
+        expect(marked()).toEqual([2]);
         c.deleteNote(2, last);
-        expect(rests(c)).toEqual([8]);
-        expect(c.problems().size).toBe(0);
-    });
-    it('become ordinary rests when a note is added after them', () => {
-        const c = new Correction(song([rest, upbeat], [full, full], [short, short]));
-        c.addAfter(0, at(0));
-        c.addAfter(1, at(0));
-        c.addAfter(1, at(0));
-        expect(rests(c)).toEqual([]);
-        expect(hand(c, 0)).toBe('r@0 r@2 C4@0');
+        expect(marked()).toEqual([]);
+        expect(rests(c.toXml())).toEqual([8]);
     });
 });
 
