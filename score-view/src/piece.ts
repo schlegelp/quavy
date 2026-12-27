@@ -4,7 +4,7 @@ import { QUARTER } from './bar';
 import { beatOf } from './chords';
 import type { Piece } from './follower';
 import type { Hand } from './messages';
-import { isAudible, type Practice } from './waiter';
+import { isAudible, type Practice, type Step } from './waiter';
 
 /** "order" has the original bar for every bar shown, because repeats are written out. Of a strummed piece, only the first part is played. */
 export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: number, isStrummed = false): Piece {
@@ -50,26 +50,31 @@ export function endOf(score: alphaTab.model.Score): number {
 /** The staves that one player reads: those of the piano if someone sings or plays along with it, and otherwise all. */
 export function playedStaves(score: alphaTab.model.Score): alphaTab.model.Staff[] {
     const pianos = score.tracks.filter(t => t.staves.length > 1);
-    return pianos.length ? pianos.flatMap(t => t.staves.slice(-2)) : score.tracks.flatMap(t => t.staves);
+    if (pianos.length) return pianos.flatMap(t => t.staves.slice(-2));
+    // Some files have a part for each hand.
+    const named = score.tracks.filter(t => /piano|klavier/i.test(t.name));
+    return (named.length > 1 ? named : score.tracks).flatMap(t => t.staves);
 }
 
 /** The notes to wait for. The first staff is for the right hand, and the last one for the left. */
 export function practiceOf(score: alphaTab.model.Score, hand?: Hand): Practice {
     const all = playedStaves(score);
     const staves = hand && all.length > 1 ? [hand === 'right' ? all[0] : all.at(-1)!] : all;
-    const steps = new Map<number, Set<number>>();
+    /** By where they are written, because grace notes delay the note after them in one hand only. */
+    const steps = new Map<number, Step>();
     for (const beat of staves.flatMap(s => s.bars.flatMap(b => b.voices.flatMap(v => v.beats)))) {
         // Grace notes are too quick to insist on them.
         if (beat.graceType !== alphaTab.model.GraceType.None) continue;
         for (const note of beat.notes) {
-            if (note.isTieDestination || !isAudible(note.realValue)) continue;
-            // As written, because grace notes delay the note after them in one hand only.
-            const tick = beat.absoluteDisplayStart;
-            const midis = steps.get(tick) ?? new Set();
-            steps.set(tick, midis.add(note.realValue));
+            if (note.isTieDestination || !note.isVisible || !isAudible(note.realValue)) continue;
+            // Groups such as septuplets end a tiny bit beside the next beat.
+            const written = Math.round(beat.absoluteDisplayStart);
+            const tick = beat.absolutePlaybackStart;
+            const step = steps.get(written) ?? { tick, midis: [] };
+            steps.set(written, { tick: Math.min(step.tick, tick), midis: [...new Set([...step.midis, note.realValue])] });
         }
     }
-    return { steps: [...steps].map(([tick, midis]) => ({ tick, midis: [...midis] })).sort((a, b) => a.tick - b.tick), end: endOf(score) };
+    return { steps: [...steps.values()].sort((a, b) => a.tick - b.tick), end: endOf(score) };
 }
 
 function chordsIn(score: alphaTab.model.Score, staff: alphaTab.model.Staff): Piece['strummed'] {

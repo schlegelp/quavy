@@ -470,14 +470,15 @@ Tested with recorded piano notes in five rooms, and a simulated player who watch
 
 | What is played | Result |
 |---|---|
-| The right notes | Not recognised in 0.6–2.7% of cases, so they have to be played again |
-| The right notes | The marker goes one step too far in 0.6–2.1% of cases, mostly when a note is repeated |
-| A wrong note a semitone or a whole tone away | Accepted in 2–15% of cases |
-| A wrong note an octave away | Accepted in 28–40% of cases, because the two sound so alike |
-| The next note, leaving one out | Accepted in 0–8% of cases |
-| A chord with one note missing | Accepted in 0–20% of cases; only about 30 were tried |
+| The right notes | Not recognised in 0.4–2.4% of cases, so they have to be played again |
+| The right notes | The marker goes one step too far in 0.8–2.6% of cases, mostly when a note is repeated or an octave follows |
+| A wrong note a semitone or a whole tone away | Accepted in 4–12% of cases |
+| A wrong note an octave away | Accepted in 30–40% of cases, because the two sound so alike |
+| The next note, leaving one out | Accepted in 2–8% of cases |
+| A chord with one note missing | Accepted in 14–22% of cases; only about 30 were tried |
 
 - Recordings of real pianists at concert speed: 2–5% of the steps are missed, and 13% in a fast waltz with chords of four and five notes. Guitar notes: 2%.
+- The same note can be repeated about three times in a second. If it is faster, some strokes are lost.
 - Talking next to the instrument moves the marker on by one to nine notes in a minute.
 - We tried a sign for wrong notes, but it also came after one of ten to fifteen right notes. So there is none: the marker just stays.
 

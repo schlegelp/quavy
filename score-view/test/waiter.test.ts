@@ -50,6 +50,12 @@ describe('waiting for the right notes', () => {
         const fast = [60, 62, 64, 65, 67, 69, 71, 72];
         expect(wait(steps(...fast.map(m => [m]), [74]), fast.map((midi, i) => ({ midi, at: 1 + i * 0.16 })))).toBe(8);
     });
+    it('keeps up with broken octaves and repeated notes', () => {
+        const line = (midis: number[], gap: number) => wait(steps(...midis.map(m => [m]), [55]), midis.map((midi, i) => ({ midi, at: 1 + i * gap })));
+        expect(line([48, 60, 48, 60, 48, 60, 48, 60], 0.2)).toBe(8);
+        expect(line([48, 60, 72, 60, 48, 60, 72, 60], 0.25)).toBe(8);
+        expect(line([60, 60, 60, 60, 60, 60], 0.35)).toBe(6);
+    });
     it('ignores knocks', () => expect(wait(tune, [], { bumps: [1, 2, 3] })).toBe(0));
     it('starts in the middle', () => {
         expect(wait(tune, each([67]), { from: 1900 })).toBe(3);
@@ -68,8 +74,26 @@ describe('notes to wait for', () => {
         expect(end).toBe(7680);
     });
     it('can wait for one hand only', () => {
-        expect(practiceOf(song, 'right').steps).toEqual([{ tick: 0, midis: [72] }]);
+        expect(practiceOf(song, 'right').steps).toEqual([{ tick: 120, midis: [72] }]);
         expect(practiceOf(song, 'left').steps).toEqual([{ tick: 0, midis: [48] }, { tick: 3840, midis: [43] }]);
+    });
+    it('puts notes together that a septuplet ends beside', () => {
+        const seven = Array.from({ length: 7 }, () => '<note><pitch><step>C</step><octave>3</octave></pitch><duration>4</duration><voice>2</voice><type>16th</type><time-modification><actual-notes>7</actual-notes><normal-notes>4</normal-notes></time-modification><staff>2</staff></note>').join('');
+        const quarter = (step: string, octave: number, staff: number) => `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>28</duration><voice>${staff}</voice><type>quarter</type><staff>${staff}</staff></note>`;
+        const bar = start(2).replace('<divisions>1<', '<divisions>28<') + quarter('G', 5, 1) + quarter('A', 5, 1) + '<backup><duration>56</duration></backup>' + seven + quarter('D', 3, 2);
+        expect(practiceOf(load(scoreOf([bar]))).steps.at(-1)!.midis.sort()).toEqual([50, 81]);
+        expect(practiceOf(load(scoreOf([bar]))).steps).toHaveLength(8);
+    });
+    it('leaves out hidden notes', () => expect(practiceOf(load(scoreOf([start(1) + note('E', 5, 1).replace('<note>', '<note print-object="no">'), note('F', 5, 1)]))).steps.map(s => s.midis)).toEqual([[77]]));
+    it('is where the player sees the note after a grace note', () => {
+        const [step] = practiceOf(load(scoreOf([start(1) + note('D', 5, 1, { isGrace: true }) + note('C', 5, 1)]))).steps;
+        expect(step.tick).toBe(120);
+    });
+    it('leaves out the voice when the piano has a part for each hand', () => {
+        const parts = scoreOf([start(1) + note('E', 5, 1)], [start(1) + note('C', 5, 1)], [start(1) + note('C', 3, 1)]);
+        const named = ['Voice', 'Piano', 'Piano'].reduce((xml, name) => xml.replace('<part-name/>', `<part-name>${name}</part-name>`), parts);
+        expect(practiceOf(load(named)).steps.map(s => s.midis.sort())).toEqual([[48, 72]]);
+        expect(practiceOf(load(named), 'right').steps.map(s => s.midis)).toEqual([[72]]);
     });
     it('takes all parts when none is a piano', () => expect(practiceOf(load(scoreOf(voice))).steps.map(s => s.midis)).toEqual([[76], [77]]));
     it('leaves out notes that a phone can hardly hear', () => {

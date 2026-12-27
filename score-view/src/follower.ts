@@ -91,6 +91,8 @@ export const tuning = {
 
 /** For the marker of both followers. */
 export const markerTuning = {
+    /** Sound takes about this long to get here and to be recognised, in seconds. The marker is so much ahead of what was heard. */
+    delay: 0.15,
     /** It moves up to this many times as fast as the music. */
     catchUp: 3,
     /** If it is ahead by less than so many ticks, it waits there for the player, for up to so many seconds. */
@@ -114,19 +116,21 @@ export class Marker {
 
     /** "usual" is how far the music is expected to go here from one result to the next, in ticks. */
     glide(heard: Heard, usual: number): Heard {
-        const { catchUp, ahead, patience } = markerTuning;
-        this.early = heard.tick < this.tick ? this.early + 1 : 0;
-        if (this.early && this.tick - heard.tick < ahead && this.early * this.frame < patience) return { ...heard, tick: this.tick, ticksPerSecond: 0 };
+        const { delay, catchUp, ahead, patience } = markerTuning;
+        const goal = heard.tick + heard.ticksPerSecond * delay;
+        this.early = goal < this.tick ? this.early + 1 : 0;
+        if (this.early && this.tick - goal < ahead && this.early * this.frame < patience) return { ...heard, tick: this.tick, ticksPerSecond: 0 };
         const most = catchUp * usual;
-        this.tick = Math.max(this.tick - most, Math.min(this.tick + most, heard.tick));
+        this.tick = Math.max(this.tick - most, Math.min(this.tick + most, goal));
         return { ...heard, tick: this.tick };
     }
 }
 
 /** When to believe that the player is elsewhere, for both followers. */
 export class Doubt {
-    /** For how many results another place has been better. */
+    /** For how many results another place on the same side has been better. */
     private count = 0;
+    private wasBack = false;
 
     /** Another place must be so many times as likely, for so many seconds. The last two are for places further back. */
     constructor(private readonly frame: number, private readonly skips: Skip[], private readonly tuned: { convince: number; patience: number; convinceBack: number; patienceBack: number }) {}
@@ -140,6 +144,8 @@ export class Doubt {
     judge(near: Stretch, other: Stretch): 'stay' | 'hurry' | 'leap' {
         const { convince, patience, convinceBack, patienceBack } = this.tuned;
         const isBack = other.at < near.at;
+        if (isBack !== this.wasBack) this.count = 0;
+        this.wasBack = isBack;
         this.count = other.certainty >= (isBack ? convinceBack : convince) * near.certainty ? this.count + 1 : 0;
         if (this.count * this.frame < (isBack ? patienceBack : patience)) return 'stay';
         this.count = 0;

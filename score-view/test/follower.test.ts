@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { arrange } from '../src/arrange';
 import { ChordFollower } from '../src/chord-follower';
-import { Follower, type Piece } from '../src/follower';
+import { Doubt, Follower, Marker, type Piece } from '../src/follower';
 import { pieceOf } from '../src/piece';
 import { unfold } from '../src/unfold';
 import { back, load, note, scoreOf, start } from './scores';
@@ -112,6 +112,24 @@ describe('following', () => {
     it('starts in the middle', () => near(follow(play(15360, 1e9, 1, 100), [4, 7], 15360), [21, 26]));
 });
 
+describe('the marker', () => {
+    it('stands still when the place heard goes back a little', () => {
+        const marker = new Marker(0.032);
+        marker.putAt(1000);
+        const hear = (tick: number) => marker.glide({ tick, ticksPerSecond: 2240, certainty: 1 }, 72);
+        const places = [1000, 1072, 1144, 1216, 1120, 1200, 1288, 1360, 1432].map(tick => hear(tick).tick);
+        expect(places).toEqual([...places].sort((a, b) => a - b));
+        expect(places.at(-1)).toBeCloseTo(1432 + 2240 * 0.15);
+    });
+    it('needs enough evidence for each direction', () => {
+        const doubt = new Doubt(0.5, [], { convince: 10, patience: 2, convinceBack: 10, patienceBack: 3 });
+        const near = { at: 100, certainty: 0.01 };
+        const judge = (at: number) => doubt.judge(near, { at, certainty: 0.9 });
+        expect([50, 50, 50, 150, 150, 150, 150].map(judge)).toEqual(['stay', 'stay', 'stay', 'stay', 'stay', 'stay', 'hurry']);
+        expect([50, 50, 50, 50, 50, 50].map(judge)).toEqual(['stay', 'stay', 'stay', 'stay', 'stay', 'leap']);
+    });
+});
+
 describe('following chords', () => {
     const chords = [[48, 52, 55, 60, 64], [43, 47, 50, 55, 59], [45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [48, 52, 55, 60, 64], [40, 47, 52, 55, 59], [41, 48, 53, 57, 60], [43, 47, 50, 55, 59]];
     const classes = (midis: number[]) => [...new Set(midis.map(m => m % 12))];
@@ -146,7 +164,7 @@ describe('following chords', () => {
         // Nothing can be heard there, so this is only roughly right.
         expect(Math.abs(within - 11.7)).toBeLessThan(2);
         // At first, any beat of the new bar sounds the same.
-        expect(Math.abs(soon - 22.5)).toBeLessThan(1);
+        expect(Math.abs(soon - 22.75)).toBeLessThan(1);
         near([after], [28.3]);
     });
     it('goes on through a silence while the strings still ring', () => {
@@ -159,7 +177,7 @@ describe('following chords', () => {
         const { chords, beats } = music.strummed!;
         const quiet = { ...music, strummed: { chords: chords.map(c => (c.from === 3 * 3840 ? { ...c, notes: null } : c)), beats } };
         const played = [...at(strums([0], 0, 3), 1, 110), ...at(strums([0], 4), 1 + 16 * 60 / 110, 110, 4 * 3840)];
-        for (const [i, place] of follow(played, [10.6, 11.4, 12.2], 0, [], quiet).entries()) expect(Math.abs(place - [17.6, 19.1, 20.5][i])).toBeLessThan(1);
+        for (const [i, place] of follow(played, [10.6, 11.4, 12.2], 0, [], quiet).entries()) expect(Math.abs(place - [17.9, 19.4, 20.8][i])).toBeLessThan(1);
     });
     it('keeps to the beats after an upbeat of an eighth note', () => {
         const by = 480;

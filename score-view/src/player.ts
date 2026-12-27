@@ -412,10 +412,17 @@ function placeOf(tick: number): Place {
     return { bar: state.order[shown], at: fromTicks(Math.max(0, tick + 10 - start)), length: fromTicks(end - start), time: { beats, beatType }, fifths };
 }
 
-function goTo(tick: number) {
+// The player's position is not exact.
+const isWithin = (tick: number, { startTick, endTick }: { startTick: number; endTick: number }) => tick + 10 >= startTick && tick < endTick;
+
+/** Nobody can play outside of a loop, so going there ends it. */
+function leaveLoop(tick: number) {
     const range = loopRange();
-    // The player cannot play outside of a loop. Its position is not exact.
-    if (range && (tick + 10 < range.startTick || tick >= range.endTick)) setLoop(null);
+    if (range && !isWithin(tick, range)) setLoop(null);
+}
+
+function goTo(tick: number) {
+    leaveLoop(tick);
     putAt(tick);
     if (startAt !== null) startAt = tick;
     if (api.isReadyForPlayback) api.tickPosition = tick;
@@ -490,13 +497,11 @@ const isWaiting = () => !!state.settings.waits && !state.strumming;
 function showListening(score: alphaTab.model.Score) {
     followButton.querySelector('span')!.textContent = isWaiting() ? 'Wait for me' : 'Follow me';
     $('waits-option').hidden = !!state.strumming;
-    $('hand-option').hidden = !isWaiting() || playedStaves(score).length < 2;
-    const names = opened.score.instrument === 'piano' ? [0, 1].map(i => handName(i, 2, '')) : ['Upper staff', 'Lower staff'];
+    const staves = playedStaves(score);
+    $('hand-option').hidden = !isWaiting() || staves.length < 2;
+    const names = opened.score.instrument === 'piano' && staves.length === 2 ? [0, 1].map(i => handName(i, 2, '')) : ['Upper staff', 'Lower staff'];
     for (const [i, name] of names.entries()) $('hand').querySelectorAll('button')[i + 1].textContent = name;
 }
-
-/** Sound takes about this long to reach the follower and to be recognised, in seconds. */
-const DELAY = 0.15;
 
 function follow() {
     if (!api.score || !state.timeline || state.listener) return;
@@ -504,7 +509,7 @@ function follow() {
     // People begin at the start of a bar when they play themselves, unless the score waits for them.
     const places = practice ? practice.steps.map(s => s.tick) : state.bars.map(b => b.start);
     const range = loopRange();
-    const first = practice ? closest(places.filter(tick => !range || (tick >= range.startTick && tick < range.endTick)), tick => Math.abs(tick - clock.tick)) : places[barAt(clock.tick)];
+    const first = practice ? stepFrom(places.filter(tick => !range || isWithin(tick, range)), clock.tick) : places[barAt(clock.tick)];
     if (first === undefined) return showStatus('There are no notes to wait for', true, 4);
     api.pause();
     // Where the player was expected last.
@@ -514,7 +519,7 @@ function follow() {
     const onHeard = ({ tick, ticksPerSecond, certainty }: Heard) => {
         if (state.moved) return;
         if (practice && endRound(tick)) return;
-        Object.assign(clock, { tick: tick + ticksPerSecond * DELAY, at: performance.now(), perMs: ticksPerSecond / 1000, running: true });
+        Object.assign(clock, { tick, at: performance.now(), perMs: ticksPerSecond / 1000, running: true });
         // Chords may begin only after an upbeat, where the marker waits.
         begun ||= ticksPerSecond > 0 && tick > from + 60;
         showStatus(practice ? 'Waiting for you' : begun ? 'Listening' : state.strumming ? 'Start strumming, best without singing' : 'Listening: start playing', certainty < 0.3);
@@ -543,6 +548,9 @@ function follow() {
     showMode();
 }
 
+/** The first of these places from here on, or the last one of all. The player of the sounds rounds its position. */
+const stepFrom = (places: number[], tick: number) => places.find(place => place >= tick - 10) ?? places.at(-1);
+
 /** Ends practising after the last note, or begins the loop again. Returns whether it did. */
 function endRound(tick: number): boolean {
     const range = loopRange();
@@ -551,6 +559,8 @@ function endRound(tick: number): boolean {
         return true;
     }
     if (tick < state.bars.at(-1)!.end) return false;
+    // So that the next start is from the top.
+    clock.tick = tick;
     stopFollowing();
     showStatus('That was the last note', false, 4);
     return true;
@@ -651,6 +661,7 @@ function beginMove(): Track | null {
         state.moved = null;
         // Listening may have ended meanwhile.
         if (listener && state.listener) {
+            leaveLoop(tick);
             putAt(tick);
             listener.goTo(tick);
         } else goTo(tick);
@@ -691,7 +702,7 @@ function beginMove(): Track | null {
         onRest(y) {
             state.firstLine = lineOf(y) - above;
             const tick = tickOf(y);
-            rest(listener?.waits ? nearest(tick) : listener ? bars[barAt(tick)].start : tick);
+            rest(listener?.waits ? stepFrom(good, tick)! : listener ? bars[barAt(tick)].start : tick);
         }
     };
 }

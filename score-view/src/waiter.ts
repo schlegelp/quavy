@@ -53,8 +53,9 @@ export const waitTuning = {
     rounds: 30,
     /** A key can be struck again once it has fallen to this share. */
     fallen: 0.57,
-    /** After a step, its keys and their overtones do not count for this many seconds, because they may only swell. */
+    /** After a step, its keys do not count for this many seconds, and their overtones for so many, because they may only swell. */
     swell: 0.34,
+    swellOver: 0.2,
     /** A key that was struck counts for this many seconds, so chords can be broken. */
     keep: 1.5,
     /** Each further try at the same step makes it easier by this factor, up to so many times. */
@@ -81,8 +82,8 @@ export class Waiter {
     private past: Float32Array[] = [];
     /** For each key, its loudest since it was struck, or 0 if it can be struck again. */
     private readonly loudest = new Float32Array(COUNT);
-    /** For each key, the moment of the last step that was done with it or with one that it is an overtone of. */
-    private readonly counted = new Float64Array(COUNT).fill(-Infinity);
+    /** For each key, the moment from which it can count again. */
+    private readonly freeAt = new Float64Array(COUNT);
     /** Strokes that belong to no step yet, as keys and moments. */
     private strokes: { key: number; at: number }[] = [];
     /** Tries at this step, and the moment of the last. */
@@ -140,7 +141,7 @@ export class Waiter {
 
     /** Which keys were struck at this moment. "power" says how strongly each is in the new sound. */
     private findStrokes(power: Float32Array, least: number) {
-        const { share, hidden, again, full, neighbours, below, foreign, fallen, swell, easier, tries } = waitTuning;
+        const { share, hidden, again, full, neighbours, below, foreign, fallen, easier, tries } = waitTuning;
         const now = this.midisAt(this.index);
         const last = this.midisAt(this.index - 1);
         const wanted = new Set([...now, ...this.midisAt(this.index + 1)]);
@@ -149,7 +150,7 @@ export class Waiter {
         const strangest = power.reduce((most, v, key) => (v > most && !wanted.has(LOW + key) && !related(LOW + key) ? v : most), 0);
         for (const [key, v] of power.entries()) {
             const midi = LOW + key;
-            if (this.secondsSince(this.counted[key]) < swell) {
+            if (this.ear.frames < this.freeAt[key]) {
                 this.loudest[key] = 0;
                 continue;
             }
@@ -176,6 +177,7 @@ export class Waiter {
 
     /** Goes on to the next step if all keys of this one were struck. That uses up their strokes, and all before them. */
     private finishStep(): boolean {
+        const { swell, swellOver } = waitTuning;
         const now = this.midisAt(this.index);
         const found = now.map(midi => this.strokes.findLast(s => s.key === midi - LOW));
         if (!now.length || !found.every(s => s !== undefined)) return false;
@@ -183,7 +185,10 @@ export class Waiter {
         // What sounds along with these keys is not a stroke for the next step.
         const isAlong = (key: number) => found.some(s => s.key === key || OVERTONES.includes(key - s.key));
         this.strokes = this.strokes.filter(s => s.at >= first && !isAlong(s.key));
-        for (let key = 0; key < COUNT; key++) if (isAlong(key)) this.counted[key] = this.ear.frames;
+        for (let key = 0; key < COUNT; key++) {
+            const time = found.some(s => s.key === key) ? swell : isAlong(key) ? swellOver : 0;
+            this.freeAt[key] = Math.max(this.freeAt[key], this.ear.frames + time / this.ear.frame);
+        }
         // Anything new has to be louder than from now on.
         this.past = this.past.slice(-1);
         this.index++;
