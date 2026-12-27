@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstdlib>
 #include <optional>
-#include <string>
 
 namespace quavy {
 namespace {
@@ -12,20 +11,19 @@ namespace {
 double halfWidth(const Symbol& s) {
     if (s.is("clef")) return 1.5;
     // About one space for each sharp or flat.
-    if (s.is("keySignature_")) return std::abs(std::stoi(s.rhythm.substr(std::string("keySignature_").size()))) / 2.0;
+    if (s.is("keySignature")) return std::abs(s.fifths()) / 2.0;
     return s.is("timeSignature") ? 1 : 0;
 }
 
 /** As the model writes it where a rest is printed. */
-Chord barRest(const Staff& staff, double x) {
-    const auto& heights = staff.at(x)->y;
+Chord barRest(const std::vector<double>& heights, bool grand, double x) {
     const auto rest = [&](const char* position, double y) {
         Symbol s{"rest_1", blank, blank, blank, blank, position};
         s.place = cv::Point2d(x, y);
         return s;
     };
     Chord result{rest("upper", heights[2])};
-    if (staff.grand) result.push_back(rest("lower", heights[7]));
+    if (grand) result.push_back(rest("lower", heights[7]));
     return result;
 }
 
@@ -65,24 +63,25 @@ std::vector<Symbol> fillBlankBars(const std::vector<Symbol>& symbols, const Staf
     const double space = (heights[4] - heights[0]) / 4;
     const auto places = placesOfLines(symbols, staff, space);
     std::vector<Chord> result;
-    /** Where the last bar line or sign ends. */
+    /** Where the bar begins, after its signs. Empty if something is printed in it, or if the place is unknown. */
     std::optional<double> left = staff.minX;
-    bool isBlank = true;
     size_t lines = 0;
     for (auto& chord : toChords(symbols)) {
-        if (std::any_of(chord.begin(), chord.end(), [](const Symbol& s) { return s.isTimed() || s.is("measureRest"); })) isBlank = false;
+        if (std::any_of(chord.begin(), chord.end(), [](const Symbol& s) { return s.isTimed() || s.is("measureRest"); })) left.reset();
         if (const auto count = std::count_if(chord.begin(), chord.end(), [](const Symbol& s) { return s.isBarline(); })) {
             const auto right = places[lines];
             lines += static_cast<size_t>(count);
-            if (isBlank && left && right && *right - *left >= narrowest * space) {
+            if (left && right && *right - *left >= narrowest * space) {
                 const double middle = (*left + *right) / 2;
-                if (staff.at(middle)) result.push_back(barRest(staff, middle));
+                if (const StaffPoint* here = staff.at(middle)) result.push_back(barRest(here->y, staff.grand, middle));
             }
             left = places[lines - 1];
-            isBlank = true;
-        } else if (isBlank && left) {
-            for (const auto& s : chord)
-                if (const double half = halfWidth(s); half > 0 && s.place && s.place->x - *left <= nextTo * space) left = std::max(*left, s.place->x + half * space);
+        } else if (left) {
+            for (const auto& s : chord) {
+                const double half = halfWidth(s);
+                if (half == 0 || !s.place || s.place->x - *left > nextTo * space) continue;
+                left = std::max(*left, s.place->x + half * space);
+            }
         }
         result.push_back(std::move(chord));
     }

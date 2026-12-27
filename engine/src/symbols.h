@@ -53,6 +53,8 @@ struct Symbol {
     bool isLower() const { return position.starts_with("lower"); }
     /** Only for notes and rests. */
     Duration duration() const;
+    /** Only for key signatures. The number of sharps, or below 0, of flats. */
+    int fifths() const { return std::stoi(rhythm.substr(rhythm.find('_') + 1)); }
     /** All properties in one line. */
     std::string text() const;
 };

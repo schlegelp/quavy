@@ -232,7 +232,7 @@ private:
             system++;
             showLowerStaff();
         } else if (s.is("clef")) addClefs(group.symbols);
-        else if (s.is("keySignature")) bar.items.push_back(Key{now, std::stoi(s.rhythm.substr(s.rhythm.find('_') + 1))});
+        else if (s.is("keySignature")) bar.items.push_back(Key{now, s.fifths()});
         else if (s.is("timeSignature")) {
             const auto [beats, type] = timeSignature(s.rhythm, lengths.bars[std::min(timeSignatures++, lengths.bars.size() - 1)]);
             barLength = Fraction(beats, type);
@@ -323,6 +323,7 @@ private:
         }
     }
 
+    /** An empty bar is a bar line that was read twice. Bars that are printed blank already got a rest in blank_bars.cpp. */
     void addBarline(const std::string& kind) {
         const bool ends = kind != "repeatStart", starts = kind == "repeatStart" || kind == "repeatEndStart";
         if (ends) {
