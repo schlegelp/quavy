@@ -38,7 +38,7 @@ const titles = () => library.allPieces().map(p => p.title).sort();
 
 describe('adding a copy of a library', () => {
     it('takes pieces with everything that belongs to them', async () => {
-        const details = { title: 'Aria', composer: 'Bach', instrument: 'guitar', collections: ['Slow'], favourite: true, added: '2026-01-02T03:04:05.000Z', corrected: true, settings: { ...defaultSettings, tempo: 70, strings: 'steel' }, scan: { photos: 1, turns: [1], mark: 'Adagio' } };
+        const details = { title: 'Aria', composer: 'Bach', instrument: 'guitar', collections: ['Slow'], favourite: true, added: '2026-01-02T03:04:05.000Z', corrected: true, settings: { ...defaultSettings, tempo: 70, strings: 'steel' }, scan: { photos: 1, turns: [1], mark: 'Adagio', unclear: [1] } };
         incoming('a1', details);
         storage.write('incoming/library/a1/original.mxl', writeMxl(xml('Before')));
         storage.write('incoming/library/a1/photo-1.jpg', 'photo');
@@ -121,6 +121,7 @@ describe('adding a copy of a library', () => {
         expect(strange!.settings).toEqual({ ...defaultSettings });
         expect(strange!.scan).toBeUndefined();
         expect(strange).not.toHaveProperty('evil');
+        expect(copy.checkDetails({ title: 'T', scan: { photos: 2, unclear: [0, 1.5, 2, 3, 'x'] } })!.scan!.unclear).toEqual([2]);
         expect(copy.checkDetails({ composer: 'x' })).toBeNull();
         expect(copy.checkDetails(null)).toBeNull();
     });

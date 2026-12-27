@@ -53,6 +53,8 @@ struct Note {
     std::vector<Lyric> lyrics;
     std::optional<cv::Point> onPhoto;
     int page = 0;
+    /** The model was not sure of it, so the user should look at it. */
+    bool isUncertain = false;
     /** As in PrintedChord. */
     int system = -1;
     /** As in Symbol. */

@@ -95,6 +95,20 @@ describe('reading scans in the background', () => {
         expect(find(id)).toMatchObject({ title: 'Aria', collections: ['Slow'], scan: { photos: 1, turns: [3], seconds: 30 }, unread: undefined });
         expect(await library.readScore(id)).toBe(xml);
     });
+    it('remembers which pages were hard to read, until they are read better or corrected', async () => {
+        const notes = (mark: string) => ({ ...result, musicXml: xml.replace('/></part>', `>${`<note><!-- imgpos: 1, 2 -->${mark}<rest/></note>`.repeat(9)}</measure></part>`) });
+        const id = await add('Scan');
+        expect(library.isUnclear(find(id)!)).toBe(false);
+        library.finishScan(id, notes(''));
+        expect(find(id)!.scan!.unclear).toBeUndefined();
+        library.finishScan(id, notes('<!-- uncertain -->'));
+        expect(find(id)!.scan!.unclear).toEqual([1]);
+        expect(library.isUnclear(find(id)!)).toBe(true);
+        await library.saveScore(id, notes('').musicXml);
+        expect(library.isUnclear(find(id)!)).toBe(false);
+        library.finishScan(id, notes(''));
+        expect(find(id)!.scan!.unclear).toBeUndefined();
+    });
     it('fills in the title and composer from the page', async () => {
         const id = await add();
         found('Les Matelots', 'Gabriel Fauré');

@@ -2,6 +2,7 @@
 #include "read.h"
 
 #include <array>
+#include <cmath>
 
 namespace quavy {
 namespace {
@@ -11,6 +12,18 @@ int64_t best(const Ort::Value& scores) {
     const auto size = static_cast<std::ptrdiff_t>(scores.GetTensorTypeAndShapeInfo().GetElementCount());
     return std::max_element(data, data + size) - data;
 }
+
+/** The probability of the best one. */
+double confidence(const Ort::Value& scores) {
+    const float* data = scores.GetTensorData<float>();
+    const double top = data[best(scores)];
+    double sum = 0;
+    for (size_t i = 0; i < scores.GetTensorTypeAndShapeInfo().GetElementCount(); i++) sum += std::exp(data[i] - top);
+    return 1 / sum;
+}
+
+/** The model was trained to be no surer than this of the length or kind of a symbol. */
+constexpr double surest = 0.9;
 
 }  // namespace
 
@@ -69,6 +82,7 @@ std::vector<Symbol> readStaff(Model& encoder, Model& decoder, const cv::Mat& ima
         symbols.push_back({word(words.rhythm, rhythm), word(words.pitch, pitch), word(words.lift, lift), word(words.articulation, articulation),
                            word(words.slur, slur), word(words.position, position), std::nullopt, std::nullopt});
         if (!std::isnan(place[0]) && !std::isnan(place[1])) symbols.back().place = cv::Point2d(place[0], place[1]);
+        symbols.back().confidence = std::min({1.0, confidence(result[0]) / surest, confidence(result[1]), confidence(result[2])});
         last = {{{rhythm}, {pitch}, {lift}, {articulation}, {slur}}};
         memory.clear();
         for (size_t i = 7; i < result.size(); i++) memory.push_back(std::move(result[i]));

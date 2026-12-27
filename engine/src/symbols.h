@@ -41,6 +41,8 @@ struct Symbol {
     int system = -1;
     /** The number of its staff, counted over all pages. The two staves of a grand staff count as one. */
     int staffNumber = -1;
+    /** How sure the model was of the length, the pitch and the sharp or flat, whichever was least, from 0 to 1. */
+    double confidence = 1;
 
     bool is(const char* prefix) const { return rhythm.starts_with(prefix); }
     bool isTimed() const { return is("note") || is("rest"); }

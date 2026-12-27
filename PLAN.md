@@ -410,11 +410,17 @@ The first version of the correction screen is built. It shows one bar at a time:
 | Clef and key | Built. Changing one also corrects the notes that follow from it |
 | Time signature and repeat signs | Built |
 | Marking bars that don't add up | Built. The user can confirm that a bar is right |
+| Marking notes that the engine was not sure of | Built (27 December 2026): dashed on the photo and in the notes, and their bars count as "to check" |
+| Warning about photos that were hard to read | Built (27 December 2026): in the library and the details, and "Take again" for a single page |
 | Undo, listening to a bar, going back to the first version | Built |
 | Adding a second voice, moving notes to the other hand, slurs, dynamics | Not yet |
 | Joining or splitting wrongly read lines of music | Not yet. Such pages are better photographed again |
 
 - **The bar check** flags 4 of the 434 bars from the twenty new photos, and all four are real mistakes. The simpler check used before flagged 22. It finds wrong lengths only, not wrong pitches.
+- **Uncertain notes.** The reading model gives a probability for everything it reads. Notes below 0.9 were wrong in 40–45% of cases. On good photos only 0.3% of the notes are marked, on poor ones 14%. The marks find about half of the mistakes, and nearly all bars with the right lengths but something else wrong. Notes that were left out have no probability, and some mistakes are made with full confidence. Clefs, keys and time signatures are not marked. Older scans get marks when they are read again.
+- **Photos that were hard to read.** A page gets a warning if at least 5% of its notes (and at least 8) are uncertain, or half of them, or if it has none. The ten real photos had up to 3.2%, poor test photos 5.6–55%. Sideways pages give only a few notes, mostly uncertain.
+- **Known flaw:** 8 of 30 upright test photos were taken for sideways and turned, 6 of them from the poorest quality. All five pages that were read sideways as a test get the warning or fail with a message, and the user can turn them back.
+- **Idea for later:** offer the model's second choice for an uncertain note with one tap. It was right for about 40% of the mistakes.
 - **Testing:** 81 automatic tests, and random button presses on nine scores in two browser engines. On a virtual Pixel, correcting, saving and going back were tried by hand.
 - **Still open:** this milestone is done when a typical page can be fixed faster than typing it in. That needs a trial by a real user.
 

@@ -10,6 +10,9 @@
 namespace quavy::xml {
 namespace {
 
+/** On photos of ten pages, a model that was less sure than this was wrong in about four of ten cases. On good photos that is one note in 300. */
+constexpr double certain = 0.9;
+
 /** Symbols that start together, and when, in whole notes from the start of the bar. */
 struct Group {
     Chord symbols;
@@ -450,6 +453,7 @@ private:
     static void setPlace(Note& note, const Symbol& s) {
         if (s.onPhoto) note.onPhoto = cv::Point(roundEven(s.onPhoto->x), roundEven(s.onPhoto->y));
         note.page = s.page;
+        note.isUncertain = s.confidence < certain;
         note.system = s.system;
         note.staffNumber = s.staffNumber;
     }

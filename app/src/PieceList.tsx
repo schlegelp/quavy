@@ -5,13 +5,14 @@ import { ADD_BUTTON_SPACE } from './AddMenu';
 import { attempt } from './dialogs';
 import { Icon } from './Icon';
 import { instrumentNames } from './InstrumentField';
-import { changePiece, isNew, type Piece } from './library';
+import { changePiece, isNew, isUnclear, type Piece } from './library';
 import { type OpenMenu, PieceMenu } from './PieceMenu';
 import { ReadingStatus } from './ReadingStatus';
 import { makeStyles, useColours, useTexts } from './theme';
 
-/** A piece without a score yet opens its details, where the reading is shown. */
-export const openPiece = ({ id, unread }: Piece) => router.push({ pathname: unread ? '/details/[id]' : '/piece/[id]', params: { id } });
+/** A piece without a score yet opens its details, where the reading is shown. So does one with photos that were hard to read, until it is played. */
+export const openPiece = (piece: Piece) =>
+    router.push({ pathname: piece.unread || (isUnclear(piece) && !piece.lastOpened) ? '/details/[id]' : '/piece/[id]', params: { id: piece.id } });
 
 interface Props {
     ref?: Ref<FlatList<Piece>>;

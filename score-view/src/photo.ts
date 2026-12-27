@@ -76,8 +76,8 @@ export class PhotoView {
 
     constructor(private readonly canvas: HTMLCanvasElement) {}
 
-    /** Marks a note, or a column with more room on one side, where the names of chords or the words are. */
-    draw({ image, turns }: Picture, region: Region, isWide: boolean, marked: PhotoPoint | null, column?: { x: number | null; side: 'above' | 'below' }) {
+    /** Marks a note and those that are uncertain, or a column with more room on one side, where the names of chords or the words are. */
+    draw({ image, turns }: Picture, region: Region, isWide: boolean, marked: PhotoPoint | null, uncertain: PhotoPoint[], column?: { x: number | null; side: 'above' | 'below' }) {
         const { canvas } = this;
         const ratio = window.devicePixelRatio || 1;
         const [width, height] = [canvas.clientWidth, canvas.clientHeight];
@@ -119,11 +119,15 @@ export class PhotoView {
             context.stroke();
             context.setLineDash([]);
         }
-        if (marked && marked.page === region.page) {
+        const circle = ({ x, y, page }: PhotoPoint, size: number) => {
+            if (page !== region.page) return;
             context.beginPath();
-            context.arc(marked.x, marked.y, Math.max(region.gap * 0.11, 10 / this.scale), 0, 7);
+            context.arc(x, y, size * Math.max(region.gap * 0.11, 10 / this.scale), 0, 7);
             context.stroke();
-        }
+        };
+        if (marked) circle(marked, 1);
+        context.setLineDash([5 / this.scale, 4 / this.scale]);
+        for (const point of uncertain) circle(point, 1.4);
     }
 
     /** Turns a place on the canvas into a place on the photo. */

@@ -49,6 +49,22 @@ function decode(data: Uint8Array): string {
     return parts.join('').replace(/^(<\?xml[^>]*encoding=)(["'])utf-16\2/i, '$1$2UTF-8$2');
 }
 
+/** A page is hard to read if the engine was not sure of at least this share of its notes, and of this many. On a sideways page it finds few notes, so half of them are enough, or none at all. */
+const UNCLEAR = 0.05;
+const LEAST = 8;
+
+/** Which of so many pages of a scan were hard to read, counted from 1. The engine writes a comment with the place on the photo into each note, and another one if it was not sure. */
+export function unclearPages(xml: string, count: number): number[] {
+    const pages = Array.from({ length: count }, () => ({ notes: 0, uncertain: 0 }));
+    for (const [, page, mark] of xml.matchAll(/<!-- imgpos: [-\d, ]+(?:page: (\d+) )?-->(<!-- uncertain -->)?/g)) {
+        const found = pages[Number(page ?? 1) - 1];
+        if (!found) continue;
+        found.notes++;
+        if (mark) found.uncertain++;
+    }
+    return pages.flatMap(({ notes, uncertain }, i) => (uncertain >= Math.max(LEAST, notes * UNCLEAR) || uncertain >= notes / 2 ? [i + 1] : []));
+}
+
 /** Packs MusicXML text as a compressed .mxl file. */
 export function writeMxl(xml: string): Uint8Array {
     const container =

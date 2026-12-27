@@ -139,6 +139,8 @@ void writeNote(Writer& out, const Note& n) {
         // Lets the app find the note on the photo.
         if (n.onPhoto) out.text += "<!-- imgpos: " + std::to_string(n.onPhoto->x) + ", " + std::to_string(n.onPhoto->y) +
                                      (n.page ? " page: " + std::to_string(n.page + 1) : "") + " -->";
+        // Right after the place, see unclearPages() in the score view.
+        if (n.isUncertain) out.text += "<!-- uncertain -->";
     });
 }
 

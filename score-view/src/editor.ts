@@ -137,7 +137,8 @@ function refresh() {
 }
 
 const inOrder = () => [...notes].sort((a, b) => a.part - b.part || a.staff - b.staff || a.start - b.start || Number(b.isGrace) - Number(a.isGrace) || (a.midi ?? 0) - (b.midi ?? 0));
-const firstNote = (): Place | null => inOrder()[0] ?? null;
+/** An uncertain one if there is any, because that is what the user came for. */
+const firstNote = (): Place | null => inOrder().find(n => n.isUncertain) ?? inOrder()[0] ?? null;
 
 function select(place: Place | null) {
     selected = place;
@@ -556,7 +557,21 @@ function fitSheet() {
     showMark();
 }
 
+/** Dashed boxes around the notes that the engine was not sure of. */
+function showUncertain() {
+    const pad = 7;
+    const boxes = mode === 'names' || mode === 'words' ? [] : drawn.filter(d => notes.some(n => n.isUncertain && isSame(n, d.place)));
+    $('e-uncertain').replaceChildren(
+        ...boxes.map(({ x, y, w, h }) => {
+            const box = document.createElement('div');
+            Object.assign(box.style, { left: `${x * scale - pad}px`, top: `${y * scale - pad}px`, width: `${w * scale + 2 * pad}px`, height: `${h * scale + 2 * pad}px` });
+            return box;
+        })
+    );
+}
+
 function showMark() {
+    showUncertain();
     const text = mode === 'names' ? nameBox(time) : mode === 'words' ? wordBox(slot) : null;
     const column = columnOf(time, columns) ?? 0;
     const place = mode === 'words' ? slots[slot] : selected;
@@ -658,7 +673,8 @@ function drawPhoto() {
         $('e-photo-note').textContent = '';
         const at = mode === 'names' ? time : mode === 'words' ? slots[slot]?.start : undefined;
         const column = at === undefined ? undefined : { x: columnOf(at, photoColumns), side: mode === 'names' ? ('above' as const) : ('below' as const) };
-        photoView.draw(picture, region!, isWide, column ? null : (notes.find(n => selected && isSame(n, selected))?.photo ?? null), column);
+        const uncertain = column ? [] : notes.flatMap(n => (n.isUncertain && n.photo ? [n.photo] : []));
+        photoView.draw(picture, region!, isWide, column ? null : (notes.find(n => selected && isSame(n, selected))?.photo ?? null), uncertain, column);
     }
 }
 

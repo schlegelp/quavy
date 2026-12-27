@@ -9,7 +9,7 @@ import { Chip, ChipField } from '../../Chip';
 import { addCollection, useCollections } from '../../collections';
 import { ask, attempt, messageOf, tell } from '../../dialogs';
 import { InstrumentField } from '../../InstrumentField';
-import { changePiece, type Piece, readScore, restoreOriginal, usePiece } from '../../library';
+import { changePiece, changeScan, isUnclear, type Piece, readScore, restoreOriginal, usePiece } from '../../library';
 import { NameDialog } from '../../NameDialog';
 import { PhotoPreview } from '../../PhotoPreview';
 import { readAgain } from '../../reader';
@@ -40,6 +40,10 @@ function Form({ piece }: { piece: Piece }) {
             collections
         };
         if (attempt('Could not save the details', () => changePiece(piece.id, details))) next();
+    };
+    const checkPhotos = () => saveAnd(() => router.push({ pathname: '/scan', params: { id: piece.id } }));
+    const playAnyway = () => {
+        if (attempt('Could not save this', () => changeScan(piece.id, { unclear: undefined }))) router.replace({ pathname: '/piece/[id]', params: { id: piece.id } });
     };
     const close = async () => {
         const isReadDifferently = !!piece.scan && !piece.unread && !piece.corrected && hasStrings(instrument) !== hasStrings(piece.instrument);
@@ -86,6 +90,17 @@ function Form({ piece }: { piece: Piece }) {
                     </Text>
                 </View>
             )}
+            {isUnclear(piece) && (
+                <View style={styles.field}>
+                    <ReadingStatus piece={piece} />
+                    <Text style={texts.quiet}>
+                        Many notes from {pagesText(piece.scan!)} may be wrong or missing. An upright, sharp photo, taken from straight above and in good light, can save you a lot of
+                        correcting.
+                    </Text>
+                    <Button label="Check the photos" onPress={checkPhotos} />
+                    <Button label="Play it anyway" onPress={() => saveAnd(playAnyway)} />
+                </View>
+            )}
             <PhotoPreview piece={piece} onPress={() => router.push({ pathname: '/photos/[id]', params: { id: piece.id } })} />
             <Field label="Title" {...title.input} />
             <Field label="Composer" {...composer.input} />
@@ -101,7 +116,7 @@ function Form({ piece }: { piece: Piece }) {
             <View style={styles.gap} />
             {piece.unread?.problem && (
                 <>
-                    <Button label="Check the photos" onPress={() => saveAnd(() => router.push({ pathname: '/scan', params: { id: piece.id } }))} />
+                    <Button label="Check the photos" onPress={checkPhotos} />
                     <Button label="Try again" onPress={() => saveAnd(() => void readAgain(piece.id))} />
                 </>
             )}
@@ -116,6 +131,13 @@ function Form({ piece }: { piece: Piece }) {
             {isNaming && <NameDialog title="New collection" action="Create" onDone={create} onCancel={() => setNaming(false)} />}
         </ScrollView>
     );
+}
+
+/** Such as "page 2", or "this page" if there is only one. */
+function pagesText({ photos, unclear }: NonNullable<Piece['scan']>): string {
+    if (photos === 1) return 'this page';
+    const pages = unclear!.map(String);
+    return pages.length === 1 ? `page ${pages[0]}` : `pages ${pages.slice(0, -1).join(', ')} and ${pages.at(-1)}`;
 }
 
 /** Reading a scan can fill in a field while the form is open, but not once the user is in it or has typed something. */

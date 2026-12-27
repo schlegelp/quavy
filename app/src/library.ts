@@ -5,7 +5,7 @@
  * personal library, so there is no database to keep in step with the folders.
  */
 import { type Instrument, type PlaySettings } from '@quavy/score-view/messages';
-import { readHeader, readInstrument, readMusicXml, writeMxl } from '@quavy/score-view/musicxml';
+import { readHeader, readInstrument, readMusicXml, unclearPages, writeMxl } from '@quavy/score-view/musicxml';
 import type { Photo, Reading } from '../modules/quavy-engine';
 import type { Names } from './heading';
 import { storage } from './storage';
@@ -35,6 +35,8 @@ export interface Details {
         mark?: string;
         /** How often an older scan was searched for it. */
         searches?: number;
+        /** Pages that were hard to read, counted from 1. Missing if there are none. */
+        unclear?: number[];
     };
     /** Only while the music has not been read from the photos yet. There is no score then. */
     unread?: {
@@ -59,6 +61,9 @@ export const usePieces = pieces.use;
 export const usePiece = (id: string) => usePieces()?.find(p => p.id === id);
 
 export const allPieces = (): readonly Piece[] => pieces.get() ?? [];
+
+/** Whether better photos would help more than corrections. */
+export const isUnclear = ({ scan, unread, corrected }: Piece) => !!scan?.unclear?.length && !unread && !corrected;
 
 export const findPiece = (id: string) => allPieces().find(p => p.id === id);
 
@@ -168,7 +173,7 @@ export function addScore({ mxl, ...details }: Score, collections: string[] = [])
 export const addPiece = (data: Uint8Array, fileName: string, collections?: string[]) => addScore(openScore(data, fileName), collections);
 
 /** Adds a piece that is still to be read from these photos, and keeps the photos with it. Title and composer are read too if they are missing. */
-export async function addScan(photos: Photo[], details: Partial<Names> & Pick<Details, 'instrument' | 'collections' | 'favourite'>): Promise<Piece> {
+export async function addScan(photos: Photo[], details: Partial<Names> & Pick<Details, 'instrument' | 'collections' | 'favourite' | 'settings'>): Promise<Piece> {
     const id = newId();
     try {
         for (const [i, { uri }] of photos.entries()) await storage.copyIn(uri, photoPath(id, i + 1));
@@ -210,7 +215,8 @@ export function finishScan(id: string, { musicXml, ...result }: Reading) {
     // From an earlier reading of the same photos.
     storage.removeFile(`${folder(id)}/original.mxl`);
     writeScore(id, musicXml);
-    changePiece(id, { scan: { mark: '', ...piece.scan, ...result }, unread: undefined, corrected: undefined });
+    const pages = unclearPages(musicXml, piece.scan.photos);
+    changePiece(id, { scan: { mark: '', ...piece.scan, ...result, unclear: pages.length ? pages : undefined }, unread: undefined, corrected: undefined });
 }
 
 export function changePiece(id: string, changes: Partial<Details>) {

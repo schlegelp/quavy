@@ -162,7 +162,8 @@ const checkScan = (raw: any, photos: number): Every<NonNullable<Details['scan']>
     peakMemoryMb: number(raw.peakMemoryMb, 0, 1e6),
     turns: Array.isArray(raw.turns) ? raw.turns.map((t: unknown) => Math.floor(number(t, 0, 3) ?? 0)) : undefined,
     mark: isText(raw.mark) ? raw.mark : undefined,
-    searches: number(raw.searches, 0, 1000)
+    searches: number(raw.searches, 0, 1000),
+    unclear: Array.isArray(raw.unclear) ? raw.unclear.filter((page: unknown) => Number.isInteger(page) && number(page, 1, photos)) : undefined
 });
 
 function checkSettings(raw: any): Every<PlaySettings> {

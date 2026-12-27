@@ -408,6 +408,52 @@ describe('finding problems', () => {
     });
 });
 
+describe('notes that the engine was not sure of', () => {
+    /** Marks the notes with these numbers, counted from 0 over the whole bar. */
+    const unsure = (bar: string, ...which: number[]) => {
+        let i = 0;
+        return bar.replace(/<note>/g, start => start + (which.includes(i++) ? '<!-- uncertain -->' : ''));
+    };
+    const dashed = (c: Correction, b = 0) => c.notes(b).flatMap((n, i) => (n.isUncertain ? [i] : []));
+
+    it('lists their bars', () => {
+        const c = score(unsure(bar('C4/4 D4/4', undefined, header()), 1), bar('C4/8'), unsure(bar('C4/4 D4/4'), 0, 2));
+        expect([...c.problems()]).toEqual([[0, 'Not sure about the dashed note'], [2, 'Not sure about the 2 dashed notes']]);
+        expect(dashed(c)).toEqual([1]);
+        expect(dashed(c, 2)).toEqual([0, 2]);
+    });
+    it('names wrong lengths first', () => {
+        const c = score(bar('C4/8', undefined, header()), unsure(bar('C4/4 D4/2'), 0), bar('C4/8'));
+        expect(c.problems().get(1)).not.toContain('dashed');
+        c.changeLength(1, at(1), { kind: 'half' });
+        expect(c.problems().get(1)).toBe('Not sure about the dashed note');
+    });
+    it('is sure of a note once the user has changed it', () => {
+        const changes: ((c: Correction) => unknown)[] = [
+            c => c.movePitch(0, at(0), 1),
+            c => c.setAlter(0, at(0), 1),
+            c => c.changeLength(0, at(0), { kind: 'quarter' }),
+            c => c.toggleRest(0, at(0))
+        ];
+        for (const change of changes) {
+            const c = score(unsure(bar('C4/4 D4/4', undefined, header()), 0, 1));
+            change(c);
+            expect(dashed(c)).toEqual([1]);
+            c.undo();
+            expect(dashed(c)).toEqual([0, 1]);
+        }
+    });
+    it('believes the user that a bar is right, in both hands', () => {
+        const c = score(unsure(bar('C4/4 D4/4', undefined, header()), 0, 2), unsure(bar('C4/8'), 0));
+        expect(c.markChecked(0)).toBe(true);
+        expect([...c.problems().keys()]).toEqual([1]);
+        expect(c.toXml().match(/uncertain/g)).toHaveLength(1);
+        expect(c.markChecked(0)).toBe(false);
+        c.undo();
+        expect(dashed(c)).toEqual([0, 2]);
+    });
+});
+
 describe('rests that fill a bar', () => {
     const rest = '<note><rest measure="yes"/><duration>8</duration><voice>1</voice><staff>1</staff></note>';
     const back = '<barline location="right"><repeat direction="backward"/></barline>';
