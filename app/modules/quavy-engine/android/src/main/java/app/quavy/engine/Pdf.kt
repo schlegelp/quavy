@@ -31,7 +31,7 @@ internal object Pdf {
     try {
       val file = context.contentResolver.openInputStream(uri) ?: throw CodedException("This file cannot be opened.")
       file.use { from -> copy.outputStream().use { from.copyTo(it) } }
-      return PdfFile(Uri.fromFile(copy).toString(), use(copy) { it.pageCount })
+      return PdfFile(Uri.fromFile(copy).toString(), withDocument(copy) { it.pageCount })
     } catch (error: Exception) {
       copy.delete()
       throw error
@@ -39,7 +39,7 @@ internal object Pdf {
   }
 
   /** Counts from 1. */
-  fun draw(pdf: File, number: Int, context: Context): String = use(pdf) { document ->
+  fun draw(pdf: File, number: Int, context: Context): String = withDocument(pdf) { document ->
     document.openPage(number - 1).use { page ->
       val scale = LONGEST.toDouble() / max(page.width, page.height)
       val picture = Bitmap.createBitmap(max(1, (page.width * scale).roundToInt()), max(1, (page.height * scale).roundToInt()), Bitmap.Config.ARGB_8888)
@@ -59,7 +59,7 @@ internal object Pdf {
 
   /** Android allows only one open PDF at a time. */
   @Synchronized
-  private fun <T> use(pdf: File, action: (PdfRenderer) -> T): T {
+  private fun <T> withDocument(pdf: File, action: (PdfRenderer) -> T): T {
     val file = ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY)
     val document = try {
       PdfRenderer(file)

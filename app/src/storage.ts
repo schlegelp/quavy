@@ -53,7 +53,7 @@ export const storage = {
             }
         }
     },
-    /** For a file outside the app's folder that is a copy of its own. */
+    /** For a file that is certainly a copy, such as the one from openPdf(). What the user picked may be the original: use removePicked(). */
     removeCopy(uri: string): void {
         try {
             new File(uri).delete();

@@ -10,10 +10,10 @@ import { attempt, messageOf, tell } from '../dialogs';
 import type { Names } from '../heading';
 import { InstrumentField } from '../InstrumentField';
 import { addScan, lastInstrument, photosOf, removePiece, usePiece } from '../library';
-import { FEW_PAGES, MOST_PAGES, pagesIn } from '../pdf';
+import { PagesDialog } from '../PagesDialog';
+import { FEW_PAGES } from '../pdf';
 import { readWaiting } from '../reader';
 import { storage } from '../storage';
-import { TextDialog } from '../TextDialog';
 import { makeStyles, useColours, usePagePadding, useTexts } from '../theme';
 
 /** With the id of a piece that could not be read, its photos can be changed and read again. "pdf" is the address of a PDF to begin with. */
@@ -71,13 +71,14 @@ export default function Scan() {
         if (failed) await tell(failed === 1 ? `Could not add one ${kind}` : `Could not add ${failed} ${kind}s`, [...problems].join('\n'));
     };
 
+    const choosePages = (count: number) => new Promise<number[]>(done => setChoice({ count, done }));
+
     const addPdf = async (picked: string) => {
         try {
             setBusy('adding');
             const { uri, pages: count } = await engine!.openPdf(picked);
             if (!hasLeft.current) {
-                const pages =
-                    count > FEW_PAGES ? await new Promise<number[]>(done => setChoice({ count, done })) : Array.from({ length: count }, (_, i) => i + 1);
+                const pages = count > FEW_PAGES ? await choosePages(count) : Array.from({ length: count }, (_, i) => i + 1);
                 setChoice(null);
                 await addPages(pages, page => engine!.drawPage(uri, page), 'page');
             }
@@ -187,20 +188,7 @@ export default function Scan() {
                     <Button kind="main" label={isSaving ? 'Saving…' : busy ? 'Adding pages…' : 'Read the music'} disabled={!!busy} onPress={() => void read()} />
                 </>
             )}
-            {choice && (
-                <TextDialog
-                    title="Which pages?"
-                    label="Pages"
-                    hint={`This PDF has ${choice.count} pages. Choose those of one piece, at most ${MOST_PAGES}. The first page of the file is number 1.`}
-                    placeholder="For example: 12-14"
-                    // Only iPhones have this one. Number pads lack a hyphen or a comma.
-                    keyboardType="numbers-and-punctuation"
-                    action="Add"
-                    isRight={text => !!pagesIn(text, choice.count)}
-                    onDone={text => choice.done(pagesIn(text, choice.count)!)}
-                    onCancel={() => choice.done([])}
-                />
-            )}
+            {choice && <PagesDialog count={choice.count} onDone={choice.done} onCancel={() => choice.done([])} />}
         </ScrollView>
     );
 }

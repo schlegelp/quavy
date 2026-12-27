@@ -12,6 +12,7 @@ export interface TextDialogProps {
     hint?: string;
     placeholder: string;
     keyboardType?: KeyboardTypeOptions;
+    maxLength?: number;
     action: string;
     /** Whether the text can be used. */
     isRight?(text: string): boolean;
@@ -22,7 +23,7 @@ export interface TextDialogProps {
 const isFilled = (text: string) => !!text.trim();
 
 /** Asks for a short text. */
-export function TextDialog({ title, start = '', label, hint, placeholder, keyboardType, action, isRight = isFilled, onDone, onCancel }: TextDialogProps) {
+export function TextDialog({ title, start = '', label, hint, placeholder, keyboardType, maxLength, action, isRight = isFilled, onDone, onCancel }: TextDialogProps) {
     const styles = useStyles();
     const colours = useColours();
     const texts = useTexts();
@@ -45,7 +46,7 @@ export function TextDialog({ title, start = '', label, hint, placeholder, keyboa
                         placeholderTextColor={colours.quiet}
                         autoFocus
                         selectTextOnFocus
-                        maxLength={60}
+                        maxLength={maxLength}
                         returnKeyType="done"
                         onSubmitEditing={done}
                     />

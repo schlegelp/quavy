@@ -3,8 +3,8 @@ import { router } from 'expo-router';
 import { engine } from '../modules/quavy-engine';
 import { ask, attempt, messageOf, tell } from './dialogs';
 import { addScore, fileNameFor, type Piece, readScoreFile, removePiece } from './library';
-import { stopReading } from './reader';
 import { isPdf } from './pdf';
+import { stopReading } from './reader';
 import { openFiles } from './received';
 import { shareFile, storage } from './storage';
 

@@ -37,7 +37,7 @@ export default function Library() {
         return (
             <View style={styles.empty}>
                 <Text style={texts.name}>Your library is empty</Text>
-                <Text style={styles.hint}>
+                <Text style={[texts.hint, styles.hint]}>
                     {canScan && 'Scan printed music with the camera, or from a PDF. '}You can also import MusicXML files (.mxl or .musicxml), which
                     MuseScore and most other notation programs can export.
                 </Text>
@@ -104,6 +104,6 @@ export default function Library() {
 const useStyles = makeStyles(colours => ({
     screen: { flex: 1, overflow: 'hidden' },
     empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 32 },
-    hint: { fontSize: 15, lineHeight: 22, color: colours.quiet, textAlign: 'center', maxWidth: 420 },
+    hint: { textAlign: 'center', maxWidth: 420 },
     heading: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, fontSize: 14, fontWeight: '600', color: colours.quiet }
 }));
