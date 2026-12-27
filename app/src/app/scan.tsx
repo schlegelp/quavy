@@ -52,6 +52,11 @@ export default function Scan() {
         };
     }, []);
 
+    /** A message about adding pages would puzzle someone who is already elsewhere. */
+    const tellHere = async (title: string, message: string) => {
+        if (!hasLeft.current) await tell(title, message);
+    };
+
     /** "load" gives the address of the picture. */
     const addPages = async <T,>(items: T[], load: (item: T) => Promise<string>, kind: 'photo' | 'page') => {
         const problems = new Set<string>();
@@ -68,7 +73,7 @@ export default function Scan() {
                 problems.add(messageOf(error));
             }
         }
-        if (failed) await tell(failed === 1 ? `Could not add one ${kind}` : `Could not add ${failed} ${kind}s`, [...problems].join('\n'));
+        if (failed) await tellHere(failed === 1 ? `Could not add one ${kind}` : `Could not add ${failed} ${kind}s`, [...problems].join('\n'));
     };
 
     const choosePages = (count: number) => new Promise<number[]>(done => setChoice({ count, done }));
@@ -77,15 +82,18 @@ export default function Scan() {
         try {
             setBusy('adding');
             const { uri, pages: count } = await engine!.openPdf(picked);
-            if (!hasLeft.current) {
+            try {
+                if (!count) throw new Error('This PDF has no pages.');
+                if (hasLeft.current) return;
                 const pages = count > FEW_PAGES ? await choosePages(count) : Array.from({ length: count }, (_, i) => i + 1);
                 setChoice(null);
                 await addPages(pages, page => engine!.drawPage(uri, page), 'page');
+            } finally {
+                storage.removeCopy(uri);
             }
-            storage.removeCopy(uri);
         } catch (error) {
             storage.removePicked(picked);
-            await tell('Could not open the PDF', messageOf(error));
+            await tellHere('Could not open the PDF', messageOf(error));
         } finally {
             setBusy(null);
         }
@@ -117,7 +125,7 @@ export default function Scan() {
             setBusy('adding');
             await addPages(picked.assets, asset => engine!.asJpeg(asset.uri), 'photo');
         } catch (error) {
-            await tell('Could not add the photo', messageOf(error));
+            await tellHere('Could not add the photo', messageOf(error));
         } finally {
             setBusy(null);
         }

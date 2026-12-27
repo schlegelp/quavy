@@ -28,14 +28,16 @@ export async function importFiles(): Promise<void> {
     });
     if (picked.canceled) return;
     const pdfs = engine ? picked.assets.filter(isPdf) : [];
+    // At once: while the other files are being read, the user may open another screen.
+    if (pdfs.length === 1) router.push({ pathname: '/scan', params: { pdf: forRouter(pdfs[0].uri) } });
     await openFiles(
         picked.assets.filter(file => !pdfs.includes(file)),
         'Could not import',
         score => addScore(score)
     );
-    if (pdfs.length === 1) return router.push({ pathname: '/scan', params: { pdf: forRouter(pdfs[0].uri) } });
+    if (pdfs.length < 2) return;
     for (const { uri } of pdfs) storage.removePicked(uri);
-    if (pdfs.length) await tell('Could not import', 'Please choose one PDF at a time.');
+    await tell('Could not import', 'Please choose one PDF at a time.');
 }
 
 const reminderSeen = 'share-reminder-seen';

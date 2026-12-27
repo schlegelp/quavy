@@ -19,8 +19,11 @@ class PdfFile(
   @Field val pages: Int = 0
 ) : Record
 
-/** The longer side of a page, in pixels. The engine scales pages to a width of 1920. */
-private const val LONGEST = 3000
+/** The least number of pixels for the longer and the shorter side of a page. The engine scales pages to a width of 1920. */
+private const val LONGER = 3000.0
+private const val SHORTER = 1500.0
+/** How many times as long as wide a page may be. Reading one of 8 takes twice as much memory as an ordinary page. */
+private const val LONGEST_SHAPE = 8
 
 /** Turns the pages of a PDF into pictures, which are then read like photos. */
 internal object Pdf {
@@ -41,8 +44,10 @@ internal object Pdf {
   /** Counts from 1. */
   fun draw(pdf: File, number: Int, context: Context): String = withDocument(pdf) { document ->
     document.openPage(number - 1).use { page ->
-      val scale = LONGEST.toDouble() / max(page.width, page.height)
-      val picture = Bitmap.createBitmap(max(1, (page.width * scale).roundToInt()), max(1, (page.height * scale).roundToInt()), Bitmap.Config.ARGB_8888)
+      val (shorter, longer) = listOf(page.width, page.height).sorted()
+      if (longer > shorter * LONGEST_SHAPE) throw CodedException("This page is too long and narrow to be read.")
+      val scale = max(LONGER / longer, SHORTER / shorter)
+      val picture = Bitmap.createBitmap((page.width * scale).roundToInt(), (page.height * scale).roundToInt(), Bitmap.Config.ARGB_8888)
       try {
         // The paper itself is not part of a PDF.
         picture.eraseColor(Color.WHITE)

@@ -27,6 +27,8 @@ it('sends a PDF to the screen for scanning, and opens other files', async () => 
     picked = [score, one];
     await importFiles();
     expect(openFiles.mock.lastCall![0]).toEqual([score]);
+    // Reading the other file may take a while, and the user may be elsewhere by then.
+    expect(push.mock.invocationCallOrder[0]).toBeLessThan(openFiles.mock.invocationCallOrder[0]);
     // The router decodes it once.
     expect(decodeURIComponent(push.mock.lastCall![0].params.pdf)).toBe(one.uri);
     picked = [one, two];

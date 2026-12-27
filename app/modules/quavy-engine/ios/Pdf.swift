@@ -3,8 +3,10 @@ import Foundation
 
 /** Turns the pages of a PDF into pictures, which are then read like photos. */
 enum Pdf {
-  /** The longer side of a page, in pixels. The engine scales pages to a width of 1920. */
-  private static let longest = 3000.0
+  /** The least number of pixels for the longer and the shorter side of a page. The engine scales pages to a width of 1920. */
+  private static let (longer, shorter) = (3000.0, 1500.0)
+  /** How many times as long as wide a page may be. Reading one of 8 takes twice as much memory as an ordinary page. */
+  private static let longestShape = 8.0
 
   static func countPages(_ file: URL) throws -> Int { try open(file).numberOfPages }
 
@@ -15,8 +17,10 @@ enum Pdf {
     let isTurned = page.rotationAngle % 180 != 0
     let size = isTurned ? CGSize(width: box.height, height: box.width) : box.size
     guard size.width > 0, size.height > 0 else { throw EngineException("This page is empty.") }
-    let scale = longest / max(size.width, size.height)
-    let (width, height) = (max(1, Int((size.width * scale).rounded())), max(1, Int((size.height * scale).rounded())))
+    let (long, short) = (max(size.width, size.height), min(size.width, size.height))
+    if long > short * longestShape { throw EngineException("This page is too long and narrow to be read.") }
+    let scale = max(longer / long, shorter / short)
+    let (width, height) = (Int((size.width * scale).rounded()), Int((size.height * scale).rounded()))
     guard
       let canvas = CGContext(
         data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
