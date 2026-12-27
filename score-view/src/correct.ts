@@ -84,9 +84,9 @@ export interface Slot extends Place {
 type Bars = Element[][];
 
 const CHECKED = ' checked: ';
-const uncertainMarks = (note: Element) => [...note.childNodes].filter(n => n.nodeType === 8 && n.nodeValue === UNCERTAIN);
+const uncertainMark = (note: Element) => [...note.childNodes].find(n => n.nodeType === 8 && n.nodeValue === UNCERTAIN);
 /** The user has changed this note or says that it is right, so nothing about it is uncertain any more. */
-const settle = (note: Element) => uncertainMarks(note).forEach(mark => mark.remove());
+const settle = (note: Element) => uncertainMark(note)?.remove();
 
 export class Correction {
     /** The bars of each part. */
@@ -283,7 +283,7 @@ export class Correction {
                 v.events.flatMap((e, event) =>
                     e.notes.map((el, note) => ({
                         part, voice, event, note, staff: staffOf(el), start: e.start, midi: midiOf(el), isGrace: e.isGrace, isBarRest: isBarRest(el), photo: photoPoint(el),
-                        isUncertain: uncertainMarks(el).length > 0
+                        isUncertain: !!uncertainMark(el)
                     }))
                 )
             )
@@ -350,20 +350,19 @@ export class Correction {
         return [...this.bars[0][bar].childNodes].filter(n => n.nodeType === 8 && n.nodeValue!.startsWith(CHECKED));
     }
 
-    private uncertainIn = (bar: number) => this.bars.flatMap(measures => children(measures[bar], 'note').filter(note => uncertainMarks(note).length));
+    private uncertainIn = (bar: number) => this.bars.flatMap(measures => children(measures[bar], 'note').filter(uncertainMark));
 
     /** The user looked at a flagged bar and says that it is right. It is flagged again if its lengths change to something else that is wrong. */
     markChecked(bar: number): boolean {
         return this.step(() => {
             const problem = this.problem(bar);
-            const uncertain = this.uncertainIn(bar).length > 0;
-            if (!problem && !uncertain) return false;
+            if (!problem && !this.uncertainIn(bar).length) return false;
             for (const part of this.bars.keys()) this.open(part, bar);
             this.uncertainIn(bar).forEach(settle);
-            if (!problem) return true;
-            const measure = this.open(0, bar);
-            for (const mark of this.checkedMarks(bar)) mark.remove();
-            measure.append(this.doc.createComment(CHECKED + problem));
+            if (problem) {
+                for (const mark of this.checkedMarks(bar)) mark.remove();
+                this.bars[0][bar].append(this.doc.createComment(CHECKED + problem));
+            }
             return true;
         });
     }

@@ -9,15 +9,9 @@
 namespace quavy {
 namespace {
 
-int64_t best(const Ort::Value& scores) {
-    const float* data = scores.GetTensorData<float>();
-    const auto size = static_cast<std::ptrdiff_t>(scores.GetTensorTypeAndShapeInfo().GetElementCount());
-    return std::max_element(data, data + size) - data;
-}
-
-/** The probability of the best one. */
-double confidence(const Ort::Value& scores) {
-    return mostLikely(scores.GetTensorData<float>(), static_cast<int>(scores.GetTensorTypeAndShapeInfo().GetElementCount())).second;
+/** Index of the most likely class, and its probability. */
+std::pair<int64_t, double> best(const Ort::Value& scores) {
+    return mostLikely(scores.GetTensorData<float>(), static_cast<int>(scores.GetTensorTypeAndShapeInfo().GetElementCount()));
 }
 
 /** The model was trained to be no surer than this of the length or kind of a symbol. */
@@ -72,15 +66,17 @@ std::vector<Symbol> readStaff(Model& encoder, Model& decoder, const cv::Mat& ima
         for (auto& m : memory) values.push_back(std::move(m));
         auto result = decoder.run(in, values, out);
 
-        const int64_t rhythm = best(result[0]), pitch = best(result[1]), lift = best(result[2]);
-        const int64_t position = best(result[3]), articulation = best(result[4]), slur = best(result[5]);
+        const auto [rhythm, rhythmChance] = best(result[0]);
+        const auto [pitch, pitchChance] = best(result[1]);
+        const auto [lift, liftChance] = best(result[2]);
+        const int64_t position = best(result[3]).first, articulation = best(result[4]).first, slur = best(result[5]).first;
         if (rhythm == end) break;
         const auto word = [](const std::vector<std::string>& list, int64_t i) { return list.at(static_cast<size_t>(i)); };
         const float* place = result[6].GetTensorData<float>();
         symbols.push_back({word(words.rhythm, rhythm), word(words.pitch, pitch), word(words.lift, lift), word(words.articulation, articulation),
                            word(words.slur, slur), word(words.position, position), std::nullopt, std::nullopt});
         if (!std::isnan(place[0]) && !std::isnan(place[1])) symbols.back().place = cv::Point2d(place[0], place[1]);
-        symbols.back().confidence = std::min({1.0, confidence(result[0]) / surest, confidence(result[1]), confidence(result[2])});
+        symbols.back().confidence = std::min({1.0, rhythmChance / surest, pitchChance, liftChance});
         last = {{{rhythm}, {pitch}, {lift}, {articulation}, {slur}}};
         memory.clear();
         for (size_t i = 7; i < result.size(); i++) memory.push_back(std::move(result[i]));

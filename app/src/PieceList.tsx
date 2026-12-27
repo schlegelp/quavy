@@ -10,9 +10,9 @@ import { type OpenMenu, PieceMenu } from './PieceMenu';
 import { ReadingStatus } from './ReadingStatus';
 import { makeStyles, useColours, useTexts } from './theme';
 
-/** A piece without a score yet opens its details, where the reading is shown. So does one with photos that were hard to read, until it is played. */
+/** A piece without a score yet opens its details, where the reading is shown. So does one with photos that were hard to read, until the user wants to play it anyway. */
 export const openPiece = (piece: Piece) =>
-    router.push({ pathname: piece.unread || (isUnclear(piece) && !piece.lastOpened) ? '/details/[id]' : '/piece/[id]', params: { id: piece.id } });
+    router.push({ pathname: piece.unread || isUnclear(piece) ? '/details/[id]' : '/piece/[id]', params: { id: piece.id } });
 
 interface Props {
     ref?: Ref<FlatList<Piece>>;
