@@ -47,7 +47,7 @@
   </div>
   <div class="stage" data-depth="-.1">
     <div class="phone wide" role="img" aria-label="Quavy on a phone. The score of Für Elise scrolls past a marker.">
-      <div class="ribbon" id="playing"><img class="strip" src="img/strip.webp" width="4188" height="750" alt=""><i class="marker"></i></div>
+      <div class="ribbon" id="playing"><img class="strip" src="img/strip.webp" width="4700" height="750" alt=""><i class="marker"></i></div>
     </div>
     <div class="rising" id="rising" aria-hidden="true"></div>
     <button class="pause" type="button">Pause movement</button>
@@ -77,7 +77,7 @@
     <p class="try scripted">Try it: play Für Elise on the keys.</p>
   </div>
   <div class="demo">
-    <div class="ribbon" id="practice"><img class="strip" src="img/strip.webp" width="4188" height="750" alt="" loading="lazy"><i class="marker"></i><span class="status" id="status">Waiting for you</span></div>
+    <div class="ribbon" id="practice"><img class="strip" src="img/strip.webp" width="4700" height="750" alt="" loading="lazy"><i class="marker"></i><span class="status" id="status">Waiting for you</span></div>
     <div class="keys scripted" id="keys" role="group" aria-label="Piano keys"></div>
     <p class="hint scripted"><span id="hint" role="status"></span><button id="again" type="button">Start again</button></p>
   </div>
@@ -94,7 +94,7 @@
 
 <section class="follow">
   <div class="phone wide" data-depth=".07" role="img" aria-label="April by Tchaikovsky in the sepia look. The score scrolls, stops while nobody plays, and goes on.">
-    <div class="ribbon" id="following"><img class="strip" src="img/april.webp" width="4210" height="640" alt="" loading="lazy"><i class="marker"></i><span class="status"><span class="level" id="level"><i></i><i></i><i></i><i></i><i></i></span><span id="heard">Listening</span></span></div>
+    <div class="ribbon" id="following"><img class="strip" src="img/april.webp" width="4880" height="640" alt="" loading="lazy"><i class="marker"></i><span class="status"><span class="level" id="level"><i></i><i></i><i></i><i></i><i></i></span><span id="heard">Listening</span></span></div>
   </div>
   <div class="words">
     <h2>It listens and scrolls along</h2>
@@ -145,7 +145,8 @@
   <p>Quavy is free software under the <a href="https://github.com/schlegelp/quavy/blob/main/LICENSE">AGPL-3.0</a>. The code is on <a href="https://github.com/schlegelp/quavy">GitHub</a>.</p>
   <p>Uses homr (<a href="https://github.com/liebharc/homr">https://github.com/liebharc/homr</a>), licensed under AGPL-3.0. Scores are drawn by <a href="https://alphatab.net">alphaTab</a>. Für Elise was typeset by Conservatorio Almendralejo, Greensleeves by Aaron Fontaine, and April comes from Public-Domain Scores.</p>
 </footer>
-<!-- Without the script, the page stands still. -->
-<script src="main.js" onerror="document.documentElement.classList.remove('motion')"></script>
+<script src="main.js"></script>
+<!-- If that did not work, the page stands still. -->
+<script>if (!document.documentElement.classList.contains('ready')) document.documentElement.classList.remove('motion');</script>
 </body>
 </html>
