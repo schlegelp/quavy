@@ -29,17 +29,26 @@ std::vector<double> printedLines(const Staff& staff, double space) {
     return result;
 }
 
-/** The place of each bar line among the symbols, where it is known. */
-std::vector<std::optional<double>> placesOfLines(const std::vector<Symbol>& symbols, const Staff& staff, double space) {
-    std::vector<std::optional<double>> result;
+/** The bar lines among the symbols. */
+struct Lines {
+    /** Where they are known. */
+    std::vector<std::optional<double>> places;
+    /** More than are printed, as far as we can tell. So the model may have read one twice. */
+    bool tooMany = false;
+};
+
+Lines linesAmong(const std::vector<Symbol>& symbols, const Staff& staff, double space) {
+    Lines result;
     for (const auto& s : symbols)
-        if (s.isBarline()) result.push_back(s.place ? std::optional(s.place->x) : std::nullopt);
+        if (s.isBarline()) result.places.push_back(s.place ? std::optional(s.place->x) : std::nullopt);
     // Before all other symbols, it is the line at the start of the row.
     const std::ptrdiff_t first = !symbols.empty() && symbols.front().isBarline() ? 1 : 0;
-    if (first) result.front() = staff.minX;
+    if (first) result.places.front() = staff.minX;
     // The model's places are rough. If it saw as many lines as are printed, take the exact ones.
     const auto printed = printedLines(staff, space);
-    if (printed.size() + static_cast<size_t>(first) == result.size()) std::copy(printed.begin(), printed.end(), result.begin() + first);
+    const size_t expected = printed.size() + static_cast<size_t>(first);
+    if (expected == result.places.size()) std::copy(printed.begin(), printed.end(), result.places.begin() + first);
+    result.tooMany = result.places.size() > expected;
     return result;
 }
 
@@ -51,19 +60,21 @@ struct Gap {
 }  // namespace
 
 std::vector<Symbol> fillBlankBars(const std::vector<Symbol>& symbols, const Staff& staff) {
-    // How much room a blank bar has at least, in spaces of the staff. The model may read one bar line twice, and those lie closer together.
-    constexpr double narrowest = 3;
-    // Between signs and a repeat sign that starts there, it may be room for up to seven naturals instead.
-    constexpr double narrowestBeforeRepeat = 10;
     // In a grand staff, the distance between both halves does not count.
     const auto& heights = staff.grid.front().y;
     const double space = (heights[4] - heights[0]) / 4;
-    const auto places = placesOfLines(symbols, staff, space);
+    const auto [places, tooMany] = linesAmong(symbols, staff, space);
+    // How much room a blank bar has at least, in spaces of the staff. Two readings of one bar line lie closer together.
+    const double narrowest = tooMany ? 6 : 3;
+    // Between signs and a repeat sign that starts there, it may be room for up to seven naturals instead.
+    constexpr double narrowestBeforeRepeat = 10;
     std::vector<Chord> result;
     /** The right end of the last bar line or sign. Empty if there are notes or rests in the bar, or if the place is unknown. */
     std::optional<double> left = staff.minX;
     Gap widest;
     bool hasSigns = false;
+    /** Where a rest for this bar belongs in the result: after its signs, but before the end of a first or second ending. */
+    size_t start = 0;
     const auto goTo = [&](double from, double to) {
         if (const Gap gap{*left, from}; gap.width() > widest.width()) widest = gap;
         left = std::max(*left, to);
@@ -82,17 +93,19 @@ std::vector<Symbol> fillBlankBars(const std::vector<Symbol>& symbols, const Staf
                     const double middle = (widest.from + widest.to) / 2;
                     if (const StaffPoint* here = staff.at(middle))
                         for (auto& rest : rests) rest.place = cv::Point2d(middle, here->y[rest.isLower() ? 7 : 2]);
-                    result.push_back(std::move(rests));
+                    result.insert(result.begin() + static_cast<std::ptrdiff_t>(start), std::move(rests));
                 }
             }
             left = places[linesSeen - 1];
             widest = {};
             hasSigns = false;
+            start = result.size() + 1;
         } else if (left) {
             for (const auto& s : chord) {
                 const auto half = halfWidth(s);
                 if (!half) continue;
                 hasSigns = true;
+                start = result.size() + 1;
                 if (s.place) goTo(s.place->x - *half * space, s.place->x + *half * space);
             }
         }
