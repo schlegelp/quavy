@@ -81,6 +81,8 @@ Behaviour in all of them:
 
 - Scrolling follows the audio clock, so sight and sound stay together.
 - Repeats are written out in playing order, so the view never jumps back. They can also be skipped, for one piece or as the default for all: then each passage comes once, with its last ending. A D.C. or D.S. that leads to a Fine or Coda is still followed. The bars have their printed numbers, with "2nd time" in a repeat.
+- **Sounds:** alphaTab's synthesizer plays recordings. The piano is a Yamaha grand ([where it comes from](score-view/sounds/README.md)); guitars, clicks and all others are from the small file that comes with alphaTab. Unpacking recordings takes most of the time, so only those that a piece needs are loaded.
+- **Volume:** goes by the loudest marking of a piece, so that one marked *pp* throughout can be heard on a phone, and a loud one is not distorted.
 - Controls: tempo, note size, count-in, metronome, sound on or off, looping a section. A tap pauses. The screen stays on.
 - homr does not read tempo markings, so the user sets the tempo once and the app remembers it.
 

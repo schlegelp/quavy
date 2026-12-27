@@ -369,7 +369,7 @@ export function setStrumming(score: alphaTab.model.Score) {
     score.stylesheet.globalDisplayChordDiagramsInScore = true;
     score.stylesheet.globalDisplayChordDiagramsOnTop = false;
     const [strummed, melody] = score.tracks;
-    // From 0 to 16. Measured on three songs: this way, both are about equally loud.
+    // From 0 to 16. See also applySound() in the player.
     strummed.playbackInfo.volume = 13;
     melody.playbackInfo.volume = 15;
     // A piano, so that the two can be told apart.

@@ -32,7 +32,13 @@ export const credits: { title: string; items: Credit[] }[] = [
         items: [
             { name: 'alphaTab', text: 'Draws and plays the scores. By Daniel Kuschny and contributors, licensed under MPL-2.0.', url: 'https://alphatab.net', licence: 'alphaTab' },
             { name: 'Bravura', text: 'The music font, by Steinberg, licensed under the SIL Open Font License.', url: 'https://github.com/steinbergmedia/bravura', licence: 'Bravura' },
-            { name: 'Sonivox', text: 'The sounds, by Sonic Network, licensed under Apache 2.0.', url: 'https://android.googlesource.com/platform/external/sonivox', licence: 'Sonivox' }
+            {
+                name: 'YDP Grand Piano',
+                text: 'The piano. Recorded by Mikhail Krishtal and his team at Zenph Studios for One Laptop per Child, and made into an instrument by Roberto for the FreePats project. Licensed under CC BY 3.0. Shortened and evened out for this app.',
+                url: 'https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html',
+                licence: 'YDP Grand Piano'
+            },
+            { name: 'Sonivox', text: 'All other sounds, by Sonic Network, licensed under Apache 2.0.', url: 'https://android.googlesource.com/platform/external/sonivox', licence: 'Sonivox' }
         ]
     },
     {

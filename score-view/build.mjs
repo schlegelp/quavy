@@ -27,18 +27,27 @@ const main = await build({
     ]
 });
 
-const inline = script => script.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
-const base64 = async path => (await readFile(join(alphaTab, path))).toString('base64');
+// The app hands over the page as one text. A single letter that is not in ASCII would double its size in memory, and take longer.
+const isOther = /[^\x00-\x7f]/g;
+const inline = script =>
+    script
+        .replace(/<\/script/gi, '<\\/script')
+        .replace(/<!--/g, '<\\!--')
+        .replace(isOther, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const base64 = async path => (await readFile(path)).toString('base64');
 const parts = {
     STYLE: await readFile(join(here, 'src/style.css'), 'utf8'),
     ALPHATAB: inline(await readFile(join(alphaTab, 'alphaTab.min.js'), 'utf8')),
-    SOUNDFONT: await base64('soundfont/sonivox.sf3'),
-    FONT: await base64('font/Bravura.woff2'),
+    PIANO: await base64(join(here, 'sounds/piano.sf3')),
+    SOUNDFONT: await base64(join(alphaTab, 'soundfont/sonivox.sf3')),
+    FONT: await base64(join(alphaTab, 'font/Bravura.woff2')),
     FOLLOWER: inline(follower.outputFiles[0].text),
     MAIN: inline(main.outputFiles[0].text)
 };
-let html = await readFile(join(here, 'src/index.html'), 'utf8');
+let html = (await readFile(join(here, 'src/index.html'), 'utf8')).replace(/[^\x00-\x7f]/gu, c => `&#${c.codePointAt(0)};`);
 for (const [name, text] of Object.entries(parts)) html = html.replace(`/*${name}*/`, () => text);
+
+if (isOther.test(html)) throw new Error('The page may only contain ASCII letters.');
 
 const target = join(here, '../app/assets/score-view.html');
 await mkdir(dirname(target), { recursive: true });

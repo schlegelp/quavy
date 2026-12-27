@@ -1,6 +1,6 @@
 /** The screen for correcting a score: one bar at a time, next to its photo. */
 import * as alphaTab from '@coderline/alphatab';
-import { applyLook, hideNameRests, loadButtonFont, makeSettings, setStartTempo, soundFont } from './alphatab';
+import { applyLook, hideNameRests, loadButtonFont, makeSettings, setStartTempo } from './alphatab';
 import { type Length, QUARTER } from './bar';
 import { handName } from './check';
 import { placeAllNames } from './chords';
@@ -10,6 +10,7 @@ import type { LookState, ToView } from './messages';
 import { type ChordName, nameKinds, nameText, noChord, toneText, type Tone } from './names';
 import { $, closest, send } from './page';
 import { findOnPhoto, PhotoView, type Picture, type Region } from './photo';
+import { makeSounds, volumeFor } from './sounds';
 
 const stage = $('e-stage');
 const sheet = $('e-sheet');
@@ -68,6 +69,7 @@ settings.notation.elements.set(alphaTab.NotationElement.EffectTempo, false);
 // Each bar is drawn as a score of its own, so its number would always be 1.
 settings.notation.elements.set(alphaTab.NotationElement.BarNumber, false);
 const api = new alphaTab.AlphaTabApi(scoreEl, settings);
+const loadSounds = makeSounds(api);
 
 export function openEditor(message: Extract<ToView, { type: 'correct' }>) {
     applyLook(settings, message.look.shown);
@@ -130,6 +132,7 @@ function refresh() {
     for (const { bars } of model.tracks.flatMap(t => t.staves)) {
         for (const b of bars) if (b.barLineRight === alphaTab.model.BarLineStyle.Automatic) b.barLineRight = alphaTab.model.BarLineStyle.Regular;
     }
+    loadSounds(model);
     api.renderScore(model, model.tracks.map(t => t.index));
     showTools();
     showPhotoArea();
@@ -821,6 +824,7 @@ listen.addEventListener('click', () => {
     if (api.playerState === alphaTab.synth.PlayerState.Playing) api.stop();
     else {
         api.tickPosition = 0;
+        if (api.score) api.changeTrackVolume(api.score.tracks, volumeFor(api.score.tracks));
         api.play();
     }
 });
@@ -841,4 +845,3 @@ window.addEventListener('resize', () => {
 
 Object.assign(window, { correction: { get score() { return score; }, get drawn() { return drawn; }, get notes() { return notes; }, get names() { return names; }, get time() { return time; }, get slots() { return slots; }, get slot() { return slot; }, get verse() { return verse; }, api } });
 loadButtonFont();
-api.loadSoundFont(soundFont());

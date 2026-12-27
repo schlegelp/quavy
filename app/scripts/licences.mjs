@@ -28,6 +28,7 @@ const found = [
     ['alphaTab', 'MPL-2.0', read(join(alphaTab, 'LICENSE'))],
     ['TinySoundFont and SFZero', 'MIT', text('tinysoundfont')],
     ['Bravura', 'OFL-1.1', read(join(alphaTab, 'dist/font/Bravura-OFL.txt'))],
+    ['YDP Grand Piano', 'CC BY 3.0', read(join(root, 'score-view/sounds/LICENSE'))],
     ['Sonivox', 'Apache-2.0', `${read(join(alphaTab, 'dist/soundfont/LICENSE'))}\n\n${apache}`],
     ['OpenCV', 'Apache-2.0', `${read(join(opencv, 'COPYRIGHT'))}\n\n${apache}`],
     ['Carotene', 'BSD-3-Clause', text('carotene'), 'android'],

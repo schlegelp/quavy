@@ -7,11 +7,12 @@ import { createDrag, type Track } from './drag';
 import { type Listener, listen } from './listener';
 import { endOf, pieceOf, playedStaves, practiceOf } from './piece';
 import type { Heard } from './follower';
-import { applyLook, hideNameRests, makeSettings, setStartTempo, soundFont } from './alphatab';
+import { applyLook, hideNameRests, makeSettings, setStartTempo } from './alphatab';
 import { $, audioSession, closest, send } from './page';
 import { type Arrangement, defaultSettings, type Hand, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { hasStrumming } from './musicxml';
 import { timeOf } from './signs';
+import { makeSounds, volumeFor } from './sounds';
 import { addStrings, setInstrument, setStringSound, setStrumming } from './strings';
 import { openStrummed, strumAgain } from './strum';
 import { Timeline } from './timeline';
@@ -422,6 +423,7 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         startAt = start;
         applyDisplaySettings();
         api.updateSettings();
+        loadSounds(score);
         // Show every part: piano files sometimes store the hands as two parts.
         api.renderScore(score, score.tracks.map(t => t.index));
         if (isPanelOpen()) showChords();
@@ -506,8 +508,13 @@ const toggleNames = ['sound', 'metronome', 'countIn', 'melody'] as const;
 
 function applySound() {
     if (!api.score) return;
-    api.changeTrackVolume(api.score.tracks, state.settings.sound ? 1 : 0);
-    if (state.strumming && state.settings.melody === false) api.changeTrackVolume(api.score.tracks.slice(1), 0);
+    const { sound, melody } = state.settings;
+    const [chords, ...others] = api.score.tracks;
+    if (state.strumming) {
+        api.changeTrackVolume([chords], sound ? 0.9 * volumeFor([chords]) : 0);
+        // Measured on three songs: this way, both are about equally loud.
+        api.changeTrackVolume(others, sound && melody !== false ? 1.5 * volumeFor(others) : 0);
+    } else api.changeTrackVolume(api.score.tracks, sound ? volumeFor(api.score.tracks) : 0);
     api.metronomeVolume = state.settings.metronome ? 1 : 0;
     api.countInVolume = state.settings.countIn ? 1 : 0;
 }
@@ -764,6 +771,7 @@ document.addEventListener('pointerdown', e => {
 }, true);
 
 api = new alphaTab.AlphaTabApi(scoreEl, settings);
+const loadSounds = makeSounds(api);
 api.postRenderFinished.on(afterRender);
 api.error.on(error => {
     message.textContent = `Something went wrong: ${error.message}`;
@@ -989,5 +997,4 @@ window.addEventListener('resize', () => {
 if (audioSession) audioSession.type = 'playback';
 
 Object.assign(window, { quavy: { api, state, clock } });
-api.loadSoundFont(soundFont());
 requestAnimationFrame(drawFrame);
