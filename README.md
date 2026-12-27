@@ -68,6 +68,7 @@ On either phone, "Save a copy" in the settings writes the whole library into one
 | [score-view](score-view/) | The page that draws, scrolls, plays and corrects a score. It is packed into one file inside the app, so it works offline |
 | [engine](engine/) | C++ library that turns a photo into a MusicXML score. It runs on Macs, Android and iPhones |
 | [app/modules/quavy-engine](app/modules/quavy-engine/) | Connects the engine to the app |
+| [site](site/) | The website |
 | [prototypes](prototypes/) | Early experiments, not part of the app |
 
 `npm test` runs the tests and `npm run check` checks the types. After changing `score-view`, run `npm run build -w score-view` and reload the app. After adding or updating a library, make a release build for Android, prepare the one for iPhones as above, and run `npm run licences -w app`, which [collects the licences](app/licences/README.md) for the "About" screen.

@@ -1,0 +1,13 @@
+# The website
+
+One page in plain HTML, CSS and JavaScript, with no build step. It loads nothing from other servers. To look at it, run this in this folder and open http://localhost:8000:
+
+```bash
+python3 -m http.server
+```
+
+[The workflow](../.github/workflows/website.yml) puts it on GitHub Pages at https://schlegelp.github.io/quavy/ whenever this folder changes on `main`. The download button expects a file named `quavy.apk` in the latest GitHub release.
+
+**Pictures.** All screens are from the app itself. `strip.webp` and `april.webp` are scores in ribbon layout, and `main.js` knows where their notes are. `photo.webp` is a computer-made picture of a page, and `read.webp` shows what the engine read from it.
+
+**Fonts.** [Gabarito](https://github.com/naipefoundry/gabarito) and [Instrument Sans](https://github.com/Instrument/instrument-sans), both under the SIL Open Font License. The licences are next to the files.
