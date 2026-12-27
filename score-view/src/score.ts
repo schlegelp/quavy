@@ -3,7 +3,7 @@ import { isBarRest, QUARTER, readBar, writeBar } from './bar';
 import { fitBarRests } from './check';
 import { OLD_STRUMMING, STRUMMING } from './messages';
 import { numberVerses } from './lyrics';
-import { barLengthIn, repeatsOf, type State, stateAfter, stateAtStart } from './signs';
+import { barLengthIn, repeatsOf, statesIn } from './signs';
 import { all, children, make } from './xml';
 
 export interface Score {
@@ -33,12 +33,9 @@ export function parseScore(source: string): Score {
 
 /** See fitBarRests(). "open" gives a bar that may be changed. */
 export function fitAllBarRests(bars: Element[][], open = (part: number, bar: number) => bars[part][bar]) {
-    let next: State = new Map();
-    for (const [bar, measure] of bars[0].entries()) {
-        const before = next;
-        next = stateAfter(before, measure);
+    for (const [bar, state] of statesIn(bars[0]).entries()) {
         if (!bars.some(measures => children(measures[bar], 'note').some(isBarRest))) continue;
-        const expected = barLengthIn(stateAtStart(measure, before));
+        const expected = barLengthIn(state);
         if (!expected) continue;
         // Copies, because undoing a correction needs the notes as they were.
         const parts = bars.map(measures => readBar(measures[bar].cloneNode(true) as Element));

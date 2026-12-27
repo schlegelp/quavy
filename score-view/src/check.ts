@@ -29,7 +29,7 @@ export function isEvenlyShort(parts: PartBar[], expected: number): boolean {
  * repeat sign. Expects the same bar of all parts, and returns those in which a rest got another length.
  */
 export function fitBarRests(parts: Bar[], expected: number, mayBeShort: boolean): Bar[] {
-    const fillsBar = (e: Event) => e.notes.length > 0 && isBarRest(e.notes[0]);
+    const fillsBar = (e: Event) => e.notes.some(isBarRest);
     const played = lengthOf(parts.flatMap(bar => bar.voices.flatMap(v => v.events)).filter(e => e.notes.length && !fillsBar(e)));
     const length = Math.abs(played - expected) <= SLACK ? expected : mayBeShort && played < expected ? played : 0;
     // Nobody plays, or the bar has a mistake that only the user can find.
