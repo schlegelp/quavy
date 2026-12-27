@@ -1,8 +1,7 @@
 import type { Instrument } from '@quavy/score-view/messages';
-import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { type FlatList, Text, View } from 'react-native';
-import { importFiles } from '../../actions';
+import { importFiles, startScan } from '../../actions';
 import { AddMenu } from '../../AddMenu';
 import { Button } from '../../Button';
 import { messageOf, tell } from '../../dialogs';
@@ -19,6 +18,7 @@ import { engine } from '../../../modules/quavy-engine';
 
 const canScan = engine !== null;
 
+const scan = () => startScan().catch(error => tell('Could not start scanning', messageOf(error)));
 const startImport = () => importFiles().catch(error => tell('Could not import', messageOf(error)));
 
 export default function Library() {
@@ -41,7 +41,7 @@ export default function Library() {
                     {canScan && 'Scan printed music with the camera, or from a PDF. '}You can also import MusicXML files (.mxl or .musicxml), which
                     MuseScore and most other notation programs can export.
                 </Text>
-                {canScan && <Button kind="main" label="Scan sheet music" onPress={() => router.push('/scan')} />}
+                {canScan && <Button kind="main" label="Scan sheet music" onPress={scan} />}
                 <Button kind={canScan ? 'plain' : 'main'} label="Import a file" onPress={startImport} />
                 <Button label="Add example scores" onPress={() => addExamples().catch(error => tell('Could not add the examples', messageOf(error)))} />
             </View>
@@ -93,7 +93,7 @@ export default function Library() {
             <AddMenu
                 label="Add sheet music"
                 choices={[
-                    ...(canScan ? [{ label: 'Scan sheet music', onPress: () => (showAll(), router.push('/scan')) }] : []),
+                    ...(canScan ? [{ label: 'Scan sheet music', onPress: () => (showAll(), scan()) }] : []),
                     { label: 'Import a file', onPress: () => (showAll(), startImport()) }
                 ]}
             />

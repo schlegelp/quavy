@@ -5,17 +5,27 @@ const push = vi.fn();
 const tell = vi.fn();
 const openFiles = vi.fn();
 const removePicked = vi.fn();
+const ask = vi.fn();
+const shareFile = vi.fn();
+let stored: Map<string, string>;
 
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: async () => ({ canceled: false, assets: picked }) }));
 vi.mock('expo-router', () => ({ router: { push } }));
 vi.mock('../modules/quavy-engine', () => ({ engine: {} }));
-vi.mock('../src/dialogs', () => ({ tell }));
-vi.mock('../src/library', () => ({}));
+vi.mock('../src/dialogs', () => ({ tell, ask }));
+vi.mock('../src/library', () => ({ fileNameFor: (title: string) => title, readScoreFile: async () => 'score' }));
 vi.mock('../src/reader', () => ({}));
 vi.mock('../src/received', () => ({ openFiles }));
-vi.mock('../src/storage', () => ({ storage: { removePicked } }));
+vi.mock('../src/storage', () => ({
+    shareFile,
+    storage: { removePicked, read: async (name: string) => stored.get(name) ?? null, write: (name: string, text: string) => stored.set(name, text) }
+}));
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+    vi.clearAllMocks();
+    ask.mockResolvedValue(true);
+    stored = new Map();
+});
 
 it('sends a PDF to the screen for scanning, and opens other files', async () => {
     const { importFiles } = await import('../src/actions');
@@ -36,4 +46,32 @@ it('sends a PDF to the screen for scanning, and opens other files', async () => 
     expect(push).toHaveBeenCalledTimes(1);
     expect(tell).toHaveBeenCalledWith('Could not import', 'Please choose one PDF at a time.');
     expect(removePicked).toHaveBeenCalledTimes(2);
+});
+
+it('reminds of copyright once before scanning, also from a PDF', async () => {
+    const { importFiles, startScan } = await import('../src/actions');
+    picked = [{ uri: 'content://b', name: 'b.pdf' }];
+    ask.mockResolvedValue(false);
+    await startScan();
+    await importFiles();
+    // Nothing happens, and it asks again the next time.
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(push).not.toHaveBeenCalled();
+    expect(removePicked).toHaveBeenCalledWith('content://b');
+    ask.mockResolvedValue(true);
+    await importFiles();
+    await startScan();
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(push).toHaveBeenCalledTimes(2);
+});
+
+it('reminds separately before scanning and before sharing, but not for music files', async () => {
+    const { importFiles, sharePiece, startScan } = await import('../src/actions');
+    picked = [{ uri: 'content://a', name: 'a.mxl' }];
+    await importFiles();
+    expect(ask).not.toHaveBeenCalled();
+    await startScan();
+    for (let i = 0; i < 2; i++) await sharePiece({ id: '1', title: 'April' } as Parameters<typeof sharePiece>[0]);
+    expect(ask.mock.calls.map(call => call[0])).toEqual(['Before you scan', 'Before you share']);
+    expect(shareFile).toHaveBeenCalledTimes(2);
 });

@@ -94,7 +94,7 @@ Behaviour in both:
 - **Receiving:** opening either file offers to add it to the library.
 - **Next to each other:** by holding two phones together. See the [draft plan](#sharing-from-phone-to-phone-draft-plan).
 
-Photos are left out unless the user adds them. Much sheet music is under copyright, so the app shows a short reminder on first share. Because files go directly between people, the project hosts no music.
+Photos are left out unless the user adds them. Much sheet music is under copyright, so the app shows a short reminder before the first scan and before the first share. Because files go directly between people, the project hosts no music.
 
 ## Licences: settle before writing much code
 
