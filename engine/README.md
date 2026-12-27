@@ -57,7 +57,7 @@ build/out/bin/quavy-engine models photo.jpg score.musicxml traces/photo
 python tools/stress.py HOMR_FOLDER build/out/bin/quavy-replay models traces
 ```
 
-Three differences from homr are on purpose. The engine looks at one tile of the page at a time instead of eight, which saves memory but can change a few pixels through rounding; `compare.py` sets homr to one tile as well. Grace notes with an unusual length don't stop the program. And a rest over several bars always counts as a full bar when bar lengths are estimated.
+Four differences from homr are on purpose. The engine looks at one tile of the page at a time instead of eight, which saves memory but can change a few pixels through rounding; `compare.py` sets homr to one tile as well. Grace notes with an unusual length don't stop the program. A rest over several bars always counts as a full bar when bar lengths are estimated. And a bar in which nothing is printed, not even a rest, gets one, while homr drops it.
 
 ## Privacy
 
@@ -79,6 +79,7 @@ homr itself uses a newer version. The two can differ by rounding, which now and 
 | `src/flatten.cpp` | Cuts out each staff and straightens it |
 | `src/read.cpp` | Runs the model that reads the symbols on a staff |
 | `src/numbers.cpp` | Reads time signatures and the numbers of long rests |
+| `src/blank_bars.cpp` | Writes a rest into bars in which nothing is printed |
 | `src/symbols.cpp`, `src/vocabulary.cpp`, `src/triplets.cpp` | The symbols, and fixes for typical mistakes of the model |
 | `src/parts.cpp` | Puts the staves together into parts |
 | `src/layout.cpp`, `src/complete.cpp`, `src/musicxml.cpp` | Bars, voices, ties, accidentals and beams, and the MusicXML file |

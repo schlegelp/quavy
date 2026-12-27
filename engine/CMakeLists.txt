@@ -91,7 +91,7 @@ set_target_properties(onnxruntime PROPERTIES
 
 add_library(quavy_engine STATIC
   src/prepare.cpp src/segment.cpp src/shapes.cpp src/staves.cpp src/notes.cpp src/systems.cpp src/repair.cpp src/flatten.cpp
-  src/vocabulary.cpp src/symbols.cpp src/triplets.cpp src/read.cpp src/numbers.cpp src/parts.cpp
+  src/vocabulary.cpp src/symbols.cpp src/triplets.cpp src/read.cpp src/numbers.cpp src/blank_bars.cpp src/parts.cpp
   src/layout.cpp src/complete.cpp src/musicxml.cpp src/strip.cpp src/text.cpp src/heading.cpp src/chord_names.cpp src/place_chords.cpp src/lyrics.cpp src/place_lyrics.cpp src/tablature.cpp src/engine.cpp)
 target_include_directories(quavy_engine PUBLIC include PRIVATE src)
 target_include_directories(quavy_engine SYSTEM PUBLIC

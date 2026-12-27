@@ -6,6 +6,7 @@
 #include <opencv2/imgproc.hpp>
 #include <stdexcept>
 
+#include "blank_bars.h"
 #include "chord_names.h"
 #include "heading.h"
 #include "lyrics.h"
@@ -183,6 +184,12 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
             auto symbols = readStaff(encoder, decoder, image.image);
             if (!staff.grand) std::erase_if(symbols, [](const Symbol& s) { return s.isLower(); });
             symbols = readNumbers(numbers, image, std::move(symbols));
+            if (trace) {
+                trace->staffImages.push_back(image.image);
+                for (const auto& s : symbols) trace->symbols.push_back(s.text());
+                trace->symbols.emplace_back("newline");
+            }
+            symbols = fillBlankBars(symbols, image.staff);
             for (auto& s : symbols) {
                 if (!s.place || s.is("chord")) continue;
                 const cv::Point2d p = image.toPage(*s.place);
@@ -190,11 +197,6 @@ std::string Engine::read(const std::vector<Page>& pages, const Progress& progres
                 s.page = static_cast<int>(i);
                 s.system = last;
                 s.staffNumber = firstStaff[i] + static_cast<int>(n);
-            }
-            if (trace) {
-                trace->staffImages.push_back(image.image);
-                for (const auto& s : symbols) trace->symbols.push_back(s.text());
-                trace->symbols.emplace_back("newline");
             }
             if (progress) progress(static_cast<double>(++done) / static_cast<double>(total));
             return symbols;
