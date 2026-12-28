@@ -18,8 +18,9 @@ export default function About() {
                 <Text style={styles.app}>Quavy {Constants.expoConfig?.version}</Text>
                 <Text style={styles.text}>
                     Copyright © 2026 Philipp Schlegel. This is free software: you may use it, change it and pass it on under the terms of the GNU Affero
-                    General Public License, version 3 (AGPL-3.0). It comes without any warranty.
+                    General Public License, version 3 (AGPL-3.0). That includes a copy from an app store. It comes without any warranty.
                 </Text>
+                <Text style={styles.text}>You can get the source code, and the app without going through an app store, at {SOURCE.replace('https://', '')}.</Text>
                 <View style={styles.links}>
                     <Link label="Source code" of="Quavy" onPress={() => open(SOURCE)} />
                     <Link label="Licence" of="Quavy" onPress={() => showLicence('Quavy')} />
