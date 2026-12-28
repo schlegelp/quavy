@@ -32,7 +32,21 @@ NODE_ENV=production ./gradlew :app:assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-The first build also compiles OpenCV, which takes several minutes. The app is about 220 MB, mostly models, and runs on phones with a 64-bit ARM processor. It is signed with a test key, which is fine for your own phone but not for a store.
+The first build also compiles OpenCV, which takes several minutes. The app is about 220 MB, mostly models, and runs on phones with a 64-bit ARM processor. Without further settings, it is signed with React Native's test key. That key is public, so use it only for your own phone.
+
+**Signing.** To sign the app with your own key, let the variable `QUAVY_SIGNING` point to a file with these lines, next to the key itself (a PKCS12 file). Keep both out of the repository, and keep a copy in a safe place: Android accepts an update only if it has the same key as the installed app.
+
+```
+storeFile=quavy.p12
+storePassword=…
+keyAlias=quavy
+```
+
+The official app has a certificate with this SHA-256 digest, which `apksigner verify --print-certs` shows:
+
+```
+41381f9b66b4d0db7ec4a1c52fd0859bb4df7e08841ed76d04ef6446f2a930e4
+```
 
 The app has no internet permission, so photos can't leave the phone unless you share them or turn on the [backup](#backups). The microphone is used only while the score follows your playing, and the sound is not stored.
 
