@@ -104,13 +104,18 @@ Photos are left out unless the user adds them. Much sheet music is under copyrig
 - **The whole project uses AGPL-3.0**, the same licence as homr. One licence for everything is simpler, and code can move freely between the app and the engine. homr must be credited.
 - **What homr allows** (since 5 December 2026): closed-source apps may include homr's code if that part stays under the AGPL, its source is published and the app says "Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0". All eight other contributors agreed ([#246](https://github.com/liebharc/homr/pull/246)). Our engine is based only on files that this permission covers, not on homr's training code, and on a version from after the change.
 - **Android, as a download from GitHub:** no conflict known. We publish the source and show the credits.
-- **App stores:** still open. Neither store claims copyright on the app, but both have terms that limit what users may do with their copy, and the licences forbid adding such limits. Whether this is a real conflict is not settled.
+- **App stores:** not fully settled. Neither store claims copyright on the app, but both have terms that limit what users may do with their copy, and the licences forbid adding such limits. Whether this is a real conflict is an open question.
   - **Google Play:** its [terms for users](https://play.google.com/about/play-terms/index.html) (section 4) allow "personal, non-commercial use only", and forbid passing on or changing apps "except as expressly authorized". The AGPL may count as such an authorization, but the terms don't say so. Google's own copy protection can be turned off, and we would do that. The risk seems low: [Andromr](https://github.com/aicelen/Andromr), by one of homr's main authors, is there with homr inside and uses the AGPL as a whole.
   - **Apple's App Store:** its terms have similar limits, and the Free Software Foundation [said in 2010](https://www.fsf.org/blogs/licensing/more-about-the-app-store-gpl-enforcement) that they break the GPL and AGPL. Apple also applies its own copy protection to apps.
-  - **homr's code:** the homr permission doesn't mention app stores, and homr's part stays under the AGPL.
+  - **homr's code:** the homr permission doesn't mention app stores, and homr's part stays under the AGPL. homr's owner [said on 28 December 2026](https://github.com/liebharc/homr/issues/272) that they won't ask the contributors for another licence statement for now, but that they are personally fine with apps in app stores that credit homr and its models and share the source code. This was a reply to another app, and doesn't speak for the other contributors.
   - **homr's models:** CC BY-SA 4.0 forbids copy protection that limits what others may do with the files. The [Creative Commons FAQ](https://creativecommons.org/faq/) says that sharing on a site that protects all files needs "express permission from the licensor". The piano sounds (CC BY 3.0) have a similar rule.
-  - **Steel guitar sounds:** they are under GPL 3, so they raise the same question as homr's code, and a statement from homr would not cover them. Before a store release, ask their authors or replace them.
-- **Actions:** follow homr's issue [#272](https://github.com/liebharc/homr/issues/272), where others asked about app stores too. A statement like [Nextcloud's](https://github.com/nextcloud/ios/blob/master/COPYING.iOS) would settle it for homr if it covers both the code and the models. It would probably need the agreement of everyone who wrote homr's code. Don't write emails about licences; homr asks for that. Google Play is a possible later step, so this is not urgent. No App Store release before there is an answer; there is no paid Apple account, so none is planned. Add a store permission for our own code before accepting outside contributions.
+  - **Steel guitar sounds:** they are under GPL 3, so they raise the same question as homr's code, and homr's answer does not cover them.
+- **Decision:** Google Play is a possible later step with a small risk, and doesn't have to wait for homr. No App Store release: there is no paid Apple account, and the conflict is stronger there. Don't ask homr again, and don't write emails about licences; homr asks for that.
+- **Before a release on Google Play:**
+  1. Ask the authors of the steel guitar sounds, or replace them.
+  2. Say in the store listing that the app is under the AGPL, that this includes the copy from the store, and where the source code is. The "About" screen says so already.
+  3. Turn off Google's copy protection ("automatic protection").
+  4. Add a store permission for our own code. Do this before accepting outside contributions, even without a store release.
 - **Credits:** the app has a screen for them ("About", at the top of the library). It names homr and its models in the words that homr asks for, and has the licence texts of all libraries, on each phone those of its own version.
 - **alphaTab** wants its small "♪ alphaTab.net" note to stay visible in the score. [Credits elsewhere don't replace it](https://alphatab.net/docs/attribution), so don't hide, cover or crop it.
 - **Source:** public on GitHub since the first release (0.1.0, 28 December 2026). The "About" screen links to it. Each release needs the source it was built from. The iPhone version contains other libraries, so it needs its own list of licences.
@@ -550,7 +555,7 @@ To keep the option open, version 1 puts the scanner behind a small interface so 
 | Risk | Response |
 |---|---|
 | Too many recognition errors | Measure in milestone 0; correction screen; photo mode; send improvements back to homr |
-| Licence conflict with app stores | Offer the Android app on GitHub, which needs no store; ask homr for a statement before a store release |
+| Licence conflict with app stores | Offer the Android app on GitHub, which needs no store; follow the steps under "Licences" before a store release |
 | The C++ version falls behind homr | Follow tagged homr releases only; use the comparison tests to update |
 | Slow or memory-hungry on older phones | Lower-precision models, background processing, a stated minimum phone |
 | Scrolling stutters in the web view | Test in milestone 0; Verovio can also be built as native code |
