@@ -1,23 +1,66 @@
 # Quavy
 
-An open-source app for Android and iOS that turns photos and PDFs of sheet music into scores you can play from on a small screen. It is at an early stage: the player, the library and scanning work on Android. It is made for piano first; guitar and ukulele have begun. The player can also listen to a piano and follow along, or wait for the right notes while you practise. Mistakes in a scan can be corrected next to the photo. The iPhone version is new, and has only run in Apple's simulator so far. See the [plan](PLAN.md).
+Quavy lets you take your sheet music everywhere you go. It turns photos and PDFs of printed music into a score that fits your phone's screen and moves along while you play. It is a free, open-source app for piano, guitar and ukulele.
 
-## Install it on Android
+| Your library | The player |
+|:---:|:---:|
+| <img src="site/img/home.webp" width="280" alt="Quavy's library: a search field, filters for piano and guitar, and six example pieces"> | <img src="site/img/piano.webp" width="280" alt="Quavy's player: the Minuet in G major, two bars to a line, with a play button and controls for the speed below"> |
 
-Download [quavy.apk](https://github.com/schlegelp/quavy/releases/latest/download/quavy.apk) on the phone and open it. Android asks once whether your browser may install apps. It needs Android 7 or newer and a 64-bit ARM processor. To update, install the newer file over the old one.
+## What it can do
 
-## Try it without scanning
+1. **Scan your music.** Take photos of the pages or open a PDF. Quavy reads the notes, chord names and lyrics on the phone itself.
+2. **Check it against the photo.** No reader is perfect. Quavy marks notes it isn't sure of and shows each bar next to your photo, so mistakes are quick to fix.
+3. **Play at your own speed.** The score scrolls at the tempo you choose, with sound, a metronome and a count-in if you like. You can repeat the bars you are working on.
+4. **"Follow me".** Quavy listens to you play and moves the score along. It stops when you stop.
+5. **"Wait for me".** For practising: the score moves on only when you play the right notes.
+6. **Arrange it for your instrument.** Turn piano music into a version for guitar or ukulele, with notes, tablature or chords to strum.
+7. **Keep your library in order.** Search, favourites and collections. You can share pieces with other people and import MusicXML files from other music apps.
+8. **Your music stays on your phone,** unless you share a piece or turn on the backup. No account, no advertising, no tracking. The Android app doesn't even have permission to use the internet.
 
-You need Node.js on the computer, the free **Expo Go** app on the phone, and both on the same Wi-Fi.
+Quavy is at an early stage. It reads printed music, not handwriting, and works best with piano music. If you play another instrument, [tell us which one](https://github.com/schlegelp/quavy/issues/1).
 
-```bash
-npm install
-npm start
-```
+## Install it
 
-Scan the QR code with Expo Go (Android) or the camera (iPhone). To run it in a desktop browser instead, press `w`; the browser version forgets everything when reloaded.
+See Quavy in action on **[its website](https://schlegelp.github.io/quavy/)**. To install it on an Android phone:
 
-The app comes with [six example scores](app/assets/examples/). You can import your own MusicXML files (`.mxl` or `.musicxml`). Scanning needs the app's own build, because Expo Go can't contain the engine.
+1. Download **[quavy.apk](https://github.com/schlegelp/quavy/releases/latest/download/quavy.apk)** (about 220 MB) on the phone.
+2. Open the file. Android asks once whether your browser may install apps. Allow it.
+3. Start Quavy and tap **+** to scan your first page, or try one of the six example pieces.
+
+You need Android 7 or newer and a 64-bit ARM processor, which nearly all phones have. To update, install the newer file over the old one. Your library stays.
+
+Much sheet music is protected by copyright. Please only scan and share music that you are allowed to copy.
+
+<details>
+<summary><b>Why is there no iPhone app to download?</b></summary>
+
+<br>
+
+Quavy is developed for both Android and iPhone. But Apple only lets developers with a paid account ($99 a year) offer an iPhone app to others, which is a lot for a free hobby project.
+
+If you have an iPhone and a Mac, you can [build the app yourself](#build-the-iphone-app) with a free Apple account. An app installed this way runs for 7 days, then you have to install it again. So far, we have only tried it in Apple's simulator, not on a real iPhone.
+
+</details>
+
+<details>
+<summary><b>How do I back up my library?</b></summary>
+
+<br>
+
+The phone's own backup leaves the library out, unless you turn that on in the app's settings:
+
+- **iPhones** then back up the whole library, in iCloud or on a computer.
+- **Android** backs up to Google, which accepts 25 MB for each app. If the library is larger, the scores go first, and only as many photos as there is room for. The same setting decides what Android copies when a new phone is set up directly from an old one. We have not tested that yet.
+
+On either phone, "Save a copy" in the settings writes the whole library into one file. Android phones and iPhones can both add its pieces to their library.
+
+</details>
+
+---
+
+# For developers
+
+The app is written in TypeScript with React Native and Expo, and the part that reads music is a C++ library. The [plan](PLAN.md) describes the design, what is built, and what is still open.
 
 ## Build the Android app
 
@@ -52,7 +95,7 @@ The official app has a certificate with this SHA-256 digest, which `apksigner ve
 41381f9b66b4d0db7ec4a1c52fd0859bb4df7e08841ed76d04ef6446f2a930e4
 ```
 
-The app has no internet permission, so photos can't leave the phone unless you share them or turn on the [backup](#backups). The microphone is used only while the score follows your playing, and the sound is not stored.
+The app has no internet permission, so photos can't leave the phone unless you share them or turn on the backup. The microphone is used only while the score follows your playing, and the sound is not stored.
 
 ## Build the iPhone app
 
@@ -67,16 +110,22 @@ npx expo run:ios --configuration Release
 
 The first build also compiles OpenCV and downloads ONNX Runtime (139 MB). No Apple account is needed for the simulator. If the Mac still uses Apple's small set of command-line tools, choose Xcode first: `sudo xcode-select -s /Applications/Xcode.app`.
 
+To put it on your own iPhone, open `app/ios/Quavy.xcworkspace` in Xcode and sign in with your Apple account in Xcode's settings. Under "Signing & Capabilities", choose your team and a bundle identifier of your own instead of `app.quavy`. Set the build configuration of the scheme to "Release", connect the iPhone and press "Run". The app compiles for real iPhones, but we have not tried it on one yet.
+
 Music files from other apps open in Quavy from the preview in the Files app or from the "Share" menu. iPhones pass on only the first if several are shared at once, but "Import a file" in the app takes several. When the user leaves the app, iPhones only let it read on for about half a minute. After that, reading waits until the app is opened again.
 
-## Backups
+## Try it without scanning
 
-The phone's own backup leaves the library out, unless you turn that on in the app's settings:
+You need Node.js on the computer, the free **Expo Go** app on the phone, and both on the same Wi-Fi.
 
-- **iPhones** then back up the whole library, in iCloud or on a computer.
-- **Android** backs up to Google, which accepts 25 MB for each app. If the library is larger, the scores go first, and only as many photos as there is room for. The same setting decides what Android copies when a new phone is set up directly from an old one. We have not tested that yet.
+```bash
+npm install
+npm start
+```
 
-On either phone, "Save a copy" in the settings writes the whole library into one file. Android phones and iPhones can both add its pieces to their library.
+Scan the QR code with Expo Go (Android) or the camera (iPhone). To run it in a desktop browser instead, press `w`; the browser version forgets everything when reloaded.
+
+The app comes with [six example scores](app/assets/examples/). You can import your own MusicXML files (`.mxl` or `.musicxml`). Scanning needs the app's own build, because Expo Go can't contain the engine.
 
 ## Folders
 
