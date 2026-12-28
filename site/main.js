@@ -41,28 +41,97 @@
         $('rising').append(note);
     }
 
-    // ------------------------------------------------------- Follow me
+    // ------------------------------------------------- Buttons to choose
 
+    /** Lets the user choose one of several buttons. "onChoose" gets its value. */
+    function choice(buttons, onChoose) {
+        for (const button of buttons) {
+            button.disabled = false;
+            button.addEventListener('click', () => {
+                for (const b of buttons) b.setAttribute('aria-pressed', b === button);
+                onChoose(button.value);
+            });
+        }
+    }
+    /** Shows only what is for this value. */
+    const showFor = (parent, value) => parent.querySelectorAll('[data-for]').forEach(el => (el.hidden = el.dataset.for !== value));
+
+    choice($('picks').children, instrument => showFor($('versions'), instrument));
+    // Browsers put off loading hidden pictures until they are shown, which would leave the phone empty for a moment.
+    addEventListener('load', () => $('versions').querySelectorAll('img').forEach(img => (img.loading = 'eager')));
+
+    // ----------------------------------------------------- Music stand
+
+    let standing = 0;
+    function stand(time) {
+        standing = (standing + time * 1.1) % endOf(april);
+        show('standing', april, standing);
+    }
+
+    // --------------------------------------------------- Ways to play
+
+    const modes = $('modes');
+    const ways = modes.querySelectorAll('.choice button');
+    const status = $('status');
+    /** Where the score is for each way, in ticks. "Wait for me" counts its notes instead, see below. */
+    const at = { speed: 0, follow: 0 };
+
+    /** Quarter notes per minute. It begins with the speed printed in the score. */
+    let tempo = 53;
+    function setTempo(value) {
+        tempo = value;
+        $('tempo').innerHTML = `<svg viewBox="0 0 20 34" fill="currentColor" aria-hidden="true"><ellipse cx="7.5" cy="28" rx="7" ry="5" transform="rotate(-22 7.5 28)"/><path d="M12 27V1h2.2v27z"/></svg>${tempo}`;
+        $('slower').disabled = tempo <= 23;
+        $('faster').disabled = tempo >= 93;
+    }
+    $('slower').addEventListener('click', () => setTempo(tempo - 10));
+    $('faster').addEventListener('click', () => setTempo(tempo + 10));
+    setTempo(tempo);
+
+    $('level').innerHTML = '<i></i>'.repeat(27);
     const bars = [...$('level').children];
-    /** Here the player stops for a while, in ticks and seconds. */
-    const stops = [[6240, 2.2], [14880, 2.6]];
-    const player = { tick: 0, speed: 1, waits: 0 };
+    /** Here the player stops for a while: ticks, seconds, and how fast they go on. */
+    const stops = [[3120, 2.4, 0.6], [7440, 2.8, 1]];
+    const player = { speed: 1, waits: 0, loud: 1 };
     function follow(time, now) {
         const seconds = time / 1000;
-        const before = player.tick;
+        const before = at.follow;
         if (player.waits > 0) player.waits -= seconds;
         else {
-            player.speed += (1 - player.speed) * Math.min(1, seconds * 3);
-            player.tick += seconds * 1500 * player.speed;
-            const stop = stops.find(([at]) => before < at && player.tick >= at);
-            if (stop) [player.tick, player.waits, player.speed] = [stop[0], stop[1], 0.3];
-            if (player.tick >= endOf(april)) player.tick = 0;
+            at.follow += seconds * 1000 * player.speed;
+            const stop = stops.find(([tick]) => before < tick && at.follow >= tick);
+            if (stop) [at.follow, player.waits, player.speed] = stop;
+            if (at.follow >= endOf(elise)) at.follow = 0;
         }
-        show('following', april, player.tick);
         const isPlaying = player.waits <= 0;
-        bars.forEach((bar, i) => (bar.style.transform = `scaleY(${isPlaying ? 0.35 + 0.6 * Math.abs(Math.sin(now / (130 + 23 * i) + i * 1.7)) : 0.18})`));
-        const text = isPlaying ? 'Listening' : 'You paused';
+        // A tone gets softer little by little.
+        player.loud += ((isPlaying ? 1 : 0) - player.loud) * Math.min(1, seconds * 5);
+        bars.forEach((bar, i) => {
+            const middle = 1 - Math.abs(i - 13) / 16;
+            const wave = Math.abs(Math.sin(now / 260 + i * 1.9) * Math.sin(now / 410 - i * 0.7));
+            bar.style.transform = `scaleY(${(0.04 + 0.96 * player.loud * middle * (0.25 + 0.75 * wave)).toFixed(3)})`;
+        });
+        const text = !isPlaying ? 'You stop, so the score stops' : player.speed < 1 ? 'You go on, a little slower' : 'You are playing';
         if ($('heard').textContent !== text) $('heard').textContent = text;
+    }
+
+    /** Moves the score of the chosen way on. */
+    function move(time, now) {
+        const mode = modes.dataset.mode;
+        if (mode === 'speed') at.speed = (at.speed + (time / 60000) * tempo * 960) % endOf(elise);
+        else if (mode === 'follow') follow(time, now);
+        else return;
+        show('practice', elise, at[mode]);
+    }
+
+    function setMode(mode) {
+        modes.dataset.mode = mode;
+        showFor(modes, mode);
+        for (const way of ways) way.closest('.choice').classList.toggle('chosen', way.value === mode);
+        status.hidden = mode === 'speed';
+        status.textContent = 'Listening';
+        if (mode === 'wait') showNext();
+        else show('practice', elise, moves ? at[mode] : 8 * elise.step);
     }
 
     // -------------------------------------------------------- Scrolling
@@ -91,15 +160,17 @@
         }
         const box = scan.getBoundingClientRect();
         const p = Math.max(0, Math.min(1, -box.top / (box.height - height)));
-        const read = ramp(p, 0.2, 0.68);
-        const come = ramp(p, 0.12, 0.3);
+        const read = ramp(p, 0.17, 0.55);
+        const come = ramp(p, 0.1, 0.25);
+        const check = ramp(p, 0.64, 0.74);
         const style = scan.style;
         style.setProperty('--read', read.toFixed(4));
-        style.setProperty('--lit', (ramp(p, 0.17, 0.22) * (1 - ramp(p, 0.67, 0.72))).toFixed(3));
-        style.setProperty('--zoom', (1.02 - 0.02 * come - 0.05 * ramp(p, 0.7, 0.9)).toFixed(4));
+        style.setProperty('--check', check.toFixed(4));
+        style.setProperty('--lit', (ramp(p, 0.14, 0.18) * (1 - ramp(p, 0.54, 0.58))).toFixed(3));
+        style.setProperty('--zoom', (1.02 - 0.02 * come - 0.05 * check).toFixed(4));
         style.setProperty('--drop', (170 * (1 - come)).toFixed(2));
-        style.setProperty('--tilt', (9 * (1 - come) + 2 * (1 - ramp(p, 0.7, 0.9))).toFixed(2));
-        const now = p < 0.17 ? 0 : p < 0.7 ? 1 : 2;
+        style.setProperty('--tilt', (9 * (1 - come) + 2 * (1 - check)).toFixed(2));
+        const now = p < 0.14 ? 0 : p < 0.64 ? 1 : 2;
         steps.forEach((step, i) => step.classList.toggle('now', i === now));
     }
 
@@ -114,7 +185,7 @@
         }
         const seen = new Set();
         const watch = new IntersectionObserver(entries => entries.forEach(e => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target))));
-        for (const el of [$('playing'), $('following')]) watch.observe(el);
+        for (const el of [$('playing'), $('standing'), modes]) watch.observe(el);
         let scrolled = -1;
         let last = 0;
         const frame = now => {
@@ -122,7 +193,8 @@
             const time = Math.min(60, now - last);
             last = now;
             if (!isPaused && seen.has($('playing'))) play(time);
-            if (!isPaused && seen.has($('following'))) follow(time, now);
+            if (!isPaused && seen.has($('standing'))) stand(time);
+            if (!isPaused && seen.has(modes)) move(time, now);
             if (scrollY !== scrolled) {
                 scrolled = scrollY;
                 scroll();
@@ -133,12 +205,12 @@
             scrolled = -1;
         };
         addEventListener('resize', start);
-        addEventListener('load', start);
-        start();
+        // Also when a longer or shorter text moves everything below it.
+        new ResizeObserver(start).observe(document.body);
         requestAnimationFrame(frame);
     } else {
         show('playing', elise, 8 * elise.step);
-        show('following', april, 7680);
+        show('standing', april, 7680);
     }
 
     // ------------------------------------------------------ Wait for me
@@ -187,14 +259,16 @@
     function showNext(answer = '') {
         const isDone = next === tune.length;
         show('practice', elise, next * elise.step);
-        $('status').textContent = isDone ? 'That was the last note' : 'Waiting for you';
+        status.textContent = isDone ? 'That was the last note' : 'Waiting for you';
         $('hint').textContent = isDone ? 'Well played!' : `${answer}Next note: ${nameOf(tune[next])}`;
     }
     $('again').addEventListener('click', () => {
         next = 0;
         showNext();
     });
-    showNext();
+    choice(ways, setMode);
+    // Without movement, only the last way has something to show.
+    ways[moves ? 0 : 2].click();
     document.documentElement.classList.add('ready');
 
     let audio;
