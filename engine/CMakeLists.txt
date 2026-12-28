@@ -11,6 +11,10 @@ endif()
 include(FetchContent)
 set(FETCHCONTENT_QUIET OFF)
 
+# Error messages name the file they come from. Without this, the finished app
+# would contain the folders of the computer that built it.
+add_compile_options(-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}/=engine/ -ffile-prefix-map=${CMAKE_BINARY_DIR}/=build/)
+
 # OpenCV, reduced to the parts we need and built from source, so that the same
 # recipe works for desktop, Android and iOS.
 set(BUILD_ANDROID_PROJECTS OFF CACHE BOOL "")
@@ -37,6 +41,12 @@ FetchContent_Declare(opencv
   URL_HASH SHA256=638c1dae7e37e45afea21aa217dc667ad7cf57acc66cdf652c074f1e0e5ad6d2
   EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(opencv)
+# The same for OpenCV's description of how it was built, which nothing here uses.
+set(build_info ${opencv_BINARY_DIR}/modules/core/version_string.inc)
+if(NOT EXISTS ${build_info})
+  message(FATAL_ERROR "OpenCV keeps its build information in another place now.")
+endif()
+file(WRITE ${build_info} "\"OpenCV ${OPENCV_VERSION}\\n\"\n")
 
 # ONNX Runtime runs the models. Its makers publish ready-built packages. Don't
 # use 1.29 or newer: those contain code that reports usage to Microsoft.

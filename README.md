@@ -2,6 +2,10 @@
 
 An open-source app for Android and iOS that turns photos and PDFs of sheet music into scores you can play from on a small screen. It is at an early stage: the player, the library and scanning work on Android. It is made for piano first; guitar and ukulele have begun. The player can also listen to a piano and follow along, or wait for the right notes while you practise. Mistakes in a scan can be corrected next to the photo. The iPhone version is new, and has only run in Apple's simulator so far. See the [plan](PLAN.md).
 
+## Install it on Android
+
+Download [quavy.apk](https://github.com/schlegelp/quavy/releases/latest/download/quavy.apk) on the phone and open it. Android asks once whether your browser may install apps. It needs Android 7 or newer and a 64-bit ARM processor. To update, install the newer file over the old one.
+
 ## Try it without scanning
 
 You need Node.js on the computer, the free **Expo Go** app on the phone, and both on the same Wi-Fi.

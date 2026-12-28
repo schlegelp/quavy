@@ -77,7 +77,8 @@
       ],
       ["expo-build-properties", { "android": { "buildArchs": ["arm64-v8a"] } }],
       "./plugins/withScoreView",
-      "./plugins/withSigning"
+      "./plugins/withSigning",
+      "./plugins/withoutLocalDetails"
     ],
     "experiments": { "typedRoutes": true }
   }
