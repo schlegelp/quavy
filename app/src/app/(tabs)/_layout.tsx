@@ -1,8 +1,9 @@
 import { router, Tabs } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HomeTitle } from '../../HomeTitle';
 import { Icon } from '../../Icon';
+import { SwipeTabs } from '../../SwipeTabs';
 import { useColours } from '../../theme';
 
 export default function TabsLayout() {
@@ -11,8 +12,13 @@ export default function TabsLayout() {
     return (
         <Tabs
             // Margins, because padding would not move the "+" button.
-            screenLayout={({ children }) => <View style={{ flex: 1, marginLeft: left, marginRight: right }}>{children}</View>}
+            screenLayout={({ children, navigation, route }) => (
+                <SwipeTabs tabs={navigation.getState().routeNames} current={route.name} onChange={tab => navigation.navigate(tab)} style={{ flex: 1, marginLeft: left, marginRight: right }}>
+                    {children}
+                </SwipeTabs>
+            )}
             screenOptions={{
+                animation: 'shift',
                 headerStyle: { backgroundColor: colours.panel },
                 headerTitleStyle: { color: colours.text },
                 headerTitleAlign: 'left',
