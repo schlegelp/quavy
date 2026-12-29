@@ -85,7 +85,7 @@ function Form({ piece }: { piece: Piece }) {
         }
     };
     const restore = async () => {
-        if (!(await ask('Undo all corrections?', 'The score goes back to how it was first read or imported.', 'Undo all', true))) return;
+        if (!(await ask('Undo all corrections?', 'The score goes back to how it was first read or imported.', 'Undo all', { isDanger: true }))) return;
         try {
             await restoreOriginal(piece.id);
         } catch (error) {

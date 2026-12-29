@@ -21,7 +21,7 @@ export default function Collection() {
         attempt('Could not rename the collection', () => router.setParams(nameParam(renameCollection(name, wanted))));
     };
     const remove = async () => {
-        if (!(await ask('Delete this collection?', `“${name}” will be deleted. Its pieces stay in the library.`, 'Delete', true))) return;
+        if (!(await ask('Delete this collection?', `“${name}” will be deleted. Its pieces stay in the library.`, 'Delete', { isDanger: true }))) return;
         if (attempt('Could not delete the collection', () => removeCollection(name))) goBack();
     };
     return (

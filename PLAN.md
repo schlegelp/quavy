@@ -111,7 +111,7 @@ Photos are left out unless the user adds them. Much sheet music is under copyrig
   - **homr's models:** CC BY-SA 4.0 forbids copy protection that limits what others may do with the files. The [Creative Commons FAQ](https://creativecommons.org/faq/) says that sharing on a site that protects all files needs "express permission from the licensor". The piano sounds (CC BY 3.0) have a similar rule.
   - **Steel guitar sounds:** they are under GPL 3, so they raise the same question as homr's code, and homr's answer does not cover them.
 - **Decision:** Google Play is a possible later step with a small risk, and doesn't have to wait for homr. No App Store release: there is no paid Apple account, and the conflict is stronger there. Don't ask homr again, and don't write emails about licences; homr asks for that.
-- **Before a release on Google Play:**
+- **Before a release on Google Play:** (also leave out the search for updates and the internet permission there, because Google Play updates apps itself)
   1. Ask the authors of the steel guitar sounds, or replace them.
   2. Say in the store listing that the app is under the AGPL, that this includes the copy from the store, and where the source code is. The "About" screen says so already.
   3. Turn off Google's copy protection ("automatic protection").
@@ -366,7 +366,7 @@ The receiver has to accept. None of the pages says that tapping needs the intern
 **Why not our own tapping**
 
 - **Contactless chip (NFC).** An Android app can act as a contactless card that another phone reads. An iPhone app can only do so [in the European Economic Area](https://developer.apple.com/support/hce-transactions-in-apps/), with Apple's approval and for a registered organisation. Sending from an iPhone would therefore not work for most people.
-- **Local Wi-Fi.** On Android this needs the internet permission. The app does without it on purpose, so that photos cannot leave the phone unnoticed.
+- **Local Wi-Fi.** It would send music over a network. The app goes online only to look for updates, if the user allows it, and never with anything from the library.
 - **Bluetooth.** Possible between both systems, but it means another permission and a lot of code for each system, to rebuild what the phones already do.
 
 **First tests**

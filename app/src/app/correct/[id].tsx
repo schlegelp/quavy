@@ -69,7 +69,7 @@ export default function CorrectScreen() {
         } else if (message.type === 'bar') current.current.bar = message.bar;
         else if (message.type === 'close') {
             const failure = await save();
-            if (failure && !(await ask('Could not save the correction', `${failure}\n\nLeave without saving?`, 'Leave', true))) return;
+            if (failure && !(await ask('Could not save the correction', `${failure}\n\nLeave without saving?`, 'Leave', { isDanger: true }))) return;
             // Otherwise closing the screen would try once more.
             current.current.xml = saved.current;
             goBack();

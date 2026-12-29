@@ -48,12 +48,12 @@ export function tell(title: string, message: string): Promise<void> {
     return inTurn<void>(done => Alert.alert(title, message, [{ text: 'OK', onPress: () => done() }]));
 }
 
-export function ask(title: string, message: string, action: string, destructive = false): Promise<boolean> {
+export function ask(title: string, message: string, action: string, { isDanger = false, cancel = 'Cancel' } = {}): Promise<boolean> {
     if (Platform.OS === 'web') return Promise.resolve(window.confirm(`${title}\n\n${message}`));
     return inTurn<boolean>(answer =>
         Alert.alert(title, message, [
-            { text: 'Cancel', style: 'cancel', onPress: () => answer(false) },
-            { text: action, style: destructive ? 'destructive' : 'default', onPress: () => answer(true) }
+            { text: cancel, style: 'cancel', onPress: () => answer(false) },
+            { text: action, style: isDanger ? 'destructive' : 'default', onPress: () => answer(true) }
         ])
     );
 }

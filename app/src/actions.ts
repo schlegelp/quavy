@@ -57,6 +57,6 @@ export async function sharePiece(piece: Piece): Promise<void> {
 }
 
 export async function deletePiece({ id, title }: Piece): Promise<void> {
-    if (!(await ask('Delete this piece?', `“${title}” will be removed from this phone.`, 'Delete', true))) return;
+    if (!(await ask('Delete this piece?', `“${title}” will be removed from this phone.`, 'Delete', { isDanger: true }))) return;
     if (attempt('Could not delete the piece', () => removePiece(id))) stopReading(id);
 }

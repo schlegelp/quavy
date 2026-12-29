@@ -8,6 +8,8 @@ import { addFromCopy, canCopy, saveLibrary, useCopying } from '../copy';
 import { attempt } from '../dialogs';
 import { choosePlaysRepeats, usePlaysRepeats } from '../repeats';
 import { chooseLook, useLook, usePagePadding, useTexts } from '../theme';
+import { openDownload } from '../UpdateNote';
+import { canLookForUpdates, chooseUpdates, useLooksForUpdates, useUpdate } from '../updates';
 
 const looks: [LookChoice, string][] = [
     ['auto', 'Automatic'],
@@ -28,6 +30,8 @@ export default function Settings() {
     const playsRepeats = usePlaysRepeats();
     const busy = useCopying();
     const isInBackup = useBackup();
+    const looksForUpdates = useLooksForUpdates();
+    const update = useUpdate();
     return (
         <ScrollView contentContainerStyle={[{ paddingTop: 16, gap: 32 }, padding]}>
             <Choice label="Look" options={looks} chosen={chosen} onChoose={chooseLook} about="For the whole app, with the sheet music. Automatic is light or dark, as your phone is." />
@@ -59,6 +63,21 @@ export default function Settings() {
                     <Button label={busy === 'save' ? 'Saving…' : 'Save a copy'} disabled={!!busy} onPress={() => void saveLibrary()} />
                     <Button label={busy === 'add' ? 'Adding…' : 'Add pieces from a copy'} disabled={!!busy} onPress={() => void addFromCopy()} />
                     <Text style={texts.quiet}>One file with all your pieces, photos, collections and settings, to keep safe or to move to another phone. Adding a copy never changes pieces that you have already.</Text>
+                </View>
+            )}
+            {canLookForUpdates && (
+                <View style={{ gap: 10 }}>
+                    <Choice
+                        label="Look for updates"
+                        options={[
+                            [false, 'Off'],
+                            [true, 'On']
+                        ]}
+                        chosen={looksForUpdates}
+                        onChoose={chooseUpdates}
+                        about="On uses the internet once a day to ask GitHub, where Quavy is published, for the number of the newest version. Nothing about you or your music is sent. With Off, Quavy never goes online."
+                    />
+                    {update && <Button label={`Download Quavy ${update.version}`} onPress={() => void openDownload()} />}
                 </View>
             )}
             <Button label="About Quavy" onPress={() => router.push('/about')} />

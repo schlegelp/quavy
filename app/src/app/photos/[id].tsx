@@ -37,6 +37,8 @@ export default function PhotosScreen() {
 
 /** A web page, because it brings zooming with two fingers on both kinds of phone. "show" gets the photo as a data URL. */
 const pageWith = ({ panel: paper, text }: Colours) => `<!DOCTYPE html>
+<!-- As in the score view: nothing may be loaded from the internet. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'unsafe-inline' data: blob:">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=8">
 <style>
 body { margin: 0; background: ${paper}; color: ${text}; font: 16px system-ui; text-align: center; }

@@ -16,6 +16,7 @@ import { SearchField } from '../../SearchField';
 import { groupPieces, sortPieces, useSorting } from '../../sorting';
 import { SortingChoice } from '../../SortingChoice';
 import { makeStyles, useTexts } from '../../theme';
+import { UpdateNote } from '../../UpdateNote';
 import { engine } from '../../../modules/quavy-engine';
 
 const canScan = engine !== null;
@@ -76,6 +77,7 @@ export default function Library() {
                 header={
                     isSearching ? undefined : (
                         <>
+                            <UpdateNote />
                             {recent.length > 0 && (
                                 <>
                                     <Text style={styles.heading}>Recently played</Text>

@@ -15,7 +15,7 @@ Quavy lets you take your sheet music everywhere you go. It turns photos and PDFs
 5. **"Wait for me".** For practising: the score moves on only when you play the right notes.
 6. **Arrange it for your instrument.** Turn piano music into a version for guitar or ukulele, with notes, tablature or chords to strum.
 7. **Keep your library in order.** Search, favourites and collections. You can share pieces with other people and import MusicXML files from other music apps.
-8. **Your music stays on your phone,** unless you share a piece or turn on the backup. No account, no advertising, no tracking. The Android app doesn't even have permission to use the internet.
+8. **Your music stays on your phone,** unless you share a piece or turn on the backup. No account, no advertising, no tracking. The app goes online only to look for a new version, and only if you allow it.
 
 Quavy is at an early stage. It reads printed music, not handwriting, and works best with piano music. If you play another instrument, [tell us which one](https://github.com/schlegelp/quavy/issues/1).
 
@@ -27,7 +27,7 @@ See Quavy in action on **[its website](https://schlegelp.github.io/quavy/)**. To
 2. Open the file. Android asks once whether your browser may install apps. Allow it.
 3. Start Quavy and tap **+** to scan your first page, or try one of the six example pieces.
 
-You need Android 7 or newer and a 64-bit ARM processor, which nearly all phones have. To update, install the newer file over the old one. Your library stays.
+You need Android 7 or newer and a 64-bit ARM processor, which nearly all phones have. If you allow it, Quavy tells you when there is a new version. To update, install the newer file over the old one. Your library stays.
 
 Much sheet music is protected by copyright. Please only scan and share music that you are allowed to copy.
 
@@ -95,7 +95,7 @@ The official app has a certificate with this SHA-256 digest, which `apksigner ve
 41381f9b66b4d0db7ec4a1c52fd0859bb4df7e08841ed76d04ef6446f2a930e4
 ```
 
-The app has no internet permission, so photos can't leave the phone unless you share them or turn on the backup. The microphone is used only while the score follows your playing, and the sound is not stored.
+The app needs the internet permission for one thing: if the user allows it, it asks GitHub once a day for the number of the newest version ([updates.ts](app/src/updates.ts)). It sends nothing about the user or the music. The pages that draw the score and the photos are not allowed to load or send anything. Photos stay on the phone unless you share them or turn on the backup. The microphone is used only while the score follows your playing, and the sound is not stored.
 
 ## Build the iPhone app
 

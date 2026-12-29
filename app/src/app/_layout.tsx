@@ -10,6 +10,7 @@ import { loadLibrary } from '../library';
 import { readWaiting, setAway } from '../reader';
 import { watchForFiles } from '../received';
 import { useColours, useLook } from '../theme';
+import { lookForUpdate, startUpdates } from '../updates';
 
 export default function Layout() {
     const colours = useColours();
@@ -29,12 +30,15 @@ export default function Layout() {
         const watch = AppState.addEventListener('change', state => {
             // In between, for example under a question from the phone, the app is "inactive".
             if (state !== 'inactive') setAway(state !== 'active');
-            if (state === 'active') void readWaiting();
+            if (state !== 'active') return;
+            void readWaiting();
+            void lookForUpdate();
         });
         return () => watch.remove();
     }, []);
     useEffect(() => void attempt('Could not set up the backup', applyBackup), []);
     useEffect(watchForFiles, []);
+    useEffect(() => void startUpdates(), []);
     return (
         // iPhones draw the back button to match.
         <ThemeProvider value={shown === 'dark' ? DarkTheme : DefaultTheme}>
