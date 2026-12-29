@@ -1,9 +1,9 @@
 #include "reading.h"
 
 #include <algorithm>
-#include <cstdint>
 #include <deque>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <opencv2/imgcodecs.hpp>
@@ -35,8 +35,7 @@ namespace {
 
 /** What a page was read from. The photo counts by its content, because it is copied when it goes into the library. */
 struct PageKey {
-    size_t size = 0;
-    uint64_t content = 14695981039346656037u;
+    size_t size = 0, hash = 0;
     int turns = 0;
     bool strings = false;
 
@@ -56,15 +55,9 @@ std::mutex guard;
 constexpr size_t most = 100;
 
 PageKey keyOf(const PhotoFile& photo, bool strings) {
-    PageKey key{.turns = photo.turns % 4, .strings = strings};
     std::ifstream file(photo.path, std::ios::binary);
-    std::vector<char> part(1 << 16);
-    while (file.read(part.data(), static_cast<std::streamsize>(part.size())), file.gcount() > 0) {
-        const auto count = static_cast<size_t>(file.gcount());
-        key.size += count;
-        for (size_t i = 0; i < count; i++) key.content = (key.content ^ static_cast<unsigned char>(part[i])) * 1099511628211u;
-    }
-    return key;
+    const std::string content{std::istreambuf_iterator<char>(file), {}};
+    return {.size = content.size(), .hash = std::hash<std::string>{}(content), .turns = photo.turns % 4, .strings = strings};
 }
 
 std::optional<ReadPage> recall(const PageKey& key) {

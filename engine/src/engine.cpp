@@ -112,7 +112,7 @@ Heading Engine::readHeading(const Page& page) {
     return quavy::readHeading(reader, page);
 }
 
-/** Rows, staves and photos are counted from the first one of the page. */
+/** Rows and staves are counted from the first one of the page. join() makes them count through the whole piece, and sets the page. */
 struct PageReading {
     std::vector<Part> parts;
     std::vector<PrintedChord> chords;

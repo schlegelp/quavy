@@ -107,17 +107,17 @@ describe('reading scans in the background', () => {
         expect(await library.readScore(id)).toBe(xml);
     });
     it('remembers which pages were hard to read, until they are read better or corrected', async () => {
-        const notes = (mark: string) => ({ ...result, musicXml: xml.replace('/></part>', `>${`<note><!-- imgpos: 1, 2 -->${mark}<rest/></note>`.repeat(9)}</measure></part>`) });
+        const reading = (mark = '') => ({ ...result, musicXml: notes(mark) });
         const id = await add('Scan');
         expect(library.isUnclear(find(id)!)).toBe(false);
-        library.finishScan(id, notes(''));
+        library.finishScan(id, reading());
         expect(find(id)!.scan!.unclear).toEqual([]);
-        library.finishScan(id, notes('<!-- uncertain -->'));
+        library.finishScan(id, reading('<!-- uncertain -->'));
         expect(find(id)!.scan!.unclear).toEqual([1]);
         expect(library.isUnclear(find(id)!)).toBe(true);
-        await library.saveScore(id, notes('').musicXml);
+        await library.saveScore(id, notes());
         expect(library.isUnclear(find(id)!)).toBe(false);
-        library.finishScan(id, notes(''));
+        library.finishScan(id, reading());
         expect(find(id)!.scan!.unclear).toEqual([]);
     });
     describe('a scan that is made again with other photos', () => {

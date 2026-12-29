@@ -37,9 +37,9 @@ struct Symbol {
     std::optional<cv::Point2d> onPhoto = {};
     /** Which photo that is, counted from 0. */
     int page = 0;
-    /** Counts the rows of staves, over all pages. */
+    /** Counts the rows of staves, over all pages once they are joined. */
     int system = -1;
-    /** The number of its staff, counted over all pages. The two staves of a grand staff count as one. */
+    /** The number of its staff, counted over all pages once they are joined. The two staves of a grand staff count as one. */
     int staffNumber = -1;
     /** How sure the model was of the length, the pitch and the sharp or flat, whichever was least, from 0 to 1. */
     double confidence = 1;
