@@ -3,7 +3,7 @@
  * "backup" and "forward". Reading and writing keeps every element of a note
  * that we don't know about.
  */
-import { child, children, make, textOf } from './xml';
+import { all, child, children, make, textOf } from './xml';
 
 /** Units per quarter note while correcting. Divides evenly for 64th notes and for groups of 3, 5 and 7. */
 export const QUARTER = 3360;
@@ -38,6 +38,8 @@ export const firstStaff = (voice: Voice) => staffOf(voice.events.find(e => e.not
 export const isRest = (note: Element) => !child(note, 'pitch');
 /** A rest that fills its bar, however long that is. */
 export const isBarRest = (note: Element) => child(note, 'rest')?.getAttribute('measure') === 'yes';
+/** The notes of an event, without rests. */
+export const sounding = (event: Event) => event.notes.filter(n => !isRest(n));
 /** When the last of these events ends. */
 export const lengthOf = (events: Event[]) => events.reduce((end, e) => Math.max(end, e.start + e.length), 0);
 export const barLength = (bar: Bar) => lengthOf(bar.voices.flatMap(v => v.events));
@@ -173,6 +175,11 @@ export function removeNotation(note: Element, name: string, type?: string) {
     }
 }
 
+export function removeTie(note: Element, type: 'start' | 'stop') {
+    for (const tie of children(note, 'tie')) if (tie.getAttribute('type') === type) tie.remove();
+    removeNotation(note, 'tied', type);
+}
+
 /** Beams, slurs, words and other signs belong to a chord. They are written on its first note, so another one takes them over. */
 export function handOver(from: Element, to: Element) {
     for (const beam of children(from, 'beam')) insert(to, beam);
@@ -225,7 +232,57 @@ export function keyAlter(line: number, fifths: number): number {
     return 6 - order < -fifths ? -1 : 0;
 }
 
+export function meanPitch(voice: Voice): number {
+    const notes = voice.events.flatMap(sounding).map(n => midiOf(n)!);
+    return notes.reduce((sum, n) => sum + n, 0) / notes.length;
+}
+
+/** Lines from one note to another. */
+export const curves = ['slur', 'slide', 'glissando'];
+
+function setRest(note: Element) {
+    for (const name of ['tied', ...curves, 'technical', 'articulations', 'ornaments', 'arpeggiate', 'fermata', 'dynamics']) removeNotation(note, name);
+    remove(note, 'chord', 'pitch', 'tie', 'accidental', 'stem', 'notehead', 'beam', 'lyric');
+    insert(note, make(note, 'rest'));
+}
+
+/** Where a note is written. "pitch" is the same in semitones. */
+export interface Place {
+    pitch: number;
+    line: number;
+    alter: number;
+}
+
+/** Leaves the notes of an event that have a place, and moves them there. Returns whether it became a rest. */
+export function keepNotes(event: Event, places: Map<Element, Place>): boolean {
+    if (!sounding(event).length) return false;
+    const [first] = event.notes;
+    const kept = event.notes.filter(n => places.has(n)).sort((a, b) => places.get(b)!.pitch - places.get(a)!.pitch);
+    if (!kept.length) {
+        if (event.isGrace) event.notes = [];
+        else {
+            setRest(first);
+            event.notes = [first];
+        }
+        return !event.isGrace;
+    }
+    if (kept[0] !== first) handOver(first, kept[0]);
+    for (const [i, note] of kept.entries()) {
+        const { line, alter } = places.get(note)!;
+        setPitch(note, line, alter);
+        remove(note, 'chord', 'accidental', 'stem', 'instrument');
+        // Fingers, strings and frets for the original notes.
+        for (const technical of all(note, 'technical')) technical.remove();
+        if (i) insert(note, make(note, 'chord'));
+    }
+    event.notes = kept;
+    return false;
+}
+
 // -------------------------------------------------------------------- Lengths
+
+/** Whether rests and notes can be written from one of these times to another without triplets. */
+export const canBeWritten = (...times: number[]) => times.every(t => t % (QUARTER / 8) === 0);
 
 export const kinds = ['whole', 'half', 'quarter', 'eighth', '16th', '32nd', '64th'] as const;
 type Kind = (typeof kinds)[number];

@@ -1,31 +1,23 @@
-import { defaultSettings, type FromView, type PlaySettings, type StringInstrument, type Strumming, type ToView, type Version } from '@quavy/score-view/messages';
+import type { FromView, StringInstrument, Strumming, ToView, Version } from '@quavy/score-view/messages';
 import { hasStrumming } from '@quavy/score-view/musicxml';
-import { useKeepAwake } from 'expo-keep-awake';
-import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useRef, useState } from 'react';
 import { Text } from 'react-native';
-import { Chip, ChipField } from '../../Chip';
-import { attempt, messageOf } from '../../dialogs';
+import { Chip, ChipField, ChoiceField } from '../../Chip';
 import { instrumentNames } from '../../InstrumentField';
-import { addVersion, loadScore, usePiece } from '../../library';
+import { usePreview } from '../../preview';
 import { PreviewLayout } from '../../PreviewLayout';
-import { usePlaysRepeats } from '../../repeats';
 import { ScoreView } from '../../ScoreView';
-import { useLook, useTexts } from '../../theme';
+import { useTexts } from '../../theme';
 
 const versions: Record<Version, string> = { simple: 'Melody and bass', full: 'As full as possible', strum: 'Chords to strum' };
 
 /** Turns a piece for piano into one for guitar or ukulele, or a guitar piece into one for ukulele. The player shows how it will be, and the original stays as it is. */
 export default function ArrangementScreen() {
     const texts = useTexts();
-    const look = useLook();
-    const playsRepeats = usePlaysRepeats();
-    useKeepAwake();
     const { id, instrument } = useLocalSearchParams<{ id: string; instrument: StringInstrument }>();
     const name = instrumentNames[instrument].toLowerCase();
-    const piece = usePiece(id);
-    const [xml, setXml] = useState<string | null>(null);
-    const [problem, setProblem] = useState('');
+    const { piece, xml, problem, isShown, ...preview } = usePreview(id);
     const [chosenVersion, setVersion] = useState<Version>('simple');
     // A piece with chords to strum has only those and a melody, so there is nothing for the other versions.
     const offered: Version[] = xml !== null && hasStrumming(xml) ? ['strum'] : (Object.keys(versions) as Version[]);
@@ -37,28 +29,17 @@ export default function ArrangementScreen() {
     const isReady = arrangement?.asked.version === version && arrangement.asked.semitones === semitones;
     /** Changing chords in the preview needs the whole screen. */
     const [isChording, setChording] = useState(false);
-    /** A second tap must not add it twice. */
-    const isAdded = useRef(false);
-    // Another screen can open on top, such as the player with a piece from another app.
-    const isFocused = useIsFocused();
-    const settings = useRef<PlaySettings>({ ...defaultSettings, tempo: piece?.settings?.tempo ?? null, countIn: false });
     /** What the user has changed in the preview. */
     const strumming = useRef<Strumming>(undefined);
-    const reply = useRef<((message: ToView) => void) | null>(null);
 
-    useEffect(() => {
-        loadScore(id).then(setXml, error => setProblem(messageOf(error)));
-    }, [id]);
-
-    const start = (version: Version, semitones: number | null) => {
-        reply.current?.({ type: 'arrange', xml: xml!, mark: piece?.scan?.mark, from: piece!.instrument, instrument, version, semitones, strumming: strumming.current, settings: settings.current, playsRepeats, look });
-    };
+    const start = (version: Version, semitones: number | null) =>
+        preview.send({ type: 'arrange', ...preview.source(), from: piece!.instrument, instrument, version, semitones, strumming: strumming.current });
     const onMessage = (message: FromView, answer: (message: ToView) => void) => {
-        if (message.type === 'ready') {
-            reply.current = answer;
+        preview.receive(message, answer, () => {
             setChording(false);
             start(version, semitones);
-        } else if (message.type === 'arranged') {
+        });
+        if (message.type === 'arranged') {
             setArrangement(message);
             // The user has changed a chord, and the key stays as it was then.
             if (message.strumming) {
@@ -66,46 +47,27 @@ export default function ArrangementScreen() {
                 setSemitones(message.asked.semitones);
             }
         } else if (message.type === 'chording') setChording(message.isOpen);
-        else if (message.type === 'failed') setProblem(message.problem);
-        else if (message.type === 'settings') settings.current = message.settings;
     };
     const choose = (version: Version, semitones: number | null) => {
         setVersion(version);
         setSemitones(semitones);
         start(version, semitones);
     };
-    const add = () => {
-        if (isAdded.current) return;
-        // Without "(guitar)" from an earlier arrangement.
-        const title = piece!.title.replace(/ \(guitar(?: chords)?\)$/, '');
-        isAdded.current = attempt('Could not add the arrangement', () => {
-            const { id } = addVersion(piece!, `${title} (${name}${version === 'strum' ? ' chords' : ''})`, instrument, arrangement!.xml, {
-                // The preview has no count-in, but the piece does.
-                ...settings.current,
-                tempo: settings.current.tempo ?? arrangement!.tempo,
-                countIn: defaultSettings.countIn
-            });
-            // The way back from the player leads to the list, not to this screen.
-            router.replace({ pathname: '/piece/[id]', params: { id } });
-        });
-    };
 
     if (!piece) return null;
     if (problem) return <Text style={texts.empty}>{problem}</Text>;
+    // Without "(guitar)" from an earlier arrangement.
+    const title = `${piece.title.replace(/ \(guitar(?: chords)?\)$/, '')} (${name}${version === 'strum' ? ' chords' : ''})`;
     const keys = arrangement?.keys ?? [];
     return (
         <PreviewLayout
             title={`Arrange for ${name}`}
             isReady={isReady}
-            onAdd={add}
+            onAdd={() => preview.add(title, instrument, arrangement!)}
             isAlone={isChording}
             choices={
                 <>
-                    <ChipField label="Version" isChoice>
-                        {offered.map(v => (
-                            <Chip key={v} role="radio" label={versions[v]} isChosen={v === version} onPress={() => choose(v, semitones)} />
-                        ))}
-                    </ChipField>
+                    <ChoiceField label="Version" options={offered.map(v => [v, versions[v]] as const)} chosen={version} onChoose={v => choose(v, semitones)} />
                     <ChipField label="Key" isChoice>
                         {!keys.length && <Chip role="radio" label="…" disabled onPress={() => {}} />}
                         {keys.map((key, i) => (
@@ -121,7 +83,7 @@ export default function ArrangementScreen() {
                 </>
             }
         >
-            {xml !== null && isFocused && <ScoreView onMessage={onMessage} />}
+            {isShown && <ScoreView onMessage={onMessage} />}
         </PreviewLayout>
     );
 }

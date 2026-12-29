@@ -3,10 +3,7 @@
  * each step replaces it with a changed copy, so undoing means going back to
  * the bars from before.
  */
-import {
-    alterOf, type Bar, barLength, beamAgain, closeUp, type Event, firstStaff, hasTie, insert, isBarRest, isRest, keyAlter, type Length, lengthOf, lineOf,
-    midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, restLength, setLength, setPitch, silence, staffOf, type Voice, writeBar, handOver
-} from './bar';
+import { alterOf, type Bar, barLength, beamAgain, closeUp, type Event, firstStaff, handOver, hasTie, insert, isBarRest, isRest, keyAlter, type Length, lengthOf, lineOf, midiOf, put, QUARTER, readBar, readLength, remove, removeTie, restLength, setLength, setPitch, silence, staffOf, type Voice, writeBar } from './bar';
 import { findProblem, isSuspicious } from './check';
 import { connect, setWord, showLyrics, versesIn, type Word, wordsOf } from './lyrics';
 import { halvesFor, mayBeShort, parseScore, readFitted, shortBars, writeScore } from './score';
@@ -1295,11 +1292,6 @@ function bare(note: Element): Element {
     const keep = ['grace', 'pitch', 'rest', 'unpitched', 'duration', 'voice', 'type', 'dot', 'time-modification', 'staff'];
     for (const node of [...copy.childNodes]) if (node.nodeType !== 1 || !keep.includes((node as Element).tagName)) node.remove();
     return copy;
-}
-
-function removeTie(note: Element, type: 'start' | 'stop') {
-    for (const tie of children(note, 'tie')) if (tie.getAttribute('type') === type) tie.remove();
-    removeNotation(note, 'tied', type);
 }
 
 function photoPoint(note: Element): PhotoPoint | null {

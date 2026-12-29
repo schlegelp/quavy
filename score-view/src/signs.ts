@@ -116,6 +116,12 @@ export function readTime(state: State): { beats: number; beatType: number } {
     return { beats: (time && sumOf(textOf(time, 'beats'))) || 4, beatType: (time && Number(textOf(time, 'beat-type'))) || 4 };
 }
 
+/** How long a beat is, and how many a bar has: two in 6/8. */
+export function beatsOf({ beats, beatType }: { beats: number; beatType: number }): { beat: number; count: number } {
+    const inBeat = beatType >= 8 && beats % 3 === 0 ? 3 : 1;
+    return { beat: ((QUARTER * 4) / beatType) * inBeat, count: beats / inBeat };
+}
+
 /** How far beams reach, for beamAgain(). */
 export function beamBeatIn(state: State): number {
     const { beats, beatType } = readTime(state);
@@ -233,4 +239,14 @@ export function followOctaves(measure: Element, running: Map<string, Element>): 
         else if (!running.delete(key)) unknown.push(direction);
     }
     return unknown;
+}
+
+/** Words above the staff, such as a speed mark. */
+export function wordsFor(parent: Element, mark: string): Element {
+    const direction = make(parent, 'direction');
+    direction.setAttribute('placement', 'above');
+    const type = make(direction, 'direction-type');
+    type.append(make(type, 'words', mark));
+    direction.append(type);
+    return direction;
 }

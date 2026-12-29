@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Platform, ScrollView, Text, View } from 'react-native';
 import { canBackUp, chooseBackup, useBackup } from '../backup';
 import { Button } from '../Button';
-import { Chip, ChipField } from '../Chip';
+import { ChoiceField } from '../Chip';
 import { addFromCopy, canCopy, saveLibrary, useCopying } from '../copy';
 import { attempt, openWebsite } from '../dialogs';
 import { choosePlaysRepeats, usePlaysRepeats } from '../repeats';
@@ -87,11 +87,7 @@ function Choice<T extends string | boolean>({ label, options, chosen, onChoose, 
     const texts = useTexts();
     return (
         <View style={{ gap: 10 }}>
-            <ChipField label={label} isChoice>
-                {options.map(([value, name]) => (
-                    <Chip key={String(value)} role="radio" label={name} isChosen={value === chosen} onPress={() => attempt('Could not save the choice', () => onChoose(value))} />
-                ))}
-            </ChipField>
+            <ChoiceField label={label} options={options} chosen={chosen} onChoose={value => attempt('Could not save the choice', () => onChoose(value))} />
             <Text style={texts.quiet}>{about}</Text>
         </View>
     );

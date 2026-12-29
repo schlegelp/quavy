@@ -3,12 +3,13 @@
  * guitar music for ukulele. The melody and the bass come first. Whatever else fits
  * under one hand fills the space between them.
  */
-import { alterOf, barLength, beamAgain, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, lineOf, midiOf, midiOfLine, put, QUARTER, readBar, remove, removeNotation, setLength, setPitch, silence, staffOf, steps, unitsOf, type Voice, writeBar } from './bar';
+import { alterOf, barLength, beamAgain, canBeWritten, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, keepNotes, lineOf, meanPitch, midiOf, midiOfLine, type Place, put, readBar, remove, removeNotation, setLength, setPitch, silence, sounding, staffOf, steps, unitsOf, type Voice, writeBar } from './bar';
 import { chordsOf, moveChord } from './chords';
 import { findPositions, handFor, LAST_FRET, type Times } from './fingering';
+import { linesIn } from './lines';
 import { type Arrangement, hasStrings, type Instrument, type Key, type StringInstrument, type Strumming, type Version } from './messages';
 import { parseScore, type Score, writeScore } from './score';
-import { beamBeatIn, fifthsIn, readTime, semitonesIn, type State, statesIn, trebleClef, writeSign } from './signs';
+import { beamBeatIn, beatsOf, fifthsIn, readTime, semitonesIn, type State, statesIn, trebleClef, wordsFor, writeSign } from './signs';
 import { isTempoMark } from './speed';
 import { dropTablature, instruments, partEntry, shiftOf } from './strings';
 import { addStrumming, effortOf, strummingIn } from './strum';
@@ -59,13 +60,7 @@ interface Bar {
 
 const voicesOf = (bar: Bar): Voice[] => [bar.upper, bar.lower, ...bar.others].flatMap(v => v ?? []);
 
-const sounding = (event: Event) => event.notes.filter(n => !isRest(n));
 const byPitch = (a: Element, b: Element) => midiOf(a)! - midiOf(b)!;
-
-function meanPitch(voice: Voice): number {
-    const notes = voice.events.flatMap(sounding).map(n => midiOf(n)!);
-    return notes.reduce((sum, n) => sum + n, 0) / notes.length;
-}
 
 /** Moves notes into an event with the same start. Those that sound longer stay behind, and so do tied ones unless they fit exactly. */
 function mergeInto(target: Voice, from: Voice, sameLength: boolean) {
@@ -190,7 +185,6 @@ function separate(bar: Bar) {
     // A grace note goes with the note after it.
     const melody = events.filter((e, i) => sounding(e).length && !broken.has((e.isGrace && events.slice(i).find(next => !next.isGrace)) || e));
     const [model] = events.flatMap(sounding);
-    const canBeWritten = (...times: number[]) => times.every(t => t % (QUARTER / 8) === 0);
     const long: Event[] = [];
     let now = 0;
     /** What is silent now, in the rhythm of the notes that were there. */
@@ -248,11 +242,7 @@ function keepMelody(bar: Bar) {
 function simplify(bar: Bar) {
     keepMelody(bar);
     if (!bar.lower) return;
-    const { beats, beatType } = bar.time;
-    // Two beats in 6/8.
-    const inBeat = beatType >= 8 && beats % 3 === 0 ? 3 : 1;
-    const beat = ((QUARTER * 4) / beatType) * inBeat;
-    const count = beats / inBeat;
+    const { beat, count } = beatsOf(bar.time);
     const played = bar.lower.events.filter(e => !e.isGrace && sounding(e).length);
     if (!played.length) return;
     const melody = bar.upper?.events.filter(e => sounding(e).length) ?? [];
@@ -567,6 +557,15 @@ function findMode(bars: Element[][], last: Bar): Mode {
 
 // ------------------------------------------------------- Putting together
 
+/** Where the chosen notes are written. Those that changed their octave are off by twelve. */
+const placesFor = (pitches: Map<Element, Choice>, fifths: number, semitones: number) =>
+    new Map(
+        [...pitches].map(([note, { pitch, original }]): [Element, Place] => {
+            const { line, alter } = transpose(original.line, original.alter, fifths, semitones);
+            return [note, { pitch, line: line + 7 * Math.round((pitch - original.midi - semitones) / 12), alter }];
+        })
+    );
+
 /** Moves a pitch by an interval, so that the notes keep their names in the new key. */
 function transpose(line: number, alter: number, fifths: number, semitones: number): { line: number; alter: number } {
     const change = moveKey(fifths, semitones) - fifths;
@@ -574,44 +573,6 @@ function transpose(line: number, alter: number, fifths: number, semitones: numbe
     // One fifth is four steps up. Of all lines with that name, take the nearest.
     const lines = about + ((((4 * change - about + 3) % 7) + 7) % 7) - 3;
     return { line: line + lines, alter: midiOfLine(line) + alter + semitones - midiOfLine(line + lines) };
-}
-
-/** Lines from one note to another. */
-const curves = ['slur', 'slide', 'glissando'];
-
-function setRest(note: Element) {
-    for (const name of ['tied', ...curves, 'technical', 'articulations', 'ornaments', 'arpeggiate', 'fermata', 'dynamics']) removeNotation(note, name);
-    remove(note, 'chord', 'pitch', 'tie', 'accidental', 'stem', 'notehead', 'beam', 'lyric');
-    insert(note, make(note, 'rest'));
-}
-
-/** Leaves the chosen notes of an event. Returns whether it became a rest. */
-export function keepNotes(event: Event, pitches: Map<Element, Choice>, fifths: number, semitones: number): boolean {
-    if (!sounding(event).length) return false;
-    const [first] = event.notes;
-    const kept = event.notes.filter(n => pitches.has(n)).sort((a, b) => pitches.get(b)!.pitch - pitches.get(a)!.pitch);
-    if (!kept.length) {
-        if (event.isGrace) event.notes = [];
-        else {
-            setRest(first);
-            event.notes = [first];
-        }
-        return !event.isGrace;
-    }
-    if (kept[0] !== first) handOver(first, kept[0]);
-    for (const [i, note] of kept.entries()) {
-        const { pitch, original } = pitches.get(note)!;
-        const { line, alter } = transpose(original.line, original.alter, fifths, semitones);
-        // Notes that changed their octave are off by twelve.
-        const octaves = Math.round((pitch - original.midi - semitones) / 12);
-        setPitch(note, line + 7 * octaves, alter);
-        remove(note, 'chord', 'accidental', 'stem', 'instrument');
-        // Fingers, strings and frets for the original instrument.
-        for (const technical of all(note, 'technical')) technical.remove();
-        if (i) insert(note, make(note, 'chord'));
-    }
-    event.notes = kept;
-    return false;
 }
 
 function moveChordName(harmony: Element, fifths: number, semitones: number) {
@@ -725,9 +686,11 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     for (const [i, bar] of bars.entries()) {
         const measure = parts[0][i];
         const voices = voicesOf(bar);
+        const own = new Map(voices.flatMap(v => v.events).flatMap(e => e.notes).flatMap(n => (pitches.has(n) ? [[n, pitches.get(n)!] as const] : [])));
+        const places = placesFor(own, bar.fifths, chosenKey.semitones);
         for (const [v, voice] of voices.entries()) {
             let hasGaps = false;
-            for (const event of voice.events) hasGaps = keepNotes(event, pitches, bar.fifths, chosenKey.semitones) || hasGaps;
+            for (const event of voice.events) hasGaps = keepNotes(event, places) || hasGaps;
             voice.events = voice.events.filter(e => e.notes.length || !e.isGrace);
             if (hasGaps) {
                 for (const note of voice.events.flatMap(e => e.notes)) removeNotation(note, 'slur');
@@ -756,24 +719,6 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     return { xml: writeScore(score.doc), keys, semitones: chosenKey.semitones, tempo, ...(strumming && strummed && { strumming }) };
 }
 
-/** Both ends of each slur and slide. If one of them goes, the other would find a partner far away. */
-export function linesIn(measures: Element[]): [Element, Element][] {
-    const open = new Map<string, Element>();
-    const found: [Element, Element][] = [];
-    for (const note of measures.flatMap(m => children(m, 'note'))) {
-        const nameOf = (line: Element) => `${line.tagName} ${textOf(note, 'voice')} ${line.getAttribute('number') ?? 1}`;
-        const lines = curves.flatMap(name => all(note, name));
-        // One can end on the note where the next one begins.
-        for (const line of lines.filter(s => s.getAttribute('type') === 'stop')) {
-            const start = open.get(nameOf(line));
-            if (start) found.push([start, line]);
-            open.delete(nameOf(line));
-        }
-        for (const line of lines.filter(s => s.getAttribute('type') === 'start')) open.set(nameOf(line), line);
-    }
-    return found;
-}
-
 /** In the space of one staff, most rests would get in the way of other voices. */
 function hideRests(voices: Voice[], length: number, measure: Element) {
     const [first, ...others] = voices;
@@ -784,15 +729,6 @@ function hideRests(voices: Voice[], length: number, measure: Element) {
     // The bar must stay as long as it was, also if the voice that filled it is gone.
     const end = barLength({ voices: [first], extras: [] });
     if (!isCovered(end, length)) first.events.push(...silence(end, length, measure));
-}
-
-export function wordsFor(parent: Element, mark: string): Element {
-    const direction = make(parent, 'direction');
-    direction.setAttribute('placement', 'above');
-    const type = make(direction, 'direction-type');
-    type.append(make(type, 'words', mark));
-    direction.append(type);
-    return direction;
 }
 
 interface Source {

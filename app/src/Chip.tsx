@@ -44,6 +44,24 @@ export function ChipField({ label, isChoice = false, children }: { label: string
     );
 }
 
+interface ChoiceProps<T> {
+    label: string;
+    options: readonly (readonly [T, string])[];
+    chosen: T;
+    onChoose(value: T): void;
+}
+
+/** One of several, by name. */
+export function ChoiceField<T extends string | number | boolean | null>({ label, options, chosen, onChoose }: ChoiceProps<T>) {
+    return (
+        <ChipField label={label} isChoice>
+            {options.map(([value, name]) => (
+                <Chip key={String(value)} role="radio" label={name} isChosen={value === chosen} onPress={() => onChoose(value)} />
+            ))}
+        </ChipField>
+    );
+}
+
 const useStyles = makeStyles(colours => ({
     field: { gap: 6 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

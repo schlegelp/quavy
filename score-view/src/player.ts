@@ -10,7 +10,7 @@ import { endOf, pieceOf, playedStaves, practiceOf } from './piece';
 import type { Heard } from './follower';
 import { applyLook, loadScore, makeSettings, setStartTempo } from './alphatab';
 import { $, audioSession, closest, send } from './page';
-import { type Arrangement, defaultSettings, type Hand, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
+import { type Arrangement, defaultSettings, type Eased, type Hand, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { hasStrumming } from './musicxml';
 import { timeOf } from './signs';
 import { makeSounds, volumeFor } from './sounds';
@@ -354,16 +354,22 @@ export function openArrangement(message: Extract<ToView, { type: 'arrange' }>, t
     send({ type: 'arranged', asked: { version, semitones }, ...arrangement });
 }
 
-/** The piece that openEased() has shown last. */
-let easedFrom = '';
+/** Easier versions of the last piece, for comparing them back and forth. Only a few, because they are large. */
+let easier = { xml: '', results: new Map<string, Eased>() };
+const MAX_EASIER = 5;
 
 /** Shows a piano piece as it would be when it is easier, and tells the app. */
 export function openEased({ xml, mark, easing, settings, playsRepeats, look }: Extract<ToView, { type: 'ease' }>) {
     try {
-        const eased = ease(xml, easing, mark);
-        // The bars are as long as before, so the user can compare the same place.
-        const place = xml === easedFrom ? { tick: clock.tick } : undefined;
-        easedFrom = xml;
+        // The bars stay as long as they are, so the user can compare the same place.
+        const place = easier.xml === xml ? { tick: clock.tick } : undefined;
+        if (!place) easier = { xml, results: new Map() };
+        const { results } = easier;
+        const name = JSON.stringify([easing.reach, easing.notes, easing.rhythm]);
+        const eased = results.get(name) ?? ease(xml, easing, mark);
+        results.delete(name);
+        results.set(name, eased);
+        if (results.size > MAX_EASIER) results.delete(results.keys().next().value!);
         show({ score: { type: 'open', xml: eased.xml, settings: { ...settings, tempo: settings.tempo ?? eased.tempo }, playsRepeats, instrument: 'piano', look }, asked: null }, place);
         send({ type: 'eased', asked: easing, ...eased });
     } catch (error) {
