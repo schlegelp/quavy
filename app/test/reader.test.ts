@@ -13,23 +13,34 @@ let started: { photos: Photo[]; strings: boolean; done(): void; fail(message: st
 const listeners: Record<string, (event: unknown) => void> = {};
 const startWork = vi.fn();
 const endWork = vi.fn();
-const stop = vi.fn(() => started.at(-1)!.fail('Reading was stopped.'));
+/** Pages that are read before the piece is complete, in the same way. */
+let ahead: { photo: Photo; strings: boolean; isFirst: boolean; done(xml?: string): void; fail(message: string): void }[];
+let hasMemory = true;
+const stop = vi.fn(() => (ahead.at(-1) ?? started.at(-1)!).fail('Reading was stopped.'));
 
 async function restart() {
     vi.resetModules();
     started = [];
+    ahead = [];
+    hasMemory = true;
+    stop.mockClear();
     startWork.mockClear();
     endWork.mockClear();
     const read = (photos: Photo[], _title: string, strings: boolean) =>
         new Promise((done, fail) => started.push({ photos, strings, done: () => done(result), fail: message => fail(new Error(message)) }));
     vi.doMock('../src/storage', () => ({ storage }));
-    vi.doMock('../modules/quavy-engine', () => ({ engine: { addListener: (name: string, listener: (event: unknown) => void) => void (listeners[name] = listener), read, stop, isSideways: async () => true, startWork, endWork } }));
+    const readAhead = (photo: Photo, _title: string, strings: boolean, isFirst: boolean) =>
+        new Promise((done, fail) => ahead.push({ photo, strings, isFirst, done: (page = notes()) => done(page), fail: message => fail(new Error(message)) }));
+    const engine = { addListener: (name: string, listener: (event: unknown) => void) => void (listeners[name] = listener), read, stop, isSideways: async () => true, startWork, endWork, readAhead, canReadAhead: () => hasMemory };
+    vi.doMock('../modules/quavy-engine', () => ({ engine, androidEngine: engine }));
     vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message, tell: vi.fn(), attempt: (_: string, action: () => void) => action() }));
     library = await import('../src/library');
     reader = await import('../src/reader');
     await library.loadLibrary();
 }
 
+/** A page with nine notes, all of them with this mark. */
+const notes = (mark = '') => xml.replace('/></part>', `>${`<note><!-- imgpos: 1, 2 -->${mark}<rest/></note>`.repeat(9)}</measure></part>`);
 const settle = () => new Promise(done => setTimeout(done, 5));
 const find = (id: string) => library.allPieces().find(p => p.id === id);
 /** Until mockRestore() is called. */
@@ -367,5 +378,113 @@ describe('reading scans in the background', () => {
         await settle();
         expect(started).toHaveLength(0);
         expect(find(id)?.unread?.problem).toContain('closed');
+    });
+});
+
+describe('reading pages while others are being photographed', () => {
+    const [one, two, three] = ['1', '2', '3'].map(uri => ({ uri, turns: 0 }));
+    const order = () => ahead.map(a => a.photo.uri + (a.isFirst ? ' first' : '') + (a.photo.turns ? ' turned' : ''));
+
+    it('takes them one by one, and new ones when they come', async () => {
+        reader.readAhead([one], false);
+        reader.readAhead([one, two], false);
+        await settle();
+        expect(order()).toEqual(['1 first']);
+        ahead[0].done();
+        await settle();
+        reader.readAhead([one, two, three], false);
+        ahead[1].done();
+        await settle();
+        expect(order()).toEqual(['1 first', '2', '3']);
+        expect(endWork).not.toHaveBeenCalled();
+        ahead[2].done();
+        await settle();
+        expect(ahead).toHaveLength(3);
+        expect(endWork).toHaveBeenCalledTimes(1);
+        expect(stop).not.toHaveBeenCalled();
+    });
+    it('gives up a page that was removed or turned, and reads it as it is now', async () => {
+        reader.readAhead([one, two], false);
+        const turned = { ...one, turns: 1 };
+        reader.readAhead([turned, two], false);
+        await settle();
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(order()).toEqual(['1 first', '1 first turned']);
+        reader.readAhead([two], false);
+        await settle();
+        // Now it is the first one.
+        expect(order().at(-1)).toBe('2 first');
+        ahead.at(-1)!.done();
+        await settle();
+        expect(ahead).toHaveLength(3);
+    });
+    it('reads again only what another instrument or another first page needs', async () => {
+        reader.readAhead([one, two], false);
+        for (const i of [0, 1]) {
+            ahead[i].done();
+            await settle();
+        }
+        reader.readAhead([two], false);
+        await settle();
+        expect(order()).toEqual(['1 first', '2', '2 first']);
+        ahead[2].done();
+        await settle();
+        reader.readAhead([two], true);
+        await settle();
+        expect(ahead[3]).toMatchObject({ strings: true, isFirst: true });
+    });
+    it('stops when the user leaves, but not for a piece that is read next', async () => {
+        reader.readAhead([one], false);
+        reader.readAhead([], false);
+        await settle();
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(endWork).toHaveBeenCalledTimes(1);
+
+        reader.readAhead([one, two], false);
+        await library.addScan([{ uri: 'data:,photo', turns: 0 }], { instrument: 'piano', collections: [] });
+        void reader.readWaiting();
+        reader.readAhead([], false);
+        await settle();
+        expect(stop).toHaveBeenCalledTimes(1);
+        // The piece waits for the page, and the engine then knows it.
+        expect(started).toHaveLength(0);
+        ahead.at(-1)!.done();
+        await settle();
+        expect(started).toHaveLength(1);
+        expect(order()).toEqual(['1 first', '1 first']);
+        endWork.mockClear();
+        started[0].done();
+        await settle();
+        expect(endWork).toHaveBeenCalledTimes(1);
+    });
+    it('does not begin a piece that was deleted while it waited for a page', async () => {
+        reader.readAhead([one], false);
+        const { id } = await library.addScan([{ uri: 'data:,photo', turns: 0 }], { instrument: 'piano', collections: [] });
+        void reader.readWaiting();
+        library.removePiece(id);
+        ahead[0].done();
+        await settle();
+        expect(started).toHaveLength(0);
+    });
+    it('waits while another piece is being read, and goes on after it', async () => {
+        await add('One');
+        reader.readAhead([one], false);
+        await settle();
+        expect(ahead).toHaveLength(0);
+        started[0].done();
+        await settle();
+        expect(order()).toEqual(['1 first']);
+    });
+    it('goes on after a page that cannot be read, and not at all on phones with little memory', async () => {
+        reader.readAhead([one, two], false);
+        ahead[0].fail('This photo cannot be opened.');
+        await settle();
+        expect(order()).toEqual(['1 first', '2']);
+        await restart();
+        hasMemory = false;
+        reader.readAhead([one], false);
+        await settle();
+        expect(ahead).toHaveLength(0);
+        expect(startWork).not.toHaveBeenCalled();
     });
 });

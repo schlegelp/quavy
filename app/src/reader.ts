@@ -1,10 +1,12 @@
 /** Reads scanned pieces in the background, one after the other, because reading needs a lot of memory. */
 import { hasStrings } from '@quavy/score-view/messages';
 import { useSyncExternalStore } from 'react';
-import { engine, type Heading } from '../modules/quavy-engine';
+import { androidEngine, engine, type Heading, type Photo } from '../modules/quavy-engine';
+import { checkPages } from '@quavy/score-view/musicxml';
 import { replaceInOrders } from './collections';
 import { attempt, messageOf, tell } from './dialogs';
 import { namesIn, tempoMarkIn } from './heading';
+import { createStore } from './store';
 import { allPieces, changePiece, changeUntilClosed, changeScan, findPiece, finishScan, nameScan, photosOf, type Piece, removePiece } from './library';
 
 /** The piece being read now, and how much of it is done, from 0 to 1. */
@@ -98,7 +100,81 @@ export async function readWaiting(): Promise<void> {
         isRunning = false;
         show(null);
         engine.endWork();
+        void goOnAhead();
     }
+}
+
+// --------------------------------------------------------------- Reading ahead
+
+/** What the scan screen shows about a page. */
+export type PageState = 'reading' | 'fine' | 'unclear' | 'empty' | 'failed';
+
+interface Ahead {
+    photo: Photo;
+    strings: boolean;
+    isFirst: boolean;
+}
+
+/** The pages on the scan screen. */
+let wanted: Ahead[] = [];
+let ahead: Ahead | null = null;
+let aheadEnds: Promise<void> = Promise.resolve();
+const isSamePage = (a: Ahead, b: Ahead) => a.photo.uri === b.photo.uri && a.photo.turns === b.photo.turns && a.strings === b.strings;
+const pageStates = createStore<readonly (Ahead & { state: PageState })[]>([]);
+/** The text above the music is only read on the first page, so another page that becomes the first one is read once more. */
+const isRead = (page: Ahead) => pageStates.get().some(p => p.state !== 'reading' && isSamePage(p, page) && (p.isFirst || !page.isFirst));
+
+/** Undefined for a page that still waits, and on phones that don't read ahead. */
+export const usePageStates = () => {
+    const states = pageStates.use();
+    return (photo: Photo, strings: boolean) => states.find(p => isSamePage(p, { photo, strings, isFirst: false }))?.state;
+};
+
+/**
+ * Tell this which pages are on the scan screen, whenever they change, and that there are none when the
+ * user leaves it. They are read one by one while others are being photographed. The engine remembers
+ * them, so that the piece takes less time later. Nothing depends on it.
+ */
+export function readAhead(photos: Photo[], strings: boolean) {
+    wanted = photos.map((photo, i) => ({ photo, strings, isFirst: i === 0 }));
+    // When a piece is being read, that includes this page.
+    if (ahead && !isRunning && !wanted.some(p => isSamePage(p, ahead!))) engine?.stop();
+    void goOnAhead();
+}
+
+async function goOnAhead() {
+    if (!androidEngine || ahead || isRunning) return;
+    const next = () => (isRunning ? undefined : wanted.find(p => !isRead(p)));
+    if (!next() || !androidEngine.canReadAhead()) return;
+    // The camera is another app, so this has to go on in the background. It also keeps Android from closing the app meanwhile.
+    androidEngine.startWork();
+    for (let page = next(); page; page = next()) {
+        ahead = page;
+        const reading = readPageAhead(page);
+        aheadEnds = reading;
+        await reading;
+        ahead = null;
+    }
+    if (!isRunning) androidEngine.endWork();
+    // The engine still knows them.
+    if (!wanted.length) pageStates.set([]);
+}
+
+/** Never fails. */
+async function readPageAhead(page: Ahead) {
+    const { photo, strings, isFirst } = page;
+    const others = () => pageStates.get().filter(p => !isSamePage(p, page));
+    pageStates.set([...others(), { ...page, state: 'reading' }]);
+    let state: PageState = 'failed';
+    try {
+        const xml = await androidEngine!.readAhead(photo, `Page ${wanted.indexOf(page) + 1}`, strings, isFirst);
+        const { unclear, empty } = checkPages(xml, 1);
+        state = empty.length ? 'empty' : unclear.length ? 'unclear' : 'fine';
+    } catch {
+        // Mostly the user has removed or turned the page. Any other problem comes up again when the piece is read.
+        if (!wanted.some(p => isSamePage(p, page))) return pageStates.set(others());
+    }
+    pageStates.set([...others(), { ...page, state }]);
 }
 
 /** Scans from before speed marks were read. The oldest also do not know which way up their photos are, so nothing was found on them. */
@@ -143,6 +219,9 @@ async function read(piece: Piece) {
         if (tries > MOST_TRIES) throw new Error('The app was closed before it had read all of the music.');
         changePiece(id, { unread: triesNow(tries) });
         show({ id, share: 0, tries });
+        // The page that is being read ahead mostly belongs to this piece.
+        await aheadEnds;
+        if (!findPiece(id)) return;
         const reading = await engine!.read(photosOf(piece), title, strings);
         if (isOutdated()) mark(id, { tries: 0 });
         else {

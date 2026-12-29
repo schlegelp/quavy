@@ -93,6 +93,13 @@ declare class AndroidEngineModule extends EngineModule {
     share(contentUri: string, mimeType: string): void;
     /** Asks the user where to put a new zip file. Null if the user has changed their mind. The answer may never come if another app is opened meanwhile. */
     askWhereToSave(name: string): Promise<string | null>;
+    /**
+     * Reads one page before the others are there, and remembers the result: read() then does not read it again. That works until the app is closed.
+     * Returns the page alone as MusicXML, or an empty text if there is no music on it. The heading is only read on the first page.
+     */
+    readAhead(photo: Photo, title: string, strings: boolean, isFirst: boolean): Promise<string>;
+    /** Whether the phone has enough memory for reading while the camera is open. */
+    canReadAhead(): boolean;
     /** Saves the whole library there as one file. */
     saveLibrary(uri: string): Promise<void>;
     /** Light or dark signs for Android's own buttons at the bottom edge. Also lets hidden bars disappear again after a swipe. */

@@ -3,16 +3,19 @@ import { makeStyles } from './theme';
 
 interface Props {
     label: string;
+    /** What a screen reader says, if the label is too short to be clear. */
+    spoken?: string;
     onPress(): void;
     disabled?: boolean;
     kind?: 'main' | 'plain' | 'danger';
 }
 
-export function Button({ label, onPress, disabled, kind = 'plain' }: Props) {
+export function Button({ label, spoken, onPress, disabled, kind = 'plain' }: Props) {
     const styles = useStyles();
     return (
         <Pressable
             accessibilityRole="button"
+            accessibilityLabel={spoken}
             onPress={onPress}
             disabled={disabled}
             style={({ pressed }) => [styles.button, kind === 'main' && styles.main, (pressed || disabled) && styles.pressed]}

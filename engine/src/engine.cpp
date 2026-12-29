@@ -112,101 +112,116 @@ Heading Engine::readHeading(const Page& page) {
     return quavy::readHeading(reader, page);
 }
 
-std::string Engine::read(const std::vector<Page>& pages, const Progress& progress, Trace* trace, bool withText) {
-    std::vector<std::vector<System>> systems;
-    size_t total = 0, done = 0;
-    /** For each page, counted through the whole piece. */
-    std::vector<int> firstStaff;
-    for (const auto& page : pages) {
-        firstStaff.push_back(static_cast<int>(total));
-        systems.push_back(repairSystems(page.systems));
-        for (const auto& s : systems.back()) total += s.staves.size();
-    }
-    if (total == 0) return "";
-
-    // For each page and system, and before the other models need the memory.
-    std::vector<std::vector<std::vector<PrintedChord>>> names(pages.size());
+/** Rows, staves and photos are counted from the first one of the page. */
+struct PageReading {
+    std::vector<Part> parts;
+    std::vector<PrintedChord> chords;
     std::vector<Syllable> syllables;
+    int rows = 0, staves = 0;
+};
+
+std::shared_ptr<const PageReading> Engine::readPage(const Page& page, const Progress& progress, Trace* trace, bool withText) {
+    auto result = std::make_shared<PageReading>();
+    const std::vector<System> systems = repairSystems(page.systems);
+    for (const auto& s : systems) result->staves += static_cast<int>(s.staves.size());
+    if (!result->staves) return result;
+
+    // For each system, and before the other models need the memory.
+    std::vector<std::vector<PrintedChord>> names;
     if (withText) {
         TextReader reader([&](const char* name) { return models->load(name); });
-        for (size_t i = 0; i < pages.size(); i++) {
-            const Page& page = pages[i];
-            // It shows nothing new, but the user may have cancelled.
-            if (progress) progress(0);
-            try {
-                names[i] = readChordNames(reader, page.image, systems[i]);
-            } catch (const std::exception&) {
-                // The music can be read without them.
+        // It shows nothing new, but the user may have cancelled.
+        if (progress) progress(0);
+        try {
+            names = readChordNames(reader, page.image, systems);
+        } catch (const std::exception&) {
+            // The music can be read without them.
+        }
+        if (progress) progress(0);
+        try {
+            for (Syllable s : readLyrics(reader, page.image, systems)) {
+                s.x = page.photoX(s.x);
+                s.left = page.photoX(s.left);
+                s.unit *= page.scaleX;
+                result->syllables.push_back(std::move(s));
             }
-            if (progress) progress(0);
-            try {
-                for (Syllable s : readLyrics(reader, page.image, systems[i])) {
-                    s.x = page.photoX(s.x);
-                    s.left = page.photoX(s.left);
-                    s.unit *= page.scaleX;
-                    s.staffNumber += firstStaff[i];
-                    syllables.push_back(std::move(s));
-                }
-            } catch (const std::exception&) {
-            }
+        } catch (const std::exception&) {
         }
     }
-    std::vector<PrintedChord> chords;
-    int rows = 0;
+    // For each staff in the order on the page, because the systems may be divided below.
+    std::vector<std::vector<PrintedChord>> above;
+    for (size_t s = 0; s < names.size(); s++) {
+        above.push_back(std::move(names[s]));
+        above.resize(above.size() + systems[s].staves.size() - 1);
+    }
 
     Model encoder = models->load("reading_encoder"), decoder = models->load("reading_decoder"), numbers = models->load("numbers");
-
-    std::vector<std::vector<Part>> read;
-    for (size_t i = 0; i < pages.size(); i++) {
-        const Page& page = pages[i];
-        // For each staff in the order on the page, because the systems may be divided below.
-        std::vector<std::vector<PrintedChord>> above;
-        for (size_t s = 0; s < names[i].size(); s++) {
-            above.push_back(std::move(names[i][s]));
-            above.resize(above.size() + systems[i][s].staves.size() - 1);
+    size_t staves = 0;
+    result->parts = readParts(systems, [&](const Staff& staff, const std::vector<System>& all, size_t row) {
+        result->rows = static_cast<int>(row) + 1;
+        const size_t n = staves++;
+        if (n < above.size()) {
+            for (auto& chord : above[n]) {
+                chord.x = page.photoX(chord.x);
+                chord.left = page.photoX(chord.left);
+                chord.right = page.photoX(chord.right);
+                chord.unit *= page.scaleX;
+                chord.system = static_cast<int>(row);
+                result->chords.push_back(std::move(chord));
+            }
         }
-        size_t staves = 0;
-        int last = rows - 1;
-        read.push_back(readParts(systems[i], [&](const Staff& staff, const std::vector<System>& all, size_t row) {
-            last = rows + static_cast<int>(row);
-            const size_t n = staves++;
-            if (n < above.size()) {
-                for (auto& chord : above[n]) {
-                    chord.x = page.photoX(chord.x);
-                    chord.left = page.photoX(chord.left);
-                    chord.right = page.photoX(chord.right);
-                    chord.unit *= page.scaleX;
-                    chord.system = last;
-                    chords.push_back(std::move(chord));
-                }
-            }
-            const StaffImage image = flattenStaff(staff, all, page.image);
-            auto symbols = readStaff(encoder, decoder, image.image);
-            if (!staff.grand) std::erase_if(symbols, [](const Symbol& s) { return s.isLower(); });
-            symbols = readNumbers(numbers, image, std::move(symbols));
-            // The trace shows what the models read, so it is written before blank bars are filled.
-            if (trace) {
-                trace->staffImages.push_back(image.image);
-                for (const auto& s : symbols) trace->symbols.push_back(s.text());
-                trace->symbols.emplace_back("newline");
-            }
-            symbols = fillBlankBars(symbols, image.staff);
-            for (auto& s : symbols) {
-                if (!s.place || s.is("chord")) continue;
-                const cv::Point2d p = image.toPage(*s.place);
-                s.onPhoto = {page.photoX(p.x), page.photoY(p.y)};
+        const StaffImage image = flattenStaff(staff, all, page.image);
+        auto symbols = readStaff(encoder, decoder, image.image);
+        if (!staff.grand) std::erase_if(symbols, [](const Symbol& s) { return s.isLower(); });
+        symbols = readNumbers(numbers, image, std::move(symbols));
+        // The trace shows what the models read, so it is written before blank bars are filled.
+        if (trace) {
+            trace->staffImages.push_back(image.image);
+            for (const auto& s : symbols) trace->symbols.push_back(s.text());
+            trace->symbols.emplace_back("newline");
+        }
+        symbols = fillBlankBars(symbols, image.staff);
+        for (auto& s : symbols) {
+            if (!s.place || s.is("chord")) continue;
+            const cv::Point2d p = image.toPage(*s.place);
+            s.onPhoto = {page.photoX(p.x), page.photoY(p.y)};
+            s.system = static_cast<int>(row);
+            s.staffNumber = static_cast<int>(n);
+        }
+        if (progress) progress(static_cast<double>(staves) / result->staves);
+        return symbols;
+    });
+    return result;
+}
+
+std::string Engine::join(const std::vector<std::shared_ptr<const PageReading>>& pages) {
+    std::vector<std::vector<Part>> parts;
+    std::vector<PrintedChord> chords;
+    std::vector<Syllable> syllables;
+    int rows = 0, staves = 0;
+    for (size_t i = 0; i < pages.size(); i++) {
+        PageReading page = *pages[i];
+        for (auto& part : page.parts) {
+            for (auto& s : part) {
+                // Bar lines and other signs without a place have no numbers either.
+                if (s.system < 0) continue;
                 s.page = static_cast<int>(i);
-                s.system = last;
-                s.staffNumber = firstStaff[i] + static_cast<int>(n);
+                s.system += rows;
+                s.staffNumber += staves;
             }
-            if (progress) progress(static_cast<double>(++done) / static_cast<double>(total));
-            return symbols;
-        }));
-        rows = last + 1;
+        }
+        for (auto& c : page.chords) c.system += rows;
+        for (auto& s : page.syllables) s.staffNumber += staves;
+        parts.push_back(std::move(page.parts));
+        chords.insert(chords.end(), page.chords.begin(), page.chords.end());
+        syllables.insert(syllables.end(), page.syllables.begin(), page.syllables.end());
+        rows += page.rows;
+        staves += page.staves;
     }
+    if (!staves) return "";
     checkChordNames(chords);
     checkLyrics(syllables);
-    return toMusicXml(joinPages(read), chords, syllables);
+    return toMusicXml(joinPages(parts), chords, syllables);
 }
 
 }  // namespace quavy

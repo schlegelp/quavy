@@ -1,9 +1,9 @@
-import type { Instrument } from '@quavy/score-view/messages';
+import { hasStrings, type Instrument } from '@quavy/score-view/messages';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { BackHandler, Image, PermissionsAndroid, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { BackHandler, Image, PermissionsAndroid, Platform, Pressable, ScrollView, type ScrollViewInstance, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { engine, type Photo } from '../../modules/quavy-engine';
 import { Button } from '../Button';
 import { replaceInOrders } from '../collections';
@@ -13,8 +13,9 @@ import { InstrumentField } from '../InstrumentField';
 import { addScan, lastInstrument, photosOf, removePiece, usePiece } from '../library';
 import { PagesDialog } from '../PagesDialog';
 import { FEW_PAGES } from '../pdf';
-import { readWaiting } from '../reader';
+import { type PageState, readAhead, readWaiting, usePageStates } from '../reader';
 import { storage } from '../storage';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles, useColours, usePagePadding, useTexts } from '../theme';
 
 /** With the id of a piece that could not be read, or not well, its photos can be changed and read again. "pdf" is the address of a PDF to begin with. */
@@ -28,17 +29,35 @@ export default function Scan() {
     const typed: Partial<Names> = { title: old?.title, composer: old?.composer };
     for (const name of old?.automatic ?? []) delete typed[name];
     const padding = usePagePadding();
+    const { bottom } = useSafeAreaInsets();
+    const { width, height } = useWindowDimensions();
+    const isWide = width > height;
     const [photos, setPhotos] = useState<Photo[]>(() => (old ? photosOf(old) : []));
     /** What was wrong with the old photos, by their addresses. */
     const [problems] = useState(() => {
         const { unclear = [], empty = [] } = old?.scan ?? {};
-        return new Map([...unclear.map(page => [photos[page - 1].uri, 'Hard to read'] as const), ...empty.map(page => [photos[page - 1].uri, 'No notes found'] as const)]);
+        return new Map([...unclear.map(page => [photos[page - 1].uri, 'unclear'] as const), ...empty.map(page => [photos[page - 1].uri, 'empty'] as const)]);
     });
     const [title, setTitle] = useState(typed.title ?? '');
     const [instrument, setInstrument] = useState(() => wanted ?? old?.instrument ?? lastInstrument());
     /** Checking photos takes a moment. Until all are there, reading would miss some. So does copying them into the library. */
     const [busy, setBusy] = useState<'adding' | 'saving' | null>(null);
     const isSaving = busy === 'saving';
+    const strings = hasStrings(instrument);
+    const stateOf = usePageStates();
+    const [atFirst] = useState(photos);
+    // Someone who only looks at the photos of an earlier scan doesn't need them read again.
+    useEffect(() => {
+        if (photos !== atFirst) readAhead(photos, strings);
+    }, [photos, atFirst, strings]);
+    useEffect(() => () => readAhead([], false), []);
+    const list = useRef<ScrollViewInstance>(null);
+    /** How many pages were there before the last change, to show new ones. */
+    const shown = useRef(photos.length);
+    const showNewPage = () => {
+        if (photos.length > shown.current) list.current?.scrollToEnd();
+        shown.current = photos.length;
+    };
     /** While the user chooses pages of a long PDF: how many it has, and what to do with the answer. */
     const [choice, setChoice] = useState<{ count: number; done(pages: number[]): void } | null>(null);
 
@@ -164,65 +183,90 @@ export default function Scan() {
     };
 
     return (
-        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.form, padding]}>
+        <View style={styles.screen}>
             <Stack.Screen options={{ headerBackVisible: !isSaving, gestureEnabled: !isSaving }} />
-            <Text style={texts.hint}>
-                {photos.length
-                    ? 'Turn pages that are not upright. All pages together become one piece, in this order.'
-                    : 'Take a photo of each page from straight above, in good light. Press the page flat and fill the picture with it. If you have the music as a PDF, choose that instead.'}
-            </Text>
-            {photos.length > 0 && (
-                <View style={styles.pages}>
-                    {photos.map((photo, i) => (
-                        <Page
-                            key={photo.uri}
-                            number={i + 1}
-                            photo={photo}
-                            problem={problems.get(photo.uri)}
-                            disabled={!!busy}
-                            onRetake={() => void add('camera', photo)}
-                            onTurn={() => setPhotos(all => all.map(p => (p === photo ? { ...p, turns: (p.turns + 1) % 4 } : p)))}
-                            onRemove={() => setPhotos(all => all.filter(p => p !== photo))}
+            <ScrollView
+                ref={list}
+                keyboardShouldPersistTaps="handled"
+                automaticallyAdjustKeyboardInsets
+                onContentSizeChange={showNewPage}
+                contentContainerStyle={[styles.form, padding, photos.length > 0 && styles.aboveControls]}
+            >
+                <Text style={texts.hint}>
+                    {photos.length
+                        ? 'Turn pages that are not upright. All pages together become one piece, in this order.'
+                        : 'Take a photo of each page from straight above, in good light. Press the page flat and fill the picture with it. If you have the music as a PDF, choose that instead.'}
+                </Text>
+                {photos.length > 0 ? (
+                    <>
+                        <TextInput
+                            accessibilityLabel="Title"
+                            style={texts.input}
+                            value={title}
+                            editable={!isSaving}
+                            onChangeText={setTitle}
+                            placeholder="Title (empty: read it from the page)"
+                            placeholderTextColor={colours.quiet}
                         />
-                    ))}
+                        <InstrumentField value={instrument} disabled={isSaving} onChange={setInstrument} />
+                        <View style={styles.pages}>
+                            {photos.map((photo, i) => (
+                                <Page
+                                    key={photo.uri}
+                                    number={i + 1}
+                                    photo={photo}
+                                    state={stateOf(photo, strings) ?? problems.get(photo.uri)}
+                                    disabled={!!busy}
+                                    onRetake={() => void add('camera', photo)}
+                                    onTurn={() => setPhotos(all => all.map(p => (p === photo ? { ...p, turns: (p.turns + 1) % 4 } : p)))}
+                                    onRemove={() => setPhotos(all => all.filter(p => p !== photo))}
+                                />
+                            ))}
+                        </View>
+                    </>
+                ) : (
+                    <>
+                        <Button kind="main" label="Take a photo" disabled={!!busy} onPress={() => void add('camera')} />
+                        <Button label="Choose existing photos" disabled={!!busy} onPress={() => void add('photos')} />
+                        <Button label="Choose a PDF" disabled={!!busy} onPress={() => void choosePdf()} />
+                        {/* While the pages of a long PDF are being drawn, there may be nothing else to see. */}
+                        {busy === 'adding' && <Text style={texts.hint}>Adding pages…</Text>}
+                    </>
+                )}
+            </ScrollView>
+            {photos.length > 0 && (
+                // Always in reach, however many pages there are.
+                <View style={[styles.controls, isWide && styles.inOneRow, { paddingLeft: padding.paddingLeft, paddingRight: padding.paddingRight, paddingBottom: 12 + bottom }]}>
+                    <View style={[styles.more, isWide && styles.half]}>
+                        <View style={styles.next}>
+                            <Button label="Next page" spoken="Photograph the next page" disabled={!!busy} onPress={() => void add('camera')} />
+                        </View>
+                        <Button label="Photos" spoken="Add existing photos" disabled={!!busy} onPress={() => void add('photos')} />
+                        <Button label="PDF" spoken="Add pages of a PDF" disabled={!!busy} onPress={() => void choosePdf()} />
+                    </View>
+                    <View style={isWide && styles.half}>
+                        <Button kind="main" label={isSaving ? 'Saving…' : busy ? 'Adding pages…' : 'Read the music'} disabled={!!busy} onPress={() => void read()} />
+                    </View>
                 </View>
             )}
-            <Button kind={photos.length ? 'plain' : 'main'} label={photos.length ? 'Photograph next page' : 'Take a photo'} disabled={!!busy} onPress={() => void add('camera')} />
-            <Button label={photos.length ? 'Add existing photos' : 'Choose existing photos'} disabled={!!busy} onPress={() => void add('photos')} />
-            <Button label={photos.length ? 'Add pages of a PDF' : 'Choose a PDF'} disabled={!!busy} onPress={() => void choosePdf()} />
-            {/* While the pages of a long PDF are being drawn, there may be nothing else to see. */}
-            {busy === 'adding' && !photos.length && <Text style={texts.hint}>Adding pages…</Text>}
-            {photos.length > 0 && (
-                <>
-                    <TextInput
-                        accessibilityLabel="Title"
-                        style={texts.input}
-                        value={title}
-                        editable={!isSaving}
-                        onChangeText={setTitle}
-                        placeholder="Title (empty: read it from the page)"
-                        placeholderTextColor={colours.quiet}
-                    />
-                    <InstrumentField value={instrument} disabled={isSaving} onChange={setInstrument} />
-                    <Button kind="main" label={isSaving ? 'Saving…' : busy ? 'Adding pages…' : 'Read the music'} disabled={!!busy} onPress={() => void read()} />
-                </>
-            )}
             {choice && <PagesDialog count={choice.count} onDone={choice.done} onCancel={() => choice.done([])} />}
-        </ScrollView>
+        </View>
     );
 }
+
+const stateTexts: Record<PageState, string> = { reading: 'Reading…', fine: 'Read', unclear: 'Hard to read', empty: 'No notes found', failed: '' };
 
 interface PageProps {
     number: number;
     photo: Photo;
-    problem?: string;
+    state?: PageState;
     disabled: boolean;
     onRetake(): void;
     onTurn(): void;
     onRemove(): void;
 }
 
-function Page({ number, photo, problem, disabled, onRetake, onTurn, onRemove }: PageProps) {
+function Page({ number, photo, state, disabled, onRetake, onTurn, onRemove }: PageProps) {
     const styles = useStyles();
     const texts = useTexts();
     return (
@@ -230,7 +274,8 @@ function Page({ number, photo, problem, disabled, onRetake, onTurn, onRemove }: 
             <View style={styles.frame}>
                 <Image source={{ uri: photo.uri }} resizeMethod="resize" resizeMode="contain" style={[styles.photo, { transform: [{ rotate: `${photo.turns * 90}deg` }] }]} />
             </View>
-            {problem && <Text style={[texts.quiet, styles.problem]}>{problem}</Text>}
+            {/* Also without a text, so that the buttons don't move when there is one. */}
+            <Text style={[texts.quiet, styles.state, (state === 'unclear' || state === 'empty') && styles.problem]}>{state ? stateTexts[state] : ''}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={`Take page ${number} again`} disabled={disabled} onPress={onRetake} style={styles.retake}>
                 <Text style={styles.actionText}>Take again</Text>
             </Pressable>
@@ -247,13 +292,22 @@ function Page({ number, photo, problem, disabled, onRetake, onTurn, onRemove }: 
 }
 
 const useStyles = makeStyles(colours => ({
+    screen: { flex: 1 },
     form: { paddingTop: 16, gap: 14 },
+    aboveControls: { paddingBottom: 16 },
+    controls: { paddingTop: 12, gap: 10, borderTopWidth: 1, borderColor: colours.line, backgroundColor: colours.panel },
+    more: { flexDirection: 'row', gap: 10 },
+    next: { flex: 1 },
+    /** When the phone lies on its side, there is little height. */
+    inOneRow: { flexDirection: 'row' },
+    half: { flex: 1 },
     pages: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
     page: { width: 156, borderRadius: 10, borderWidth: 1, borderColor: colours.line, backgroundColor: colours.card, overflow: 'hidden' },
     frame: { height: 200, alignItems: 'center', justifyContent: 'center', backgroundColor: colours.panel },
     // Square, so that a turned photo still fits.
     photo: { width: 154, height: 154 },
-    problem: { paddingTop: 8, textAlign: 'center' },
+    state: { minHeight: 28, paddingTop: 8, textAlign: 'center' },
+    problem: { color: colours.accent },
     retake: { minHeight: 46, alignItems: 'center', justifyContent: 'center' },
     actions: { flexDirection: 'row' },
     action: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center' },

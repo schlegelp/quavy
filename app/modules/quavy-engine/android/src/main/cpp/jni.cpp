@@ -27,6 +27,19 @@ auto guarded(JNIEnv* env, Work work) -> decltype(work()) {
     }
 }
 
+/** A Java exception means that the user has cancelled. */
+void stopIfAsked(JNIEnv* env) {
+    if (env->ExceptionCheck()) throw std::runtime_error("Stopped.");
+}
+
+auto progressOf(JNIEnv* env, jobject listener) {
+    const jmethodID report = env->GetMethodID(env->GetObjectClass(listener), "onProgress", "(D)V");
+    return [=](double share) {
+        env->CallVoidMethod(listener, report, share);
+        stopIfAsked(env);
+    };
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT jboolean JNICALL Java_app_quavy_engine_Native_isSideways(JNIEnv* env, jobject, jstring path, jint longest) {
@@ -36,11 +49,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_app_quavy_engine_Native_isSideways(JN
 extern "C" JNIEXPORT jstring JNICALL Java_app_quavy_engine_Native_read(JNIEnv* env, jobject, jstring models, jobjectArray paths, jintArray turns, jboolean strings,
                                                                            jobject listener) {
     return guarded(env, [&]() -> jstring {
-        const jmethodID report = env->GetMethodID(env->GetObjectClass(listener), "onProgress", "(D)V");
         const jmethodID reportHeading = env->GetMethodID(env->GetObjectClass(listener), "onHeading", "([B)V");
-        const auto stopIfAsked = [&] {
-            if (env->ExceptionCheck()) throw std::runtime_error("Stopped.");
-        };
         const jsize count = env->GetArrayLength(paths);
         std::vector<jint> quarterTurns(static_cast<size_t>(count));
         env->GetIntArrayRegion(turns, 0, count, quarterTurns.data());
@@ -50,18 +59,22 @@ extern "C" JNIEXPORT jstring JNICALL Java_app_quavy_engine_Native_read(JNIEnv* e
         }
         const std::string score = quavy::readPiece(
             toString(env, models), photos, strings,
-            [&](double share) {
-                env->CallVoidMethod(listener, report, share);
-                stopIfAsked();
-            },
+            progressOf(env, listener),
             [&](const std::string& json) {
                 // As bytes, because NewStringUTF can't take all of UTF-8.
                 const auto size = static_cast<jsize>(json.size());
                 const jbyteArray bytes = env->NewByteArray(size);
                 env->SetByteArrayRegion(bytes, 0, size, reinterpret_cast<const jbyte*>(json.data()));
                 env->CallVoidMethod(listener, reportHeading, bytes);
-                stopIfAsked();
+                stopIfAsked(env);
             });
         return env->NewStringUTF(score.c_str());
+    });
+}
+
+extern "C" JNIEXPORT jstring JNICALL Java_app_quavy_engine_Native_readAhead(JNIEnv* env, jobject, jstring models, jstring path, jint turns, jboolean strings, jboolean isFirst,
+                                                                                jobject listener) {
+    return guarded(env, [&]() -> jstring {
+        return env->NewStringUTF(quavy::readAhead(toString(env, models), {toString(env, path), turns}, strings, isFirst, progressOf(env, listener)).c_str());
     });
 }

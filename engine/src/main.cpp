@@ -93,7 +93,9 @@ int main(int argc, char** argv) {
         if (args.size() == 2) return 0;
 
         Engine::Trace trace;
-        const std::string score = engine.read(pages, {}, &trace, !plain);
+        std::vector<std::shared_ptr<const PageReading>> readings;
+        for (const auto& p : pages) readings.push_back(engine.readPage(p, {}, &trace, !plain));
+        const std::string score = Engine::join(readings);
         if (score.empty()) throw std::runtime_error("No staves found.");
         save(args[2], score);
         std::cerr << "Read in " << seconds() << " s\n";

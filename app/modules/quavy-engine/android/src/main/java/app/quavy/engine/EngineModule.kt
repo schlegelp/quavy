@@ -1,5 +1,6 @@
 package app.quavy.engine
 
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -42,9 +43,16 @@ internal object Native {
   /** "longest" is the longer side of the photo, in pixels. */
   external fun isSideways(path: String, longest: Int): Boolean
   external fun read(models: String, paths: Array<String>, turns: IntArray, strings: Boolean, listener: ReadingListener): String
+  external fun readAhead(models: String, path: String, turns: Int, strings: Boolean, isFirst: Boolean, listener: ReadingListener): String
 }
 
 private const val ASK_WHERE = 7401
+
+/**
+ * In bytes. With less, reading while the camera is open could make Android close the app, and the photos would be lost.
+ * A phone sold with 6 GB reports a little less than that.
+ */
+private const val ENOUGH_MEMORY = 5_000_000_000L
 
 class Photo : Record {
   @Field val uri: String = ""
@@ -130,20 +138,27 @@ class EngineModule : Module() {
             photos.map { pathOf(it.uri) }.toTypedArray(),
             photos.map { it.turns }.toIntArray(),
             strings,
-            object : ReadingListener {
-              override fun onProgress(share: Double) {
-                // The engine passes this on, and gives up.
-                if (isStopped) throw CodedException("Reading was stopped.")
-                ReadingService.show(title, share)
-                sendEvent("progress", mapOf("share" to share))
-              }
-
-              override fun onHeading(json: ByteArray) = sendEvent("heading", mapOf("json" to String(json)))
-            }
+            listener(title) { sendEvent("progress", mapOf("share" to it)) }
           )
           mapOf("musicXml" to score, "seconds" to (System.nanoTime() - start) / 1e9, "peakMemoryMb" to peakMemoryMb())
         }
       }
+    }
+
+    AsyncFunction("readAhead") Coroutine { photo: Photo, title: String, strings: Boolean, isFirst: Boolean ->
+      withContext(Dispatchers.Default) {
+        reading.withLock {
+          isStopped = false
+          ReadingService.show(title, 0.0)
+          Native.readAhead(models().path, pathOf(photo.uri), photo.turns, strings, isFirst, listener(title) {})
+        }
+      }
+    }
+
+    Function("canReadAhead") {
+      val memory = ActivityManager.MemoryInfo()
+      context.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+      memory.totalMem >= ENOUGH_MEMORY
     }
 
     Function("stop") { isStopped = true }
@@ -164,6 +179,17 @@ class EngineModule : Module() {
     Function("startWork") { ReadingService.start(context) }
 
     Function("endWork") { ReadingService.stop() }
+  }
+
+  private fun listener(title: String, onShare: (Double) -> Unit) = object : ReadingListener {
+    override fun onProgress(share: Double) {
+      // The engine passes this on, and gives up.
+      if (isStopped) throw CodedException("Reading was stopped.")
+      ReadingService.show(title, share)
+      onShare(share)
+    }
+
+    override fun onHeading(json: ByteArray) = sendEvent("heading", mapOf("json" to String(json)))
   }
 
   private fun saveLibrary(uri: Uri) {
