@@ -61,6 +61,10 @@ describe('looking for updates', () => {
         await updates.lookForUpdate();
         answer('v9.9.9', false);
         await updates.lookForUpdate();
+        // That was an answer too, so there is no second one on this day.
+        await updates.lookForUpdate();
+        expect(fetched).toHaveBeenCalledTimes(2);
+        await restart();
         answer('<script>');
         await updates.lookForUpdate();
         expect(last()).toBeNull();

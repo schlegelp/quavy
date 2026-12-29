@@ -5,6 +5,7 @@ import { File } from 'expo-file-system';
 import { useEffect, useRef, useState } from 'react';
 import { WebView } from 'react-native-webview';
 import page from '../assets/score-view.html';
+import { isOwnPage } from './offline';
 import { makeStyles, useLook } from './theme';
 
 export interface ScoreViewProps {
@@ -60,6 +61,7 @@ export function ScoreView({ onMessage }: ScoreViewProps) {
             // Phones allow the better audio path only for pages with a secure address.
             source={{ html: content, baseUrl: 'https://localhost/' }}
             originWhitelist={['*']}
+            onShouldStartLoadWithRequest={isOwnPage}
             mediaPlaybackRequiresUserAction={false}
             allowsInlineMediaPlayback
             // The page is our own, and iOS asks the user itself before the first use of the microphone.

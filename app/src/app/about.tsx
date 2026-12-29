@@ -1,12 +1,11 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Button } from '../Button';
 import { type Credit, credits, SOURCE } from '../credits';
-import { messageOf, tell } from '../dialogs';
+import { openWebsite } from '../dialogs';
 import { makeStyles, usePagePadding, useTexts } from '../theme';
 
-const open = (url: string) => Linking.openURL(url).catch(error => tell('Could not open the website', messageOf(error)));
 const showLicence = (name: string) => router.push({ pathname: '/licence', params: { name } });
 
 export default function About() {
@@ -22,7 +21,7 @@ export default function About() {
                 </Text>
                 <Text style={styles.text}>You can get the source code, and the app without going through an app store, at {SOURCE.replace('https://', '')}.</Text>
                 <View style={styles.links}>
-                    <Link label="Source code" of="Quavy" onPress={() => open(SOURCE)} />
+                    <Link label="Source code" of="Quavy" onPress={() => openWebsite(SOURCE)} />
                     <Link label="Licence" of="Quavy" onPress={() => showLicence('Quavy')} />
                 </View>
             </View>
@@ -56,7 +55,7 @@ function Item({ item: { name, text, url, licence } }: { item: Credit }) {
             <Text style={texts.name}>{name}</Text>
             <Text style={styles.text}>{text}</Text>
             <View style={styles.links}>
-                <Link label="Website" of={name} onPress={() => open(url)} />
+                <Link label="Website" of={name} onPress={() => openWebsite(url)} />
                 {licence && <Link label="Licence" of={name} onPress={() => showLicence(licence)} />}
             </View>
         </View>

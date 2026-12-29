@@ -5,17 +5,21 @@ import { canBackUp, chooseBackup, useBackup } from '../backup';
 import { Button } from '../Button';
 import { Chip, ChipField } from '../Chip';
 import { addFromCopy, canCopy, saveLibrary, useCopying } from '../copy';
-import { attempt } from '../dialogs';
+import { attempt, openWebsite } from '../dialogs';
 import { choosePlaysRepeats, usePlaysRepeats } from '../repeats';
 import { chooseLook, useLook, usePagePadding, useTexts } from '../theme';
-import { openDownload } from '../UpdateNote';
-import { canLookForUpdates, chooseUpdates, useLooksForUpdates, useUpdate } from '../updates';
+import { canLookForUpdates, chooseUpdates, DOWNLOAD, useLooksForUpdates, useUpdate } from '../updates';
 
 const looks: [LookChoice, string][] = [
     ['auto', 'Automatic'],
     ['light', 'Light'],
     ['sepia', 'Sepia'],
     ['dark', 'Dark']
+];
+
+const offOrOn: [boolean, string][] = [
+    [false, 'Off'],
+    [true, 'On']
 ];
 
 const aboutBackup =
@@ -48,10 +52,7 @@ export default function Settings() {
             {canBackUp && (
                 <Choice
                     label="Library in the phone's backup"
-                    options={[
-                        [false, 'Off'],
-                        [true, 'On']
-                    ]}
+                    options={offOrOn}
                     chosen={isInBackup}
                     onChoose={chooseBackup}
                     about={aboutBackup}
@@ -69,15 +70,12 @@ export default function Settings() {
                 <View style={{ gap: 10 }}>
                     <Choice
                         label="Look for updates"
-                        options={[
-                            [false, 'Off'],
-                            [true, 'On']
-                        ]}
+                        options={offOrOn}
                         chosen={looksForUpdates}
                         onChoose={chooseUpdates}
                         about="On uses the internet once a day to ask GitHub, where Quavy is published, for the number of the newest version. Nothing about you or your music is sent. With Off, Quavy never goes online."
                     />
-                    {update && <Button label={`Download Quavy ${update.version}`} onPress={() => void openDownload()} />}
+                    {update && <Button label={`Download Quavy ${update.version}`} onPress={() => openWebsite(DOWNLOAD)} />}
                 </View>
             )}
             <Button label="About Quavy" onPress={() => router.push('/about')} />

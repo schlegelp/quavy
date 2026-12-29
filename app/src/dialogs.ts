@@ -1,4 +1,4 @@
-import { Alert, AppState, Platform } from 'react-native';
+import { Alert, AppState, Linking, Platform } from 'react-native';
 
 /** Expo wraps messages in technical text: "Call to function … → Caused by: java.lang.RuntimeException: No staves were found." */
 export const messageOf = (error: unknown) =>
@@ -57,6 +57,9 @@ export function ask(title: string, message: string, action: string, { isDanger =
         ])
     );
 }
+
+/** In the browser. */
+export const openWebsite = (url: string) => void Linking.openURL(url).catch(error => tell('Could not open the website', messageOf(error)));
 
 /** Does something that may fail, for example on a full phone, and tells the user if it did. Returns whether it worked. */
 export function attempt(problem: string, action: () => void): boolean {

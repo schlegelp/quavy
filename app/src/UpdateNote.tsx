@@ -1,9 +1,7 @@
-import { Linking, Pressable, Text, View } from 'react-native';
-import { messageOf, tell } from './dialogs';
+import { Pressable, Text, View } from 'react-native';
+import { openWebsite } from './dialogs';
 import { makeStyles } from './theme';
 import { DOWNLOAD, hideUpdate, useUpdate } from './updates';
-
-export const openDownload = () => Linking.openURL(DOWNLOAD).catch(error => tell('Could not open the website', messageOf(error)));
 
 /** Tells that there is a new version, until the user hides it. */
 export function UpdateNote() {
@@ -14,7 +12,7 @@ export function UpdateNote() {
         <View style={styles.note}>
             <Text style={styles.text}>Quavy {update.version} is available.</Text>
             <View style={styles.actions}>
-                <Action label="Download" onPress={() => void openDownload()} />
+                <Action label="Download" onPress={() => openWebsite(DOWNLOAD)} />
                 <Action label="Hide" onPress={hideUpdate} />
             </View>
         </View>

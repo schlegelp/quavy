@@ -6,7 +6,7 @@ import { ask } from './dialogs';
 import { storage } from './storage';
 import { createStore } from './store';
 
-const LATEST = 'https://api.github.com/repos/schlegelp/quavy/releases/latest';
+const LATEST = `${SOURCE.replace('https://github.com/', 'https://api.github.com/repos/')}/releases/latest`;
 /** What the user opens in the browser. */
 export const DOWNLOAD = `${SOURCE}/releases/latest`;
 const DAY = 24 * 60 * 60 * 1000;
@@ -28,12 +28,12 @@ const readChoice = (): Choice => {
 const choice = createStore<Choice>(readChoice());
 
 interface Last {
-    /** When we last got an answer. */
+    /** When we last learned the newest version. */
     at: number;
     /** The newest version then. */
     version: string;
     /** The user doesn't want to be told about this version again. */
-    isHidden?: boolean;
+    isHidden: boolean;
 }
 function readLast(): Last | null {
     try {
@@ -71,10 +71,10 @@ export function isNewer(version: string, than: string): boolean {
 export const useLooksForUpdates = () => choice.use() === 'on';
 
 /** The version that the user could get, or null. */
-export function useUpdate(): { version: string; isHidden: boolean } | null {
+export function useUpdate(): Last | null {
     const isOn = useLooksForUpdates();
     const found = last.use();
-    return isOn && found && isNewer(found.version, Constants.expoConfig?.version ?? '') ? { version: found.version, isHidden: !!found.isHidden } : null;
+    return isOn && found && isNewer(found.version, Constants.expoConfig?.version ?? '') ? found : null;
 }
 
 export function hideUpdate() {
@@ -89,25 +89,27 @@ export function chooseUpdates(isOn: boolean) {
 }
 
 let isLooking = false;
+/** When we last got any answer, also one of no use, such as that too many have asked. */
+let answered = 0;
 
 /** At most once a day. Without a connection, it tries again the next time that the app is opened. */
 export async function lookForUpdate(): Promise<void> {
-    const before = last.get();
     if (!canLookForUpdates || choice.get() !== 'on' || isLooking) return;
     // The clock of the phone may have been wrong before.
-    if (before && Math.abs(Date.now() - before.at) < DAY) return;
+    if (Math.abs(Date.now() - Math.max(answered, last.get()?.at ?? 0)) < DAY) return;
     isLooking = true;
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), PATIENCE);
     try {
         const answer = await fetch(LATEST, { signal: stop.signal, credentials: 'omit', headers: { Accept: 'application/vnd.github+json' } });
+        answered = Date.now();
         if (!answer.ok) return;
         const version = (await answer.json())?.tag_name;
         // The user may have changed their mind meanwhile.
         if (!numbersOf(version) || choice.get() !== 'on') return;
         const plain = version.replace(/^v/, '');
         const known = last.get();
-        keepLast({ at: Date.now(), version: plain, isHidden: !!known?.isHidden && known.version === plain });
+        keepLast({ at: Date.now(), version: plain, isHidden: !!known && known.version === plain && known.isHidden });
     } catch {
         // Not worth a message: the user didn't ask for it now.
     } finally {

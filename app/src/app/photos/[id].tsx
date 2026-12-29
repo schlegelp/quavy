@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { Button } from '../../Button';
 import { readPhoto, usePiece } from '../../library';
+import { isOwnPage, OFFLINE_POLICY } from '../../offline';
 import { makeStyles, useColours, useTexts } from '../../theme';
 
 /** The photos of a scanned piece, one at a time. */
@@ -37,8 +38,7 @@ export default function PhotosScreen() {
 
 /** A web page, because it brings zooming with two fingers on both kinds of phone. "show" gets the photo as a data URL. */
 const pageWith = ({ panel: paper, text }: Colours) => `<!DOCTYPE html>
-<!-- As in the score view: nothing may be loaded from the internet. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'unsafe-inline' data: blob:">
+${OFFLINE_POLICY}
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=8">
 <style>
 body { margin: 0; background: ${paper}; color: ${text}; font: 16px system-ui; text-align: center; }
@@ -91,6 +91,7 @@ function Photo({ id, page, turns }: { id: string; page: number; turns: number | 
             style={styles.view}
             source={{ html: pageWith(colours) }}
             originWhitelist={['*']}
+            onShouldStartLoadWithRequest={isOwnPage}
             setDisplayZoomControls={false}
             onLoadEnd={() => view.current?.injectJavaScript(`show(${JSON.stringify(data)}, ${turns ?? null});true;`)}
             onRenderProcessGone={() => setRun(n => n + 1)}
