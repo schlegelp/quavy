@@ -6,6 +6,7 @@ import { putInCollection } from '../collections';
 import { attempt } from '../dialogs';
 import { type Piece, search, usePieces } from '../library';
 import { SearchField } from '../SearchField';
+import { groupPieces } from '../sorting';
 import { makeStyles, useTexts } from '../theme';
 
 /** Puts pieces into a collection, or takes them out. Each tap counts at once. */
@@ -19,7 +20,7 @@ export default function Choose() {
             <Stack.Screen options={{ title: `Pieces in “${name}”` }} />
             <SearchField value={query} onChange={setQuery} placeholder="Search title or composer" />
             <FlatList
-                data={search(pieces ?? [], query)}
+                data={groupPieces(search(pieces ?? [], query), 'title').flatMap(group => group.pieces)}
                 keyExtractor={piece => piece.id}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ paddingBottom: 24 + bottom }}

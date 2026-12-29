@@ -9,10 +9,12 @@ import { addExamples } from '../../examples';
 import { instrumentNames, instruments } from '../../InstrumentField';
 import { FoldingBar, type FoldingHandle } from '../../FoldingBar';
 import { InstrumentFilter } from '../../InstrumentFilter';
-import { type Piece, recentlyPlayed, search, usePieces } from '../../library';
-import { PieceList } from '../../PieceList';
+import { recentlyPlayed, search, usePieces } from '../../library';
+import { type ListRow, PieceList } from '../../PieceList';
 import { RecentlyPlayed } from '../../RecentlyPlayed';
 import { SearchField } from '../../SearchField';
+import { groupPieces, useSorting } from '../../sorting';
+import { SortingChoice } from '../../SortingChoice';
 import { makeStyles, useTexts } from '../../theme';
 import { engine } from '../../../modules/quavy-engine';
 
@@ -25,9 +27,10 @@ export default function Library() {
     const styles = useStyles();
     const texts = useTexts();
     const pieces = usePieces();
+    const sorting = useSorting();
     const [query, setQuery] = useState('');
     const [wanted, setWanted] = useState<Instrument | null>(null);
-    const list = useRef<FlatList<Piece>>(null);
+    const list = useRef<FlatList<ListRow>>(null);
     const bar = useRef<FoldingHandle>(null);
     // About right, until it is measured.
     const [barHeight, setBarHeight] = useState(120);
@@ -51,7 +54,9 @@ export default function Library() {
     // The last piece for an instrument may have been deleted.
     const instrument = wanted && known.includes(wanted) ? wanted : null;
     const shown = instrument ? pieces.filter(p => p.instrument === instrument) : pieces;
-    const recent = query.trim() ? [] : recentlyPlayed(shown);
+    const isSearching = !!query.trim();
+    const recent = isSearching ? [] : recentlyPlayed(shown);
+    const groups = groupPieces(search(shown, query), sorting);
     const goToTop = () => list.current?.scrollToOffset({ offset: 0, animated: false });
     /** New pieces come first in the list, and should be in view afterwards. */
     const showAll = () => {
@@ -65,16 +70,24 @@ export default function Library() {
                 ref={list}
                 top={barHeight}
                 onScroll={event => bar.current?.onScroll(event)}
-                pieces={search(shown, query)}
+                // The few pieces that a search finds need no headings.
+                {...(isSearching ? { pieces: groups.flatMap(group => group.pieces) } : { groups })}
                 empty={instrument ? `Nothing found for ${instrumentNames[instrument].toLowerCase()}.` : 'Nothing found.'}
                 header={
-                    recent.length ? (
+                    isSearching ? undefined : (
                         <>
-                            <Text style={styles.heading}>Recently played</Text>
-                            <RecentlyPlayed pieces={recent} />
-                            <Text style={styles.heading}>{instrument ? `All ${instrumentNames[instrument].toLowerCase()} pieces` : 'All pieces'}</Text>
+                            {recent.length > 0 && (
+                                <>
+                                    <Text style={styles.heading}>Recently played</Text>
+                                    <RecentlyPlayed pieces={recent} />
+                                </>
+                            )}
+                            <View style={styles.sorted}>
+                                <Text style={styles.heading}>{instrument ? `All ${instrumentNames[instrument].toLowerCase()} pieces` : 'All pieces'}</Text>
+                                <SortingChoice />
+                            </View>
                         </>
-                    ) : undefined
+                    )
                 }
             />
             <FoldingBar ref={bar} height={barHeight} onHeight={setBarHeight}>
@@ -105,5 +118,6 @@ const useStyles = makeStyles(colours => ({
     screen: { flex: 1, overflow: 'hidden' },
     empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 32 },
     hint: { textAlign: 'center', maxWidth: 420 },
+    sorted: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingRight: 16, paddingBottom: 2 },
     heading: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, fontSize: 14, fontWeight: '600', color: colours.quiet }
 }));

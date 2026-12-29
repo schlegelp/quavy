@@ -8,12 +8,14 @@ const file = (title: string, composer?: string) => writeMxl(xml(title, composer)
 
 let storage: typeof import('../src/storage.web').storage;
 let library: typeof import('../src/library');
+let sorting: typeof import('../src/sorting');
 
 /** Starts the library again, as after closing the app. The files stay. */
 async function restart() {
     vi.resetModules();
     vi.doMock('../src/storage', () => ({ storage }));
     library = await import('../src/library');
+    sorting = await import('../src/sorting');
 }
 
 beforeEach(async () => {
@@ -80,17 +82,42 @@ describe('library', () => {
         const { search } = library;
         const piece = (id: string, title: string, collections: string[] = []) => ({ id, title, composer: 'Fauré', instrument: 'piano' as const, collections, added: '2026-01-01' });
         const all = [piece('1', 'Pavane'), piece('2', 'Élégie', ['Cello'])];
-        expect(search(all, '').map(p => p.id)).toEqual(['2', '1']);
+        expect(search(all, '').map(p => p.id)).toEqual(['1', '2']);
         expect(search(all, 'elegie FAURE').map(p => p.id)).toEqual(['2']);
         expect(search(all, 'cello pavane')).toEqual([]);
     });
     it('puts scans without a score and new pieces first, then goes from A to Z', async () => {
-        const { inOrder, recentlyPlayed } = library;
+        const { recentlyPlayed } = library;
         const now = new Date().toISOString();
         const piece = (title: string, more: object) => ({ id: title, title, composer: '', instrument: 'piano' as const, collections: [], added: '2026-01-01', ...more });
         const all = [piece('No. 10', {}), piece('No. 9', { lastOpened: '2026-02-01' }), piece('Aria', { added: now, lastOpened: now }), piece('New', { added: now }), piece('Scan', { unread: { tries: 0 } })];
-        expect(inOrder(all).map(p => p.title)).toEqual(['Scan', 'New', 'Aria', 'No. 9', 'No. 10']);
+        for (const by of ['title', 'composer'] as const) {
+            const [first, ...rest] = sorting.groupPieces(all, by);
+            expect(first).toMatchObject({ name: 'New', pieces: [{ title: 'Scan' }, { title: 'New' }] });
+            expect(rest.flatMap(g => g.pieces.map(p => p.title))).toEqual(['Aria', 'No. 9', 'No. 10']);
+        }
         expect(recentlyPlayed(all).map(p => p.title)).toEqual(['Aria', 'No. 9']);
+    });
+    it('groups by the first letter of the title or of the surname', () => {
+        const piece = (title: string, composer: string) => ({ id: title, title, composer, instrument: 'piano' as const, collections: [], added: '2026-01-01' });
+        const all = [piece('Élégie', 'Gabriel Fauré'), piece('“Etude”', ''), piece('25 Studies', 'Carcassi, Matteo'), piece('Minuet', 'J. S. Bach'), piece('Für Elise', 'Ludwig van Beethoven'), piece('Air', 'Johann Sebastian Bach')];
+        const groups = (by: 'title' | 'composer') => sorting.groupPieces(all, by).map(g => [g.name, ...g.pieces.map(p => p.title)].join(' | '));
+        expect(groups('title')).toEqual(['# | 25 Studies', 'A | Air', 'E | Élégie | “Etude”', 'F | Für Elise', 'M | Minuet']);
+        expect(groups('composer')).toEqual(['B | Air | Minuet | Für Elise', 'C | 25 Studies', 'F | Élégie', 'No composer | “Etude”']);
+    });
+    it.each([
+        ['J.S.Bach', 'Bach'],
+        ['Johann Strauss II', 'Strauss'],
+        ['Fernando Sor (1778–1839)', 'Sor'],
+        ['Franz Schubert 1797-1828', 'Schubert'],
+        ['Words and music by Ann Smith and Bo Jones', 'Smith'],
+        ['Traditional', 'Traditional'],
+        [' ', '']
+    ])('sorts %s under %s', (composer, surname) => expect(sorting.surnameOf(composer)).toBe(surname));
+    it('remembers how to sort', async () => {
+        expect(storage.readTextNow('sorting')).toBeNull();
+        sorting.chooseSorting('composer');
+        expect(storage.readTextNow('sorting')).toBe('composer');
     });
     it('makes safe file names', async () => {
         const { fileNameFor } = library;

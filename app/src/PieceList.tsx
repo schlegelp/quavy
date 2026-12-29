@@ -1,22 +1,41 @@
 import { router } from 'expo-router';
-import { memo, type ReactElement, type Ref, useState } from 'react';
-import { FlatList, type FlatListProps, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo, type ReactElement, type Ref, useRef, useState } from 'react';
+import { FlatList, type FlatListProps, type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ADD_BUTTON_SPACE } from './AddMenu';
 import { attempt } from './dialogs';
 import { Icon } from './Icon';
+import { type BubbleHandle, IndexBubble } from './IndexBubble';
 import { instrumentNames } from './InstrumentField';
 import { changePiece, isNew, isUnclear, type Piece } from './library';
 import { type OpenMenu, PieceMenu } from './PieceMenu';
 import { ReadingStatus } from './ReadingStatus';
+import type { Group } from './sorting';
 import { makeStyles, useColours, useTexts } from './theme';
 
 /** A piece without a score yet opens its details, where the reading is shown. So does one with photos that were hard to read, until the user wants to play it anyway. */
 export const openPiece = (piece: Piece) =>
     router.push({ pathname: piece.unread || isUnclear(piece) ? '/details/[id]' : '/piece/[id]', params: { id: piece.id } });
 
+/** A piece, or the heading of a group. */
+export interface ListRow {
+    key: string;
+    group: string;
+    piece?: Piece;
+}
+
+const rowsOf = (pieces: readonly Piece[], groups?: readonly Group[]): ListRow[] =>
+    !groups ? pieces.map(piece => ({ key: piece.id, group: '', piece })) : groups.flatMap(({ name, pieces }) => [{ key: `group ${name}`, group: name }, ...pieces.map(piece => ({ key: piece.id, group: name, piece }))]);
+
+/** Among the heights of the rows. */
+const HEADER = 'list header';
+/** For rows that were never on the screen. */
+const USUAL_HEIGHT = 68;
+
 interface Props {
-    ref?: Ref<FlatList<Piece>>;
-    pieces: Piece[];
+    ref?: Ref<FlatList<ListRow>>;
+    pieces?: readonly Piece[];
+    /** Instead of the pieces. Groups get headings, and their names appear next to the scroll bar. */
+    groups?: readonly Group[];
     /** Shown when there are no pieces. */
     empty: string;
     /** For a collection in the user's own order. */
@@ -25,27 +44,45 @@ interface Props {
     footer?: ReactElement;
     /** Room at the top, for something that lies above the list. */
     top?: number;
-    onScroll?: FlatListProps<Piece>['onScroll'];
+    onScroll?: FlatListProps<ListRow>['onScroll'];
 }
 
-export function PieceList({ ref, pieces, empty, isNumbered, header, footer, top, onScroll }: Props) {
+export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header, footer, top = 0, onScroll }: Props) {
     const texts = useTexts();
+    const styles = useStyles();
     const [menu, setMenu] = useState<OpenMenu | null>(null);
+    const bubble = useRef<BubbleHandle>(null);
+    const rows = rowsOf(pieces, groups);
+    // The list only knows where rows were when it last drew them, which is wrong once they are in another order.
+    const heights = useRef(new Map<string, number>()).current;
+    const measure = (key: string) => (event: LayoutChangeEvent) => void heights.set(key, event.nativeEvent.layout.height);
+    const groupAt = (y: number) => {
+        let bottom = top + (heights.get(HEADER) ?? 0);
+        return (rows.find(row => (bottom += heights.get(row.key) ?? USUAL_HEIGHT) > y) ?? rows.at(-1))?.group ?? '';
+    };
     return (
         <>
             <FlatList
                 ref={ref}
                 contentContainerStyle={{ paddingTop: top, paddingBottom: ADD_BUTTON_SPACE }}
-                onScroll={onScroll}
+                onScroll={event => {
+                    bubble.current?.onScroll(event.nativeEvent);
+                    onScroll?.(event);
+                }}
                 scrollEventThrottle={16}
-                data={pieces}
-                keyExtractor={piece => piece.id}
+                data={rows}
+                keyExtractor={row => row.key}
                 keyboardShouldPersistTaps="handled"
-                ListHeaderComponent={header}
+                ListHeaderComponent={header && <View onLayout={measure(HEADER)}>{header}</View>}
                 ListFooterComponent={footer}
                 ListEmptyComponent={<Text style={texts.empty}>{empty}</Text>}
-                renderItem={({ item, index }) => <Row piece={item} number={isNumbered ? index + 1 : undefined} onMenu={setMenu} />}
+                renderItem={({ item: { key, group, piece }, index }) => (
+                    <View onLayout={measure(key)}>
+                        {piece ? <Row piece={piece} number={isNumbered ? index + 1 : undefined} onMenu={setMenu} /> : <Text accessibilityRole="header" style={styles.group}>{group}</Text>}
+                    </View>
+                )}
             />
+            {groups && <IndexBubble ref={bubble} top={top} groupAt={groupAt} />}
             {menu && <PieceMenu {...menu} onClose={() => setMenu(null)} />}
         </>
     );
@@ -97,6 +134,7 @@ const Row = memo(function Row({ piece, number, onMenu }: { piece: Piece; number?
 });
 
 const useStyles = makeStyles(colours => ({
+    group: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6, fontSize: 15, fontWeight: '700', color: colours.accent, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
     row: { flexDirection: 'row', paddingRight: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colours.line },
     piece: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingLeft: 16, minHeight: 64 },
     words: { flex: 1, gap: 2 },

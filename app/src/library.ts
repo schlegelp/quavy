@@ -315,7 +315,7 @@ export async function readPhoto(id: string, page: number): Promise<string | null
 export const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Much faster than comparing with localeCompare each time. */
-const { compare } = new Intl.Collator(undefined, { numeric: true });
+export const { compare } = new Intl.Collator(undefined, { numeric: true });
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -324,23 +324,13 @@ export const isNew = (piece: Piece) => !piece.unread && !piece.lastOpened && Dat
 
 export const byTitle = (a: Piece, b: Piece) => compare(a.title, b.title);
 
-/** For the library: from A to Z, but first the scans without a score and then new pieces, the newest first, so that they are easy to find. */
-export function inOrder(some: readonly Piece[]): Piece[] {
-    const group = (p: Piece) => (p.unread ? 0 : isNew(p) ? 1 : 2);
-    return [...some].sort(
-        (a, b) => group(a) - group(b) || (group(a) < 2 ? compare(b.added, a.added) : 0) || byTitle(a, b)
-    );
-}
-
-/** Pieces that contain every word of the search, in their title, composer or collections. */
+/** Pieces that contain every word of the search, in their title, composer or collections. They keep their order. */
 export function search(all: readonly Piece[], query: string): Piece[] {
     const words = plain(query).split(/\s+/).filter(Boolean);
-    return inOrder(
-        all.filter(p => {
-            const content = plain([p.title, p.composer, ...p.collections].join(' '));
-            return words.every(word => content.includes(word));
-        })
-    );
+    return all.filter(p => {
+        const content = plain([p.title, p.composer, ...p.collections].join(' '));
+        return words.every(word => content.includes(word));
+    });
 }
 
 export const recentlyPlayed = (all: readonly Piece[]): Piece[] =>

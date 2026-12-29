@@ -143,5 +143,5 @@ it('has the same files on Android and iPhones', () => {
     const known = new RegExp(`^(${android})$`);
     for (const file of ['library/my4n9_-x/details.json', 'library/a/score.mxl', 'library/a/original.mxl', 'library/a/photo-12.jpg', 'collections.json', 'look', 'repeats', 'share-reminder-seen', 'examples-added']) expect(file).toMatch(known);
     // Each phone has its own choice.
-    for (const file of ['backup', 'library/../look', 'library/a/score.mxl.new']) expect(file).not.toMatch(known);
+    for (const file of ['backup', 'sorting', 'library/../look', 'library/a/score.mxl.new']) expect(file).not.toMatch(known);
 });
