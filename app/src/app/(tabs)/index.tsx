@@ -40,6 +40,7 @@ export default function Library() {
     if (!pieces.length) {
         return (
             <View style={styles.empty}>
+                <UpdateNote />
                 <Text style={texts.name}>Your library is empty</Text>
                 <Text style={[texts.hint, styles.hint]}>
                     {canScan && 'Scan printed music with the camera, or from a PDF. '}You can also import MusicXML files (.mxl or .musicxml), which

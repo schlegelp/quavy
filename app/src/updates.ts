@@ -118,16 +118,21 @@ export async function lookForUpdate(): Promise<void> {
     }
 }
 
-/** At the start of the app. The first time, it asks whether to look for updates. */
+let isAsking = false;
+
+/** At the start of the app, which Android can do again while a question is open. The first time, it asks whether to look for updates. */
 export async function startUpdates(): Promise<void> {
     if (!canLookForUpdates) return;
     if (choice.get() !== null) return lookForUpdate();
+    if (isAsking) return;
+    isAsking = true;
     const isOn = await ask(
         'Look for Updates?',
         'Let Quavy check for updates once a day. Requires Internet access. You can change this in the app settings at any time.',
         'Allow',
         { cancel: 'No, thanks' }
     );
+    isAsking = false;
     try {
         chooseUpdates(isOn);
     } catch {

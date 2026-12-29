@@ -40,6 +40,17 @@ describe('looking for updates', () => {
         expect(ask).toHaveBeenCalledTimes(1);
         expect(fetched).not.toHaveBeenCalled();
     });
+    it('does not ask again while the question is open', async () => {
+        let reply = (_: boolean) => {};
+        ask.mockReturnValueOnce(new Promise(done => (reply = done)));
+        const first = updates.startUpdates();
+        await updates.startUpdates();
+        reply(false);
+        await first;
+        await updates.startUpdates();
+        expect(ask).toHaveBeenCalledTimes(1);
+        expect(storage.readTextNow('updates')).toBe('off');
+    });
     it('asks once, then looks once a day', async () => {
         ask.mockResolvedValueOnce(true);
         answer('v0.1.3');
