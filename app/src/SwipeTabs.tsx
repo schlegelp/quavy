@@ -1,5 +1,5 @@
 import { useIsFocused } from 'expo-router';
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, I18nManager, PanResponder, type ViewStyle } from 'react-native';
 import { canSwipe, isSideways, tabAfter } from './swipes';
 
@@ -7,17 +7,18 @@ interface Props {
     tabs: readonly string[];
     /** The one that this is the content of. */
     current: string;
+    /** Shared by all of them. */
+    slide: ReturnType<typeof createSlide>;
     onChange(tab: string): void;
     style?: ViewStyle;
     children: ReactNode;
 }
 
+/** How far a tab moves while it appears. */
 const SHIFT = 50;
 
-/** The tab that the user saw last. */
-let before: string | null = null;
-/** How visible each tab is. */
-const all = new Set<Animated.Value>();
+/** Where the tabs are, as one value for all of them: at 1, the second one can be seen, and the others can't. */
+export const createSlide = () => ({ position: new Animated.Value(0), shown: null as number | null });
 
 /**
  * The content of a tab. A swipe to the side leads to the next one, which slides in from there. The tabs
@@ -41,29 +42,24 @@ export function SwipeTabs({ style, children, ...props }: Props) {
         });
     });
 
+    const { tabs, current, slide } = props;
+    const index = tabs.indexOf(current);
     // Not while another screen is open above the tabs.
     const isFocused = useIsFocused();
-    const [opacity] = useState(() => new Animated.Value(before === null ? 1 : 0));
-    const [x] = useState(() => new Animated.Value(0));
     useLayoutEffect(() => {
         if (!isFocused) return;
-        const { tabs, current } = now;
-        const side = before === null ? 0 : Math.sign(tabs.indexOf(current) - tabs.indexOf(before));
-        before = current;
-        // The others wait out of sight. Otherwise they would flash up before they slide in.
-        for (const other of all) if (other !== opacity) other.setValue(0);
-        if (side === 0) return opacity.setValue(1);
-        x.setValue(I18nManager.isRTL ? -side * SHIFT : side * SHIFT);
-        const slide = { duration: 150, useNativeDriver: true };
-        Animated.parallel([Animated.timing(opacity, { toValue: 1, ...slide }), Animated.timing(x, { toValue: 0, ...slide })]).start();
-    }, [isFocused, now, opacity, x]);
-    useEffect(() => {
-        all.add(opacity);
-        return () => void all.delete(opacity);
-    }, [opacity]);
+        const from = slide.shown ?? index;
+        slide.shown = index;
+        // Always from right beside it, also if there is another tab between the two.
+        slide.position.setValue(index - Math.sign(index - from));
+        Animated.timing(slide.position, { toValue: index, duration: 150, useNativeDriver: true }).start();
+    }, [isFocused, index, slide]);
+    const around = (before: number, here: number, after: number) =>
+        slide.position.interpolate({ inputRange: [index - 1, index, index + 1], outputRange: [before, here, after], extrapolate: 'clamp' });
+    const shift = I18nManager.isRTL ? -SHIFT : SHIFT;
 
     return (
-        <Animated.View style={[style, { opacity, transform: [{ translateX: x }] }]} {...responder.panHandlers}>
+        <Animated.View style={[style, { opacity: around(0, 1, 0), transform: [{ translateX: around(shift, 0, -shift) }] }]} {...responder.panHandlers}>
             {children}
         </Animated.View>
     );

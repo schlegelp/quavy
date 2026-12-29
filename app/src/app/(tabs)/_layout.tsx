@@ -1,19 +1,21 @@
 import { router, Tabs } from 'expo-router';
-import { Pressable } from 'react-native';
+import { useState } from 'react';
+import { Platform, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TabTitle } from '../../TabTitle';
 import { Icon } from '../../Icon';
-import { SwipeTabs } from '../../SwipeTabs';
+import { createSlide, SwipeTabs } from '../../SwipeTabs';
 import { useColours } from '../../theme';
 
 export default function TabsLayout() {
     const colours = useColours();
     const { left, right } = useSafeAreaInsets();
+    const [slide] = useState(createSlide);
     return (
         <Tabs
             // Margins, because padding would not move the "+" button.
             screenLayout={({ children, navigation, route }) => (
-                <SwipeTabs tabs={navigation.getState().routeNames} current={route.name} onChange={tab => navigation.navigate(tab)} style={{ flex: 1, marginLeft: left, marginRight: right }}>
+                <SwipeTabs tabs={navigation.getState().routeNames} current={route.name} slide={slide} onChange={tab => navigation.navigate(tab)} style={{ flex: 1, marginLeft: left, marginRight: right }}>
                     {children}
                 </SwipeTabs>
             )}
@@ -23,8 +25,11 @@ export default function TabsLayout() {
                 headerTitleAlign: 'left',
                 sceneStyle: { backgroundColor: colours.paper },
                 tabBarStyle: { backgroundColor: colours.panel, borderTopColor: colours.line },
-                // Without the circle that Android draws around a pressed button. It goes over the edge of the bar.
-                tabBarButton: ({ ref: _, style, android_ripple: __, ...props }) => <Pressable {...props} style={({ pressed }) => [style, pressed && { opacity: 0.5 }]} />,
+                // Without the circle that Android draws around a pressed button. It goes over the edge of the bar. In a browser, the buttons are links.
+                tabBarButton:
+                    Platform.OS === 'web'
+                        ? undefined
+                        : ({ style, ...props }) => <Pressable {...props} ref={undefined} android_ripple={undefined} style={({ pressed }) => [style, pressed && { opacity: 0.5 }]} />,
                 tabBarActiveTintColor: colours.accent,
                 tabBarInactiveTintColor: colours.quiet
             }}
