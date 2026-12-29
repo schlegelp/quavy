@@ -18,12 +18,13 @@ export default function TabsLayout() {
                 </SwipeTabs>
             )}
             screenOptions={{
-                animation: 'shift',
                 headerStyle: { backgroundColor: colours.panel },
                 headerTitle: ({ children }) => <TabTitle>{children}</TabTitle>,
                 headerTitleAlign: 'left',
                 sceneStyle: { backgroundColor: colours.paper },
                 tabBarStyle: { backgroundColor: colours.panel, borderTopColor: colours.line },
+                // Without the circle that Android draws around a pressed button. It goes over the edge of the bar.
+                tabBarButton: ({ ref: _, style, android_ripple: __, ...props }) => <Pressable {...props} style={({ pressed }) => [style, pressed && { opacity: 0.5 }]} />,
                 tabBarActiveTintColor: colours.accent,
                 tabBarInactiveTintColor: colours.quiet
             }}
