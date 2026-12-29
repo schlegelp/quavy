@@ -3,8 +3,8 @@
  * accompaniment with fewer of them. The melody and the bass stay. Everything else in the
  * file is left alone.
  */
-import { alterOf, type Bar, barLength, beamAgain, canBeWritten, closestLength, type Event, firstStaff, handOver, hasTie, keepNotes, lengthOf, lineOf, meanPitch, midiOf, type Place, put, readBar, setLength, setPitch, silence, sounding, staffOf, type Voice, writeBar } from './bar';
-import { linesIn, tidyLines, tiesIn } from './lines';
+import { alterOf, type Bar, barLength, beamAgain, canBeWritten, closestLength, type Event, firstStaff, handOver, hasTie, keepNotes, lengthOf, lineOf, meanPitch, midiOf, type Place, put, readBar, setLength, setPitch, silence, sounding, staffOf, stavesIn, type Voice, writeBar } from './bar';
+import { linesIn, tidyCurves, tidyTies, tiesIn } from './lines';
 import type { Eased, Easing } from './messages';
 import { parseScore, type Score, writeScore } from './score';
 import { barLengthIn, beamBeatIn, beatsOf, readTime, type State, statesIn, wordsFor } from './signs';
@@ -32,7 +32,6 @@ const stavesOf = ({ right, left }: Player) => (left ? [right, left] : [right]);
 /** Next to a singer, only the piano gets easier. In some files and scans, each hand has a part of its own. */
 function findPlayers({ parts, bars }: Score): Player[] {
     const played = parts.flatMap((part, p) => (all(part, 'pitch').length ? [bars[p]] : []));
-    const stavesIn = (measures: Element[]) => Math.max(1, ...measures.flatMap(m => children(m, 'note')).map(staffOf));
     const pianos = played.filter(measures => stavesIn(measures) > 1);
     if (pianos.length) return pianos.map(measures => ({ right: { measures, staff: 1 }, left: { measures, staff: 2 } }));
     if (played.length === 2) return [{ right: { measures: played[0], staff: null }, left: { measures: played[1], staff: null } }];
@@ -133,6 +132,7 @@ function windowsOf(state: State, length: number, isFirst: boolean, rhythm: 'beat
 }
 
 const isAcross = (event: Event, time: number) => event.start < time && event.start + event.length > time;
+const startsIn = (event: Event, from: number, to: number) => event.start >= from && event.start < to;
 const isAttack = (event: Event) => sounding(event).some(n => !hasTie(n, 'stop'));
 
 interface Limits {
@@ -142,11 +142,10 @@ interface Limits {
 
 /** One chord for all that a voice plays from one time to another, with rests around it. */
 function mergeEvents(events: Event[], from: number, to: number, isLeft: boolean, { reach, notes }: Limits, model: Element): Event[] {
-    const isIn = (e: Event) => e.start >= from && e.start < to;
-    const attacks = events.filter(e => isIn(e) && isAttack(e));
+    const attacks = events.filter(e => startsIn(e, from, to) && isAttack(e));
     const isHeldOver = events.some(e => sounding(e).length && isAcross(e, from));
     // Without a new note, one from before goes on.
-    const sources = attacks.length ? attacks : events.filter(e => sounding(e).length && (isIn(e) || isAcross(e, from)));
+    const sources = attacks.length ? attacks : events.filter(e => sounding(e).length && (startsIn(e, from, to) || isAcross(e, from)));
     if (!sources.length) return silence(from, to, model);
 
     const byPitch = new Map(sources.flatMap(sounding).map(n => [midiOf(n)!, n]));
@@ -173,20 +172,19 @@ function thinVoice(voice: Voice, windows: number[], isLeft: boolean, limits: Lim
     const end = windows.at(-1)!;
     const result: Event[] = [];
     let hasChanged = false;
-    let from = windows[0];
     /** Windows with a note across the border between them go together. */
     let group: [number, number][] = [];
     for (const [i, to] of windows.slice(1).entries()) {
         group.push([windows[i], to]);
         if (to < end && timed.some(e => isAcross(e, to))) continue;
-        const isBusy = group.some(([start, stop]) => timed.filter(e => e.start >= start && e.start < stop && isAttack(e)).length > 1);
+        const [from] = group[0];
+        const isBusy = group.some(([start, stop]) => timed.filter(e => startsIn(e, start, stop) && isAttack(e)).length > 1);
         if (isBusy && hasMelody(from, to)) {
             hasChanged = true;
             for (const [start, stop] of group) result.push(...mergeEvents(timed, start, stop, isLeft, limits, model));
         }
         // With the grace notes at the end of the bar.
-        else result.push(...voice.events.filter(e => (e.start >= from && e.start < to) || (e.start === to && to === end)));
-        from = to;
+        else result.push(...voice.events.filter(e => startsIn(e, from, to) || (e.start === to && to === end)));
         group = [];
     }
     if (hasChanged) voice.events = result;
@@ -331,7 +329,7 @@ function fitBar(player: Player, bar: number, state: State, limits: Limits, ties:
     }
 
     const places = new Map<Element, Place>();
-    for (const [note, pitch] of chosen) if (pitch !== null) places.set(note, { pitch, line: lineOf(note)! + (7 * (pitch - midiOf(note)!)) / 12, alter: alterOf(note) });
+    for (const [note, pitch] of chosen) if (pitch !== null) places.set(note, { line: lineOf(note)! + (7 * (pitch - midiOf(note)!)) / 12, alter: alterOf(note) });
     const isChanged = (event: Event) => sounding(event).some(n => chosen.has(n) && chosen.get(n) !== midiOf(n));
     let hasChanged = false;
     for (const [measure, content] of contents) {
@@ -377,7 +375,12 @@ export function ease(source: string, { reach, notes, rhythm }: Easing, mark = ''
         const parts = [...new Set(stavesOf(player).map(s => s.measures))];
         const states = statesIn(player.right.measures);
         const known = parts.map(measures => ({ measures, ties: tiesIn(measures), lines: linesIn(measures) }));
-        const tidy = () => known.forEach(({ measures, ties, lines }) => tidyLines(measures, ties, lines));
+        const tidy = () => {
+            for (const { measures, ties, lines } of known) {
+                tidyTies(measures, ties);
+                tidyCurves(measures, lines);
+            }
+        };
         if (rhythm !== 'all') {
             for (const [bar, state] of states.entries()) if (thinBar(player, bar, state, limits, rhythm)) changed.add(bar);
             tidy();

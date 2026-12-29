@@ -33,6 +33,8 @@ export interface Bar {
 }
 
 export const staffOf = (el: Element) => Number(textOf(el, 'staff')) || 1;
+/** How many staves these bars of a part use. */
+export const stavesIn = (measures: Element[]) => Math.max(1, ...measures.flatMap(m => children(m, 'note')).map(staffOf));
 /** The staff on which a voice begins. */
 export const firstStaff = (voice: Voice) => staffOf(voice.events.find(e => e.notes.length)!.notes[0]);
 export const isRest = (note: Element) => !child(note, 'pitch');
@@ -246,9 +248,8 @@ function setRest(note: Element) {
     insert(note, make(note, 'rest'));
 }
 
-/** Where a note is written. "pitch" is the same in semitones. */
+/** Where a note is written. */
 export interface Place {
-    pitch: number;
     line: number;
     alter: number;
 }
@@ -257,7 +258,8 @@ export interface Place {
 export function keepNotes(event: Event, places: Map<Element, Place>): boolean {
     if (!sounding(event).length) return false;
     const [first] = event.notes;
-    const kept = event.notes.filter(n => places.has(n)).sort((a, b) => places.get(b)!.pitch - places.get(a)!.pitch);
+    const pitchOf = (note: Element) => midiOfLine(places.get(note)!.line) + places.get(note)!.alter;
+    const kept = event.notes.filter(n => places.has(n)).sort((a, b) => pitchOf(b) - pitchOf(a));
     if (!kept.length) {
         if (event.isGrace) event.notes = [];
         else {

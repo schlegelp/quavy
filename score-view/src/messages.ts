@@ -156,7 +156,7 @@ export type FromView =
     | ({ type: 'arranged'; asked: { version: Version; semitones: number | null } } & Arrangement)
     /** The answer to "ease". */
     | ({ type: 'eased'; asked: Easing } & Eased)
-    /** Why a piece could not be arranged. */
+    /** Why a piece could not be arranged or made easier. */
     | { type: 'failed'; problem: string }
     /** The user opened or closed the buttons for changing chords, which need a lot of room. */
     | { type: 'chording'; isOpen: boolean }

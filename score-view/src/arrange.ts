@@ -3,10 +3,10 @@
  * guitar music for ukulele. The melody and the bass come first. Whatever else fits
  * under one hand fills the space between them.
  */
-import { alterOf, barLength, beamAgain, canBeWritten, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, keepNotes, lineOf, meanPitch, midiOf, midiOfLine, type Place, put, readBar, remove, removeNotation, setLength, setPitch, silence, sounding, staffOf, steps, unitsOf, type Voice, writeBar } from './bar';
+import { alterOf, barLength, beamAgain, canBeWritten, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, keepNotes, lineOf, meanPitch, midiOf, midiOfLine, type Place, put, readBar, remove, removeNotation, setLength, setPitch, silence, sounding, stavesIn, steps, unitsOf, type Voice, writeBar } from './bar';
 import { chordsOf, moveChord } from './chords';
 import { findPositions, handFor, LAST_FRET, type Times } from './fingering';
-import { linesIn } from './lines';
+import { linesIn, tidyCurves } from './lines';
 import { type Arrangement, hasStrings, type Instrument, type Key, type StringInstrument, type Strumming, type Version } from './messages';
 import { parseScore, type Score, writeScore } from './score';
 import { beamBeatIn, beatsOf, fifthsIn, readTime, semitonesIn, type State, statesIn, trebleClef, wordsFor, writeSign } from './signs';
@@ -557,14 +557,11 @@ function findMode(bars: Element[][], last: Bar): Mode {
 
 // ------------------------------------------------------- Putting together
 
-/** Where the chosen notes are written. Those that changed their octave are off by twelve. */
-const placesFor = (pitches: Map<Element, Choice>, fifths: number, semitones: number) =>
-    new Map(
-        [...pitches].map(([note, { pitch, original }]): [Element, Place] => {
-            const { line, alter } = transpose(original.line, original.alter, fifths, semitones);
-            return [note, { pitch, line: line + 7 * Math.round((pitch - original.midi - semitones) / 12), alter }];
-        })
-    );
+/** Where a chosen note is written. One that changed its octave is off by twelve. */
+function placeFor({ pitch, original }: Choice, fifths: number, semitones: number): Place {
+    const { line, alter } = transpose(original.line, original.alter, fifths, semitones);
+    return { line: line + 7 * Math.round((pitch - original.midi - semitones) / 12), alter };
+}
 
 /** Moves a pitch by an interval, so that the notes keep their names in the new key. */
 function transpose(line: number, alter: number, fifths: number, semitones: number): { line: number; alter: number } {
@@ -657,7 +654,7 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     const used = score.parts.flatMap((part, p) => (isPlayed(part) ? [p] : []));
     if (!used.length) throw new Error('There are no notes to arrange.');
     const parts = used.map(p => score.bars[p]);
-    const staves = parts.map(measures => Math.max(1, ...measures.flatMap(m => children(m, 'note')).map(staffOf)));
+    const staves = parts.map(stavesIn);
 
     // With fewer notes, the guess would be another one.
     const tempo = suggestTempo(score.bars, mark);
@@ -686,8 +683,11 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     for (const [i, bar] of bars.entries()) {
         const measure = parts[0][i];
         const voices = voicesOf(bar);
-        const own = new Map(voices.flatMap(v => v.events).flatMap(e => e.notes).flatMap(n => (pitches.has(n) ? [[n, pitches.get(n)!] as const] : [])));
-        const places = placesFor(own, bar.fifths, chosenKey.semitones);
+        const places = new Map<Element, Place>();
+        for (const note of voices.flatMap(v => v.events).flatMap(e => e.notes)) {
+            const choice = pitches.get(note);
+            if (choice) places.set(note, placeFor(choice, bar.fifths, chosenKey.semitones));
+        }
         for (const [v, voice] of voices.entries()) {
             let hasGaps = false;
             for (const event of voice.events) hasGaps = keepNotes(event, places) || hasGaps;
@@ -712,7 +712,7 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     if (mark) parts[0][0].prepend(wordsFor(part, mark));
     for (const other of score.parts) if (other !== part) other.remove();
     part.replaceChildren(...parts[0]);
-    for (const ends of lines) if (!ends.every(el => part.contains(el))) for (const el of ends) el.remove();
+    tidyCurves(parts[0], lines);
     const [list] = all(score.doc.documentElement, 'part-list');
     list?.replaceChildren(partEntry(list, part.getAttribute('id') ?? 'P1', instrument));
     if (strummed) addStrumming(score.doc, instrument, { ...strummed, chords: strummed.chords.map(p => ({ ...p, chord: moveChord(p.chord, chosenKey.semitones) })) });

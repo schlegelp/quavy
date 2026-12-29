@@ -40,14 +40,24 @@ export function tiesIn(measures: Element[]): Ends[] {
     return found;
 }
 
-/** Removes what is left of ties, slurs and slides that have lost one of their ends. "ties" and "curves" are from before the notes changed. */
-export function tidyLines(measures: Element[], ties: Ends[], curves: Ends[]) {
-    const kept = new Set(measures.flatMap(m => children(m, 'note')));
+const notesIn = (measures: Element[]) => new Set(measures.flatMap(m => children(m, 'note')));
+
+/** Removes what is left of ties that have lost one of their notes. "ties" is from before the notes changed. */
+export function tidyTies(measures: Element[], ties: Ends[]) {
+    const kept = notesIn(measures);
     for (const [start, stop] of ties) {
         if (kept.has(start) && kept.has(stop) && midiOf(start) !== null && midiOf(start) === midiOf(stop)) continue;
         removeTie(start, 'start');
         removeTie(stop, 'stop');
     }
-    const isThere = (line: Element) => measures.some(m => m.contains(line));
-    for (const ends of curves) if (!ends.every(isThere)) for (const line of ends) line.remove();
+}
+
+/** The same for slurs and slides, from linesIn(). */
+export function tidyCurves(measures: Element[], lines: Ends[]) {
+    const kept = notesIn(measures);
+    const isThere = (line: Element) => {
+        const note = line.closest('note');
+        return !!note && kept.has(note);
+    };
+    for (const ends of lines) if (!ends.every(isThere)) for (const line of ends) line.remove();
 }
