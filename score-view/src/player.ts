@@ -1,5 +1,6 @@
 import * as alphaTab from '@coderline/alphatab';
 import { arrange } from './arrange';
+import { ease } from './ease';
 import { handName } from './check';
 import { fromTicks, isPanelOpen, openPanel, type Place, showChordPanel, toTicks } from './chord-panel';
 import { moveChord } from './chords';
@@ -351,6 +352,23 @@ export function openArrangement(message: Extract<ToView, { type: 'arrange' }>, t
     semitonesNow = arrangement.semitones;
     show({ score: { type: 'open', xml: arrangement.xml, settings: { ...settings, tempo: settings.tempo ?? arrangement.tempo }, playsRepeats, instrument, look }, asked: message }, tick === undefined ? undefined : { tick });
     send({ type: 'arranged', asked: { version, semitones }, ...arrangement });
+}
+
+/** The piece that openEased() has shown last. */
+let easedFrom = '';
+
+/** Shows a piano piece as it would be when it is easier, and tells the app. */
+export function openEased({ xml, mark, easing, settings, playsRepeats, look }: Extract<ToView, { type: 'ease' }>) {
+    try {
+        const eased = ease(xml, easing, mark);
+        // The bars are as long as before, so the user can compare the same place.
+        const place = xml === easedFrom ? { tick: clock.tick } : undefined;
+        easedFrom = xml;
+        show({ score: { type: 'open', xml: eased.xml, settings: { ...settings, tempo: settings.tempo ?? eased.tempo }, playsRepeats, instrument: 'piano', look }, asked: null }, place);
+        send({ type: 'eased', asked: easing, ...eased });
+    } catch (error) {
+        send({ type: 'failed', problem: error instanceof Error ? error.message : String(error) });
+    }
 }
 
 /** Shows a score, from the bar with the number "at" (counted from 0 as shown). */

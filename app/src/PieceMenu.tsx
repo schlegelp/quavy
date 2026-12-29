@@ -28,6 +28,7 @@ export function PieceMenu({ piece, y, onClose }: OpenMenu & { onClose(): void })
     // There is nothing to share or arrange before the music has been read.
     if (!unread) {
         choices.push({ label: 'Share', onPress: () => void sharePiece(piece) });
+        if (instrument === 'piano') choices.push({ label: 'Make it easier', onPress: () => router.push({ pathname: '/easier/[id]', params: { id } }) });
         for (const other of versionsFor[instrument]) {
             choices.push({ label: `Arrange for ${instrumentNames[other].toLowerCase()}`, onPress: () => router.push({ pathname: '/arrangement/[id]', params: { id, instrument: other } }) });
         }

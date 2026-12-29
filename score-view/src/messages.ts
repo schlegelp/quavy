@@ -98,6 +98,25 @@ export interface Arrangement {
     strumming?: Strumming;
 }
 
+/** How to make a piano piece easier. */
+export interface Easing {
+    /** How far a hand reaches, in semitones. Null for as far as written. */
+    reach: number | null;
+    /** How many notes a hand plays at once, or null for as many as written. */
+    notes: number | null;
+    /** How often the accompaniment has notes: as written, once a beat, or only on the main beats. */
+    rhythm: 'all' | 'beat' | 'main';
+}
+
+export interface Eased {
+    xml: string;
+    /** The speed of the original, if its file does not say it. */
+    tempo: number | null;
+    /** How many bars are different now, and how many there are. */
+    changed: number;
+    bars: number;
+}
+
 /** What the user has chosen, and what this means now. */
 export interface LookState {
     chosen: LookChoice;
@@ -109,6 +128,8 @@ export type ToView =
     | { type: 'open'; xml: string; mark?: string; settings: PlaySettings; playsRepeats: boolean; at?: number; favourite?: boolean; instrument: Instrument; look: LookState }
     /** Arranges a piece for another instrument and shows the result, with fewer controls. "from" is what the piece is for now. "semitones" is null for the easiest key. */
     | { type: 'arrange'; xml: string; mark?: string; from: Instrument; instrument: StringInstrument; version: Version; semitones: number | null; strumming?: Strumming; settings: PlaySettings; playsRepeats: boolean; look: LookState }
+    /** Makes a piano piece easier and shows the result, with fewer controls. */
+    | { type: 'ease'; xml: string; mark?: string; easing: Easing; settings: PlaySettings; playsRepeats: boolean; look: LookState }
     /** The answer to a tap on the star: whether the piece is a favourite now. */
     | { type: 'favourite'; favourite: boolean }
     /** Shows one bar at a time next to its photo. "turns" has one entry per photo; see the engine's Photo. */
@@ -133,6 +154,8 @@ export type FromView =
     | { type: 'changed'; xml: string }
     /** The answer to "arrange". It comes again when the user changes chords. "asked" is what was asked for, because the user may have chosen something else meanwhile. */
     | ({ type: 'arranged'; asked: { version: Version; semitones: number | null } } & Arrangement)
+    /** The answer to "ease". */
+    | ({ type: 'eased'; asked: Easing } & Eased)
     /** Why a piece could not be arranged. */
     | { type: 'failed'; problem: string }
     /** The user opened or closed the buttons for changing chords, which need a lot of room. */

@@ -1,29 +1,26 @@
 import { defaultSettings, type FromView, type PlaySettings, type StringInstrument, type Strumming, type ToView, type Version } from '@quavy/score-view/messages';
 import { hasStrumming } from '@quavy/score-view/musicxml';
 import { useKeepAwake } from 'expo-keep-awake';
-import { router, Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button } from '../../Button';
+import { Text } from 'react-native';
 import { Chip, ChipField } from '../../Chip';
 import { attempt, messageOf } from '../../dialogs';
 import { instrumentNames } from '../../InstrumentField';
 import { addVersion, loadScore, usePiece } from '../../library';
+import { PreviewLayout } from '../../PreviewLayout';
 import { usePlaysRepeats } from '../../repeats';
 import { ScoreView } from '../../ScoreView';
-import { makeStyles, useLook, useTexts } from '../../theme';
+import { useLook, useTexts } from '../../theme';
 
 const versions: Record<Version, string> = { simple: 'Melody and bass', full: 'As full as possible', strum: 'Chords to strum' };
 
 /** Turns a piece for piano into one for guitar or ukulele, or a guitar piece into one for ukulele. The player shows how it will be, and the original stays as it is. */
 export default function ArrangementScreen() {
-    const styles = useStyles();
     const texts = useTexts();
     const look = useLook();
     const playsRepeats = usePlaysRepeats();
     useKeepAwake();
-    const { bottom, left, right } = useSafeAreaInsets();
     const { id, instrument } = useLocalSearchParams<{ id: string; instrument: StringInstrument }>();
     const name = instrumentNames[instrument].toLowerCase();
     const piece = usePiece(id);
@@ -44,8 +41,6 @@ export default function ArrangementScreen() {
     const isAdded = useRef(false);
     // Another screen can open on top, such as the player with a piece from another app.
     const isFocused = useIsFocused();
-    const { width, height } = useWindowDimensions();
-    const isWide = width > height;
     const settings = useRef<PlaySettings>({ ...defaultSettings, tempo: piece?.settings?.tempo ?? null, countIn: false });
     /** What the user has changed in the preview. */
     const strumming = useRef<Strumming>(undefined);
@@ -98,43 +93,35 @@ export default function ArrangementScreen() {
     if (!piece) return null;
     if (problem) return <Text style={texts.empty}>{problem}</Text>;
     const keys = arrangement?.keys ?? [];
-    const button = <Button kind="main" label="Add to library" disabled={!isReady} onPress={add} />;
     return (
-        <View style={[styles.screen, isWide && styles.wide, { paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}>
-            <Stack.Screen options={{ title: `Arrange for ${name}` }} />
-            <ScrollView style={[isWide ? styles.beside : styles.above, isChording && styles.away]} contentContainerStyle={styles.choices}>
-                <ChipField label="Version" isChoice>
-                    {offered.map(v => (
-                        <Chip key={v} role="radio" label={versions[v]} isChosen={v === version} onPress={() => choose(v, semitones)} />
-                    ))}
-                </ChipField>
-                <ChipField label="Key" isChoice>
-                    {!keys.length && <Chip role="radio" label="…" disabled onPress={() => {}} />}
-                    {keys.map((key, i) => (
-                        <Chip
-                            key={key.name}
-                            role="radio"
-                            label={keys.length === 1 ? key.name : `${key.name} (${i ? 'easier' : 'original'})`}
-                            isChosen={key.semitones === arrangement!.semitones}
-                            onPress={() => choose(version, key.semitones)}
-                        />
-                    ))}
-                </ChipField>
-                {isWide && button}
-            </ScrollView>
-            <View style={styles.score}>{xml !== null && isFocused && <ScoreView onMessage={onMessage} />}</View>
-            {!isWide && <View style={[styles.actions, isChording && styles.away]}>{button}</View>}
-        </View>
+        <PreviewLayout
+            title={`Arrange for ${name}`}
+            isReady={isReady}
+            onAdd={add}
+            isAlone={isChording}
+            choices={
+                <>
+                    <ChipField label="Version" isChoice>
+                        {offered.map(v => (
+                            <Chip key={v} role="radio" label={versions[v]} isChosen={v === version} onPress={() => choose(v, semitones)} />
+                        ))}
+                    </ChipField>
+                    <ChipField label="Key" isChoice>
+                        {!keys.length && <Chip role="radio" label="…" disabled onPress={() => {}} />}
+                        {keys.map((key, i) => (
+                            <Chip
+                                key={key.name}
+                                role="radio"
+                                label={keys.length === 1 ? key.name : `${key.name} (${i ? 'easier' : 'original'})`}
+                                isChosen={key.semitones === arrangement!.semitones}
+                                onPress={() => choose(version, key.semitones)}
+                            />
+                        ))}
+                    </ChipField>
+                </>
+            }
+        >
+            {xml !== null && isFocused && <ScoreView onMessage={onMessage} />}
+        </PreviewLayout>
     );
 }
-
-const useStyles = makeStyles(colours => ({
-    screen: { flex: 1 },
-    wide: { flexDirection: 'row' },
-    choices: { padding: 16, gap: 12 },
-    above: { flexGrow: 0 },
-    away: { display: 'none' },
-    beside: { flexGrow: 0, width: 250 },
-    score: { flex: 1, borderTopWidth: 1, borderColor: colours.line },
-    actions: { padding: 12, backgroundColor: colours.panel }
-}));

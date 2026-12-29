@@ -10,6 +10,9 @@ async function receive(message: ToView) {
         } else if (message?.type === 'arrange') {
             document.body.className = 'player preview';
             (await import('./player')).openArrangement(message);
+        } else if (message?.type === 'ease') {
+            document.body.className = 'player preview';
+            (await import('./player')).openEased(message);
         } else if (message?.type === 'favourite') (await import('./player')).showFavourite(message.favourite);
         else if (message?.type === 'look') {
             if (document.body.classList.contains('player')) (await import('./player')).changeLook(message.look);

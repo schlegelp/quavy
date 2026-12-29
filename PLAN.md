@@ -245,6 +245,18 @@ Ten first pages of classical guitar music by different composers (Mutopia, clean
 - **Chords to strum:** a guitar piece of this kind keeps its chords and its melody, and gets the finger diagrams for ukulele. The other versions are not offered for it.
 - **Tests:** of 13 pieces (two examples and eleven scanned pages), the full version keeps 98% of the notes, all of them can be played, and all bars keep their length. The 420 arrangements of 70 files made without this are exactly as before. No ukulele player has judged the results yet.
 
+
+### Making piano music easier: status on 29 December 2026
+
+"Make it easier" in the menu of a piano piece opens a screen with a preview that can be played. The result is a new piece, and the original stays as it is.
+
+- **Reach:** seventh, octave, ninth or as written. Notes that are too far from the melody (right hand) or from the bass (left hand) move by an octave, or are left out if they would only double another note or sound muddy.
+- **Notes at once in each hand:** 2, 3, 4 or as written. The melody and the bass stay. Then notes count more if no other one has their name, and the third more than the fifth.
+- **Accompaniment:** as written, once a beat, or only on the main beats. Broken chords become chords. The melody keeps its rhythm, also when the left hand has it below chords after the beat, but between the beats it has no chords.
+- **Tests:** all 48 combinations on four examples, and three combinations on 29 local scores and scans. No chord is wider or has more notes than chosen, and all bars keep their length. No pianist has judged the results yet.
+- **Not covered:** fast runs in the melody, jumps of the left hand, notes held in one hand while it plays others far away (as in the original, this needs the pedal), and music with several equal voices, such as fugues.
+- **Later:** only for chosen bars, an easier key.
+
 ### Printed chord names: status on 26 December 2026
 
 The engine reads names such as "Bbm", "D/F#" and "N.C." above the music, finds the beat for each, and writes them into the score as standard chord symbols. The player shows them, and "Chords to strum" uses them.

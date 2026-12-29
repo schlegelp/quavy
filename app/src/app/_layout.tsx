@@ -56,6 +56,7 @@ export default function Layout() {
                 <Stack.Screen name="piece/[id]" options={{ headerShown: false, statusBarHidden: true }} />
                 <Stack.Screen name="correct/[id]" options={{ headerShown: false, gestureEnabled: false }} />
                 <Stack.Screen name="arrangement/[id]" options={{ title: 'Arrange' }} />
+                <Stack.Screen name="easier/[id]" options={{ title: 'Make it easier' }} />
                 <Stack.Screen name="scan" options={{ title: 'Scan sheet music' }} />
                 <Stack.Screen name="details/[id]" options={{ title: 'Details' }} />
                 <Stack.Screen name="photos/[id]" options={{ title: 'Pages' }} />

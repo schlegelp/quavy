@@ -586,7 +586,7 @@ function setRest(note: Element) {
 }
 
 /** Leaves the chosen notes of an event. Returns whether it became a rest. */
-function keepNotes(event: Event, pitches: Map<Element, Choice>, fifths: number, semitones: number): boolean {
+export function keepNotes(event: Event, pitches: Map<Element, Choice>, fifths: number, semitones: number): boolean {
     if (!sounding(event).length) return false;
     const [first] = event.notes;
     const kept = event.notes.filter(n => pitches.has(n)).sort((a, b) => pitches.get(b)!.pitch - pitches.get(a)!.pitch);
@@ -757,7 +757,7 @@ export function arrange(source: string, instrument: StringInstrument, version: V
 }
 
 /** Both ends of each slur and slide. If one of them goes, the other would find a partner far away. */
-function linesIn(measures: Element[]): [Element, Element][] {
+export function linesIn(measures: Element[]): [Element, Element][] {
     const open = new Map<string, Element>();
     const found: [Element, Element][] = [];
     for (const note of measures.flatMap(m => children(m, 'note'))) {
@@ -786,7 +786,7 @@ function hideRests(voices: Voice[], length: number, measure: Element) {
     if (!isCovered(end, length)) first.events.push(...silence(end, length, measure));
 }
 
-function wordsFor(parent: Element, mark: string): Element {
+export function wordsFor(parent: Element, mark: string): Element {
     const direction = make(parent, 'direction');
     direction.setAttribute('placement', 'above');
     const type = make(direction, 'direction-type');
