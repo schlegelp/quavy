@@ -89,7 +89,7 @@ export function chooseUpdates(isOn: boolean) {
 }
 
 let isLooking = false;
-/** When we last got any answer, also one of no use, such as that too many have asked. */
+/** When we last got any answer, also one of no use, such as that too many have asked. Not saved, so a new start of the app may ask again. */
 let answered = 0;
 
 /** At most once a day. Without a connection, it tries again the next time that the app is opened. */
