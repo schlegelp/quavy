@@ -21,7 +21,7 @@ export function createPlaces<Row extends PlacedRow>() {
     const guess = (kind: string) => {
         const known = guesses.get(kind);
         if (known !== undefined) return known;
-        const seen = rows.filter(row => row.kind === kind && heights.has(row.key)).map(row => heights.get(row.key)!);
+        const seen = rows.filter(row => row.kind === kind).flatMap(row => heights.get(row.key) ?? []);
         if (seen.length < ENOUGH) return USUAL_HEIGHT;
         const middle = seen.sort((a, b) => a - b)[seen.length >> 1];
         guesses.set(kind, middle);
@@ -30,7 +30,13 @@ export function createPlaces<Row extends PlacedRow>() {
     const all = () => {
         if (!tops) {
             tops = [start];
-            for (const row of rows) tops.push(tops.at(-1)! + (heights.get(row.key) ?? guess(row.kind)));
+            // Guessing goes through all rows, so once for each kind has to do.
+            const usual = new Map<string, number>();
+            for (const { key, kind } of rows) {
+                const height = heights.get(key) ?? usual.get(kind) ?? guess(kind);
+                if (!heights.has(key)) usual.set(kind, height);
+                tops.push(tops.at(-1)! + height);
+            }
         }
         return tops;
     };
@@ -53,8 +59,7 @@ export function createPlaces<Row extends PlacedRow>() {
         },
         /** The row at this height of the whole list, or the nearest one. */
         rowAt(y: number): Row | undefined {
-            const next = all().findIndex((top, i) => i > 0 && top > y);
-            return next < 0 ? rows.at(-1) : rows[next - 1];
+            return rows.find((_, i) => all()[i + 1] > y) ?? rows.at(-1);
         }
     };
 }

@@ -34,9 +34,9 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
         /** The height of the list on the screen, and how far it can scroll. */
         height: 0,
         end: 0,
-        /** Where the bubble is, and where it was and the finger too when the drag began. */
         y: 0,
-        from: null as { y: number; finger: number } | null,
+        /** How far the bubble is below the finger that drags it, or null. */
+        grip: null as number | null,
         timer: undefined as ReturnType<typeof setTimeout> | undefined
     }).current;
     useEffect(() => () => clearTimeout(now.timer), [now]);
@@ -47,9 +47,13 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
     // It moves between the bar at the top and the "+" button.
     const first = top + 8;
     const room = () => Math.max(0, now.height - ADD_BUTTON_SPACE - HEIGHT - first);
-    /** At the start this is the first row on the screen, and at the end the last one. So every group has its turn. */
-    const nameAt = (part: number) => groupAt(part * (now.end + now.height));
-    const moveTo = (next: number) => y.setValue((now.y = next));
+    /** Takes how far the list is scrolled, from 0 to 1. */
+    const show = (part: number) => {
+        now.y = first + part * room();
+        y.setValue(now.y);
+        // At the start this is the first row on the screen, and at the end the last one. So every group has its turn.
+        setName(groupAt(part * (now.end + now.height)));
+    };
     const hideSoon = () => {
         clearTimeout(now.timer);
         // Long enough to take hold of it.
@@ -61,22 +65,21 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
             now.height = height;
             now.end = Math.max(0, contentSize.height - height);
             // The bubble stays under the finger.
-            if (now.from) return;
+            if (now.grip !== null) return;
             const part = now.end && between(0, contentOffset.y / now.end, 1);
             // It also comes here when the list jumps to its top.
             if (part === 0) {
                 clearTimeout(now.timer);
                 return setShown(false);
             }
-            moveTo(first + part * room());
-            setName(nameAt(part));
+            show(part);
             setShown(true);
             hideSoon();
         }
     }));
 
     const drop = () => {
-        now.from = null;
+        now.grip = null;
         setDragged(false);
         hideSoon();
     };
@@ -87,15 +90,13 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
             onResponderTerminationRequest={() => false}
             onResponderGrant={({ nativeEvent }) => {
                 clearTimeout(now.timer);
-                now.from = { y: now.y, finger: nativeEvent.pageY };
+                now.grip = now.y - nativeEvent.pageY;
                 setDragged(true);
             }}
             onResponderMove={({ nativeEvent }) => {
-                if (!now.from) return;
-                const next = between(first, now.from.y + nativeEvent.pageY - now.from.finger, first + room());
-                const part = (next - first) / room();
-                moveTo(next);
-                setName(nameAt(part));
+                if (now.grip === null) return;
+                const part = between(0, (now.grip + nativeEvent.pageY - first) / room(), 1);
+                show(part);
                 onDrag(part * now.end);
             }}
             onResponderRelease={drop}
