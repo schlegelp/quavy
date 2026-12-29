@@ -142,6 +142,10 @@ describe('library', () => {
         ['久石譲', '久石譲'],
         [' ', '']
     ])('sorts %s under %s', (composer, surname) => expect(sorting.surnameOf(composer)).toBe(surname));
+    it('ignores quotation marks in favourites and collections too', () => {
+        const piece = (title: string) => ({ id: title, title, composer: '', instrument: 'piano' as const, collections: [], added: '2026-01-01' });
+        expect(['Fugue', '“Etude”', '(Untitled)', 'Air'].map(piece).sort(library.byTitle).map(p => p.title)).toEqual(['Air', '“Etude”', 'Fugue', '(Untitled)']);
+    });
     it('remembers how to sort', async () => {
         expect(storage.readTextNow('sorting')).toBeNull();
         sorting.chooseSorting('composer');

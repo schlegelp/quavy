@@ -322,7 +322,10 @@ const DAY = 24 * 60 * 60 * 1000;
 /** Added in the last three days and not opened yet. */
 export const isNew = (piece: Piece) => !piece.unread && !piece.lastOpened && Date.now() - Date.parse(piece.added) < 3 * DAY;
 
-export const byTitle = (a: Piece, b: Piece) => compare(a.title, b.title);
+/** For sorting: quotation marks and the like at the start don't count. */
+export const withoutMarks = (text: string) => text.replace(/^[^\p{L}\p{N}]+/u, '');
+
+export const byTitle = (a: Piece, b: Piece) => compare(withoutMarks(a.title), withoutMarks(b.title));
 
 /** Pieces that contain every word of the search, in their title, composer or collections. They keep their order. */
 export function search(all: readonly Piece[], query: string): Piece[] {

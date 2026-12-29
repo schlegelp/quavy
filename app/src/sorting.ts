@@ -1,6 +1,6 @@
 /** The order of the pieces in the library, and the groups they are in. */
 import { composersOf } from './heading';
-import { byTitle, compare, isNew, type Piece, plain } from './library';
+import { byTitle, compare, isNew, type Piece, plain, withoutMarks } from './library';
 import { storage } from './storage';
 import { createStore } from './store';
 
@@ -48,8 +48,7 @@ const letterOf = (text: string) => /^\p{L}/u.exec(plain(text))?.[0].toUpperCase(
 export function groupPieces(pieces: readonly Piece[], sorting: Sorting): Group[] {
     const sorted = pieces
         .map(piece => {
-            // Quotation marks and the like at the start don't count.
-            const name = (sorting === 'title' ? piece.title : surnameOf(piece.composer)).replace(/^[^\p{L}\p{N}]+/u, '');
+            const name = withoutMarks(sorting === 'title' ? piece.title : surnameOf(piece.composer));
             const place = piece.unread ? 0 : isNew(piece) ? 1 : sorting === 'composer' && !name ? 3 : 2;
             return { piece, place, name: place < 2 ? '' : name, group: place < 2 ? 'New' : place === 3 ? 'No composer' : letterOf(name) };
         })
