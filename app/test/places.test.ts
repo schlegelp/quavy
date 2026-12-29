@@ -8,7 +8,7 @@ describe('the places of rows', () => {
         const places = createPlaces();
         const rows = [...'abcdefgh'].map(row);
         places.set(rows, 100);
-        expect(places.layoutOf(2)).toEqual({ index: 2, offset: 220, length: 60 });
+        expect(places.layoutOf(2)).toEqual({ index: 2, offset: 236, length: 68 });
         [70, 90, 70, 70].forEach((height, i) => places.measured('abcd'[i], height));
         expect(places.layoutOf(4)).toEqual({ index: 4, offset: 400, length: 70 });
         // The guess stays.
@@ -23,10 +23,18 @@ describe('the places of rows', () => {
         places.set(['b', 'a'].map(row), 10);
         expect(places.layoutOf(1)).toEqual({ index: 1, offset: 100, length: 50 });
     });
+    it('starts again when the screen turns', () => {
+        const places = createPlaces();
+        places.set(['a', 'b'].map(row), 0);
+        places.measured('a', 90);
+        expect(places.layoutOf(1).length).toBe(90);
+        places.forget();
+        expect(places.layoutOf(1)).toEqual({ index: 1, offset: 68, length: 68 });
+    });
     it('finds the row at a place', () => {
         const places = createPlaces();
         expect(places.rowAt(0)).toBeUndefined();
         places.set(['a', 'b', 'c'].map(row), 100);
-        expect([0, 100, 159, 160, 279, 5000].map(y => places.rowAt(y)!.key)).toEqual(['a', 'a', 'a', 'b', 'c', 'c']);
+        expect([0, 100, 167, 168, 303, 5000].map(y => places.rowAt(y)!.key)).toEqual(['a', 'a', 'a', 'b', 'c', 'c']);
     });
 });

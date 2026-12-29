@@ -1,12 +1,11 @@
-/** Something in a list. Rows of the same kind are usually about equally high. */
+/** Something in a list. Rows of the same kind are usually equally high. */
 interface PlacedRow {
     key: string;
     kind: string;
 }
 
-/** Until enough rows of a kind were on the screen. */
-const USUAL_HEIGHT = 60;
-const ENOUGH = 4;
+/** Until a row of the same kind was on the screen. */
+const USUAL_HEIGHT = 68;
 
 /** Knows where the rows of a list are. A list only draws the rows near the screen, so the heights of the others are guessed. */
 export function createPlaces<Row extends PlacedRow>() {
@@ -20,7 +19,7 @@ export function createPlaces<Row extends PlacedRow>() {
 
     const guess = (kind: string) => {
         const seen = rows.filter(row => row.kind === kind).flatMap(row => heights.get(row.key) ?? []);
-        if (seen.length < ENOUGH) return USUAL_HEIGHT;
+        if (!seen.length) return USUAL_HEIGHT;
         const middle = seen.sort((a, b) => a - b)[seen.length >> 1];
         guesses.set(kind, middle);
         return middle;
@@ -43,6 +42,12 @@ export function createPlaces<Row extends PlacedRow>() {
         set(nextRows: readonly Row[], nextStart: number) {
             rows = nextRows;
             start = nextStart;
+            tops = null;
+        },
+        /** For when the screen or the text gets another size. */
+        forget() {
+            heights.clear();
+            guesses.clear();
             tops = null;
         },
         measured(key: string, height: number) {

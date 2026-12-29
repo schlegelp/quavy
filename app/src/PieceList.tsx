@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
 import { memo, type ReactElement, type Ref, useImperativeHandle, useRef, useState } from 'react';
-import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ADD_BUTTON_SPACE } from './AddMenu';
 import { attempt } from './dialogs';
 import { Icon } from './Icon';
 import { type BubbleHandle, IndexBubble } from './IndexBubble';
 import { instrumentNames } from './InstrumentField';
-import { changePiece, isNew, isUnclear, type Piece } from './library';
+import { changePiece, hasEmptyPages, isNew, isUnclear, type Piece } from './library';
 import { type OpenMenu, PieceMenu } from './PieceMenu';
 import { createPlaces } from './places';
 import { ReadingStatus } from './ReadingStatus';
@@ -20,15 +20,19 @@ export const openPiece = (piece: Piece) =>
 /** A piece, or the heading of a group. */
 interface ListRow {
     key: string;
-    kind: 'heading' | 'piece';
+    kind: string;
     group: string;
     piece?: Piece;
 }
 
+/** What decides how high the row of a piece is. Titles of about the same length mostly have the same number of lines. */
+const kindOf = (piece: Piece) =>
+    [Math.ceil(piece.title.length / 6), isNew(piece) || !!piece.composer, !!piece.unread || isUnclear(piece) || hasEmptyPages(piece)].join(' ');
+
 const rowsOf = (groups: readonly Group[]): ListRow[] =>
     groups.flatMap(({ name, pieces }) => [
-        ...(name ? [{ key: `group ${name}`, kind: 'heading' as const, group: name }] : []),
-        ...pieces.map(piece => ({ key: piece.id, kind: 'piece' as const, group: name, piece }))
+        ...(name ? [{ key: `group ${name}`, kind: 'heading', group: name }] : []),
+        ...pieces.map(piece => ({ key: piece.id, kind: kindOf(piece), group: name, piece }))
     ]);
 
 export interface ListHandle {
@@ -61,12 +65,29 @@ export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header,
     const styles = useStyles();
     const [menu, setMenu] = useState<OpenMenu | null>(null);
     const list = useRef<FlatList<ListRow>>(null);
-    useImperativeHandle(ref, () => ({ scrollToTop: () => list.current?.scrollToOffset({ offset: 0, animated: false }) }), []);
+    // After a jump, rows above the screen are drawn that had a guessed height. What is on the screen has to stay in place then.
+    const [hasJumped, setJumped] = useState(false);
+    useImperativeHandle(
+        ref,
+        () => ({
+            scrollToTop() {
+                setJumped(false);
+                list.current?.scrollToOffset({ offset: 0, animated: false });
+            }
+        }),
+        []
+    );
     const bubble = useRef<BubbleHandle>(null);
     const rows = rowsOf(groups ?? [{ name: '', pieces }]);
     // The list itself only knows where rows were when it last drew them, which is wrong once they are in another order.
     const [places] = useState(createPlaces<ListRow>);
     const headerHeight = useRef(0);
+    const { width, fontScale } = useWindowDimensions();
+    const [measuredFor, setMeasuredFor] = useState({ width, fontScale });
+    if (measuredFor.width !== width || measuredFor.fontScale !== fontScale) {
+        setMeasuredFor({ width, fontScale });
+        places.forget();
+    }
     const setPlaces = () => places.set(rows, top + (header ? headerHeight.current : 0));
     setPlaces();
     return (
@@ -76,8 +97,12 @@ export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header,
                 contentContainerStyle={{ paddingTop: top, paddingBottom: ADD_BUTTON_SPACE }}
                 onScroll={event => {
                     bubble.current?.onScroll(event.nativeEvent);
+                    // There, new pieces should come into view.
+                    if (event.nativeEvent.contentOffset.y <= 0) setJumped(false);
                     onScroll?.(event);
                 }}
+                onContentSizeChange={(_, height) => bubble.current?.onContentHeight(height)}
+                maintainVisibleContentPosition={groups && hasJumped ? { minIndexForVisible: 0 } : undefined}
                 scrollEventThrottle={16}
                 data={rows}
                 keyExtractor={row => row.key}
@@ -102,7 +127,17 @@ export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header,
                     </View>
                 )}
             />
-            {groups && <IndexBubble ref={bubble} top={top} groupAt={y => places.rowAt(y)?.group ?? ''} onDrag={y => list.current?.scrollToOffset({ offset: y, animated: false })} />}
+            {groups && (
+                <IndexBubble
+                    ref={bubble}
+                    top={top}
+                    groupAt={y => places.rowAt(y)?.group ?? ''}
+                    onDrag={y => {
+                        setJumped(true);
+                        list.current?.scrollToOffset({ offset: y, animated: false });
+                    }}
+                />
+            )}
             {menu && <PieceMenu {...menu} onClose={() => setMenu(null)} />}
         </>
     );

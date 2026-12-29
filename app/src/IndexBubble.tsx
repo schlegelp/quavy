@@ -4,10 +4,16 @@ import { ADD_BUTTON_SPACE } from './AddMenu';
 import { makeStyles } from './theme';
 
 const HEIGHT = 52;
+/** With less room, as on a phone on its side, the smallest movement would go too far. */
+const MIN_ROOM = 100;
+/** A finger that only taps moves a little too. */
+const MIN_MOVE = 6;
 
 export interface BubbleHandle {
     /** For the list: call it whenever it scrolls. */
     onScroll(event: NativeScrollEvent): void;
+    /** And whenever the height of its content changes. */
+    onContentHeight(height: number): void;
 }
 
 interface Props {
@@ -34,9 +40,11 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
         /** The height of the list on the screen, and how far it can scroll. */
         height: 0,
         end: 0,
+        /** How far the list is scrolled, from 0 to 1. */
+        part: 0,
         y: 0,
-        /** How far the bubble is below the finger that drags it, or null. */
-        grip: null as number | null,
+        /** The finger on the bubble, where it came down, and how far the bubble is below it once it drags. */
+        finger: null as { id: number | string; start: number; grip: number | null } | null,
         timer: undefined as ReturnType<typeof setTimeout> | undefined
     }).current;
     useEffect(() => () => clearTimeout(now.timer), [now]);
@@ -47,8 +55,8 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
     // It moves between the bar at the top and the "+" button.
     const first = top + 8;
     const room = () => Math.max(0, now.height - ADD_BUTTON_SPACE - HEIGHT - first);
-    /** Takes how far the list is scrolled, from 0 to 1. */
     const show = (part: number) => {
+        now.part = part;
         now.y = first + part * room();
         y.setValue(now.y);
         // At the start this is the first row on the screen, and at the end the last one. So every group has its turn.
@@ -57,7 +65,7 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
     const hideSoon = () => {
         clearTimeout(now.timer);
         // Long enough to take hold of it.
-        now.timer = setTimeout(() => setShown(false), 1500);
+        now.timer = setTimeout(() => setShown(false), 1000);
     };
 
     useImperativeHandle(ref, () => ({
@@ -65,7 +73,7 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
             now.height = height;
             now.end = Math.max(0, contentSize.height - height);
             // The bubble stays under the finger.
-            if (now.grip !== null) return;
+            if (now.finger) return;
             const part = now.end && between(0, contentOffset.y / now.end, 1);
             // It also comes here when the list jumps to its top.
             if (part === 0) {
@@ -75,27 +83,42 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
             show(part);
             setShown(true);
             hideSoon();
+        },
+        onContentHeight(height) {
+            const end = Math.max(0, height - now.height);
+            if (!now.finger || end === now.end) return;
+            // The heights of new rows were guessed. The list stays where the finger wants it.
+            now.end = end;
+            onDrag(now.part * end);
         }
     }));
 
     const drop = () => {
-        now.grip = null;
+        now.finger = null;
         setDragged(false);
         hideSoon();
     };
     return (
         <Animated.View
-            // Without enough room, as on a phone on its side, the smallest movement would go too far.
-            onStartShouldSetResponder={() => room() > 100}
+            onStartShouldSetResponder={() => true}
             onResponderTerminationRequest={() => false}
             onResponderGrant={({ nativeEvent }) => {
                 clearTimeout(now.timer);
-                now.grip = now.y - nativeEvent.pageY;
-                setDragged(true);
+                now.finger = { id: nativeEvent.identifier, start: nativeEvent.pageY, grip: null };
+                // The list may still be gliding.
+                onDrag(now.part * now.end);
             }}
             onResponderMove={({ nativeEvent }) => {
-                if (now.grip === null) return;
-                const part = between(0, (now.grip + nativeEvent.pageY - first) / room(), 1);
+                const { finger } = now;
+                // There can be others on the screen.
+                const at = nativeEvent.touches.find(touch => touch.identifier === finger?.id)?.pageY;
+                if (!finger || at === undefined || !room()) return;
+                if (finger.grip === null) {
+                    if (Math.abs(at - finger.start) < MIN_MOVE) return;
+                    finger.grip = now.y - at;
+                    setDragged(true);
+                }
+                const part = between(0, (finger.grip + at - first) / room(), 1);
                 show(part);
                 onDrag(part * now.end);
             }}
@@ -104,7 +127,7 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
             // What lies below it can be tapped again as soon as it is gone.
-            style={[styles.bubble, { pointerEvents: isShown ? 'auto' : 'none', opacity, transform: [{ translateY: y }] }, isDragged && styles.dragged]}
+            style={[styles.bubble, { pointerEvents: isShown && room() > MIN_ROOM ? 'auto' : 'none', opacity, transform: [{ translateY: y }] }, isDragged && styles.dragged]}
         >
             <Text style={styles.name} maxFontSizeMultiplier={1.3}>{name}</Text>
         </Animated.View>
