@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { TextInput } from 'react-native';
+import { pauseSwipes } from './swipes';
 import { useColours, useTexts } from './theme';
 
 interface Props {
@@ -10,6 +12,10 @@ interface Props {
 export function SearchField({ value, onChange, placeholder }: Props) {
     const colours = useColours();
     const texts = useTexts();
+    /** A finger that moves through the text must not change to another tab. */
+    const release = useRef(() => {});
+    const letGo = () => release.current();
+    useEffect(() => letGo, []);
     return (
         <TextInput
             style={[texts.input, { margin: 12 }]}
@@ -18,6 +24,12 @@ export function SearchField({ value, onChange, placeholder }: Props) {
             placeholder={placeholder}
             placeholderTextColor={colours.quiet}
             autoCorrect={false}
+            onTouchStart={() => {
+                letGo();
+                release.current = pauseSwipes();
+            }}
+            onTouchEnd={letGo}
+            onTouchCancel={letGo}
             clearButtonMode="while-editing"
         />
     );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSideways, tabAfter } from '../src/swipes';
+import { canSwipe, isSideways, pauseSwipes, tabAfter } from '../src/swipes';
 
 const tabs = ['index', 'favourites', 'collections'];
 
@@ -11,7 +11,19 @@ describe('swiping between tabs', () => {
         ['index', 60, null],
         ['collections', -60, null],
         ['index', -30, null]
-    ])('goes from %s by %i to %s', (current, dx, expected) => expect(tabAfter(tabs, current, dx)).toBe(expected));
+    ])('goes from %s by %i to %s', (current, dx, expected) => expect(tabAfter(tabs, current, dx, false)).toBe(expected));
+    it('goes the other way in languages that are written from right to left', () => {
+        expect(tabAfter(tabs, 'index', 60, true)).toBe('favourites');
+        expect(tabAfter(tabs, 'index', -60, true)).toBeNull();
+    });
+    it('waits until nothing needs the touches any more', () => {
+        const [first, second] = [pauseSwipes(), pauseSwipes()];
+        first();
+        first();
+        expect(canSwipe()).toBe(false);
+        second();
+        expect(canSwipe()).toBe(true);
+    });
     it.each([
         [20, 3, 1, true],
         [-20, 3, 1, true],

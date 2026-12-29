@@ -3,15 +3,18 @@ import { Icon } from './Icon';
 import { instrumentNames } from './InstrumentField';
 import type { Piece } from './library';
 import { openPiece } from './PieceList';
+import { useSideScroll } from './sideScroll';
 import { makeStyles, useColours } from './theme';
 
 /** A row of cards to swipe through. */
 export function RecentlyPlayed({ pieces }: { pieces: Piece[] }) {
     const styles = useStyles();
     const colours = useColours();
+    const sideScroll = useSideScroll();
     return (
         <FlatList
             horizontal
+            {...sideScroll}
             data={pieces}
             keyExtractor={piece => piece.id}
             keyboardShouldPersistTaps="handled"

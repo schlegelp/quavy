@@ -1,5 +1,5 @@
 import { type ReactNode, useRef, useState } from 'react';
-import { PanResponder, View, type ViewStyle } from 'react-native';
+import { I18nManager, PanResponder, View, type ViewStyle } from 'react-native';
 import { canSwipe, isSideways, tabAfter } from './swipes';
 
 interface Props {
@@ -21,7 +21,7 @@ export function SwipeTabs({ style, children, ...props }: Props) {
             onMoveShouldSetPanResponder: (_, movement) => canSwipe() && isSideways(movement),
             onPanResponderGrant: () => void (isDone = false),
             onPanResponderMove: (_, { dx }) => {
-                const tab = isDone ? null : tabAfter(now.tabs, now.current, dx);
+                const tab = isDone ? null : tabAfter(now.tabs, now.current, dx, I18nManager.isRTL);
                 if (!tab) return;
                 isDone = true;
                 now.onChange(tab);

@@ -13,19 +13,20 @@ interface Movement {
 
 export const isSideways = ({ dx, dy, numberActiveTouches }: Movement) => numberActiveTouches === 1 && Math.abs(dx) > MIN_START && Math.abs(dx) > 2 * Math.abs(dy);
 
-/** The tab that a swipe leads to, or null. A finger that moves to the left brings in what is on the right. */
-export function tabAfter(tabs: readonly string[], current: string, dx: number): string | null {
+/** The tab that a swipe leads to, or null. A finger that moves to the left brings in what is on the right. In some languages, the first tab is on the right. */
+export function tabAfter(tabs: readonly string[], current: string, dx: number, isRightToLeft: boolean): string | null {
     if (Math.abs(dx) < MIN_SWIPE) return null;
-    return tabs[tabs.indexOf(current) + (dx < 0 ? 1 : -1)] ?? null;
+    return tabs[tabs.indexOf(current) + (dx < 0 !== isRightToLeft ? 1 : -1)] ?? null;
 }
 
-/** How many dialogs and menus are open. */
-let overlays = 0;
+/** What needs the touches for itself at the moment, such as an open menu. */
+const pauses = new Set<object>();
 
 /** Until the function that it returns is called. */
 export function pauseSwipes() {
-    overlays++;
-    return () => void overlays--;
+    const pause = {};
+    pauses.add(pause);
+    return () => void pauses.delete(pause);
 }
 
-export const canSwipe = () => overlays === 0;
+export const canSwipe = () => pauses.size === 0;
