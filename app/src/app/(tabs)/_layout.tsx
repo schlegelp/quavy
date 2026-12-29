@@ -20,7 +20,7 @@ export default function TabsLayout() {
             screenOptions={{
                 animation: 'shift',
                 headerStyle: { backgroundColor: colours.panel },
-                headerTitleStyle: { color: colours.text },
+                headerTitle: ({ children }) => <HomeTitle>{children}</HomeTitle>,
                 headerTitleAlign: 'left',
                 sceneStyle: { backgroundColor: colours.paper },
                 tabBarStyle: { backgroundColor: colours.panel, borderTopColor: colours.line },
@@ -32,7 +32,6 @@ export default function TabsLayout() {
                 name="index"
                 options={{
                     title: 'Quavy',
-                    headerTitle: () => <HomeTitle />,
                     tabBarLabel: 'Library',
                     tabBarIcon: ({ color }) => <Icon name="library" colour={color} />,
                     headerRight: () => (

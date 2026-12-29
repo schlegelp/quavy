@@ -8,8 +8,8 @@ const HEIGHT = Platform.OS === 'ios' ? 56 : 66;
 const WIDTH = HEIGHT * 0.54;
 const LINE = 28;
 
-/** The name of the app next to its mark, which sticks out over the lower edge of the header. */
-export function HomeTitle() {
+/** The title of a tab next to the mark of the app, which sticks out over the lower edge of the header. */
+export function HomeTitle({ children }: { children: string }) {
     const colours = useColours();
     const isDark = useLook().shown === 'dark';
     return (
@@ -22,7 +22,7 @@ export function HomeTitle() {
                 style={{ position: 'absolute', left: 0, top: Platform.OS === 'ios' ? -4 : -9, width: WIDTH, height: HEIGHT }}
             />
             <Text accessibilityRole="header" numberOfLines={1} style={{ fontSize: 22, lineHeight: LINE, fontWeight: '600', color: colours.text }}>
-                Quavy
+                {children}
             </Text>
         </View>
     );
