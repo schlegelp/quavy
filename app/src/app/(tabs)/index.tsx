@@ -82,7 +82,8 @@ export default function Library() {
                             {recent.length > 0 && (
                                 <>
                                     <Text style={styles.heading}>Recently played</Text>
-                                    <RecentlyPlayed pieces={recent} />
+                                    {/* For another instrument, it starts from the beginning. */}
+                                    <RecentlyPlayed key={instrument ?? 'all'} pieces={recent} />
                                 </>
                             )}
                             <View style={styles.sorted}>

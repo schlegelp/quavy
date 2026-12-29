@@ -2,7 +2,7 @@ import type { Instrument } from '@quavy/score-view/messages';
 import { ScrollView } from 'react-native';
 import { Chip } from './Chip';
 import { instrumentNames } from './InstrumentField';
-import { useSideScroll } from './sideScroll';
+import { useSideScroll } from './touches';
 
 interface Props {
     /** The instruments to choose from. */

@@ -3,8 +3,8 @@ import { Icon } from './Icon';
 import { instrumentNames } from './InstrumentField';
 import type { Piece } from './library';
 import { openPiece } from './PieceList';
-import { useSideScroll } from './sideScroll';
 import { makeStyles, useColours } from './theme';
+import { useSideScroll } from './touches';
 
 /** A row of cards to swipe through. */
 export function RecentlyPlayed({ pieces }: { pieces: Piece[] }) {
