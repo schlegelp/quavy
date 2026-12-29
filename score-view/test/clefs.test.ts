@@ -2,6 +2,7 @@ import * as alphaTab from '@coderline/alphatab';
 import { describe, expect, it } from 'vitest';
 import { beatAfter } from '../src/clef-drawing';
 import { addClefChanges } from '../src/clefs';
+import '../src/drawing';
 import { unfold } from '../src/unfold';
 import { load, scoreOf } from './scores';
 
@@ -56,17 +57,18 @@ describe('clefs within a bar', () => {
     });
 });
 
-/** alphaTab doesn't promise to keep these. Without them, clefs within a bar would be missing or the score would not be drawn. */
+/** alphaTab doesn't promise to keep these. Without them, clefs within a bar would be missing, rests would cover notes, or the score would not be drawn. */
 it('finds what it needs in the drawing code of alphaTab', () => {
     const { defaultRenderers } = alphaTab.Environment as unknown as { defaultRenderers: { staffId: string; create: (...given: unknown[]) => any }[] };
     const factory = defaultRenderers.find(f => f.staffId === 'score')!;
     const { bars } = read(first + half('G', 3) + treble + half('D', 5), half('C', 5) + half('C', 5));
     const renderer = factory.create({ settings: new alphaTab.Settings() }, bars[0]);
     const base = Object.getPrototypeOf(renderer);
-    for (const name of ['completeBeamingHelper', 'addBeatGlyph', 'createLinePreBeatGlyphs', 'buildLineHeaderKey', 'getScoreY']) expect(typeof base[name], name).toBe('function');
+    for (const name of ['completeBeamingHelper', 'addBeatGlyph', 'createLinePreBeatGlyphs', 'buildLineHeaderKey', 'getScoreY', 'emitBeatSkyline', 'insertSkylineTop', 'insertSkylineBottom']) expect(typeof base[name], name).toBe('function');
     // Here, this bar has changes and the next one compares itself with it.
     for (const name of ['completeBeamingHelper', 'addBeatGlyph']) expect(Object.hasOwn(renderer, name), name).toBe(true);
     expect(Object.hasOwn(factory.create({ settings: new alphaTab.Settings() }, bars[1]), 'createLinePreBeatGlyphs')).toBe(true);
+    for (const name of ['reserveBeatSlot', 'applyRestCollisionOffset']) expect(typeof Object.getPrototypeOf(renderer.collisionHelper)[name], name).toBe('function');
     const helper = Object.getPrototypeOf(renderer.accidentalHelper);
     for (const name of ['getNoteSteps', 'getMinSteps', 'getMaxSteps']) expect(typeof helper[name], name).toBe('function');
 });

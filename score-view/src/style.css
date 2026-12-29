@@ -14,6 +14,8 @@ body {
 .player #stage { touch-action: none; }
 #score { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 #score.ribbon { will-change: transform; }
+/* Lines are moved apart. In a short piece, they then reach below the space that alphaTab planned for them. */
+#score.lines .at-surface { overflow: visible !important; }
 #cursor {
   position: absolute; top: 0; left: 0; width: 3px; border-radius: 2px;
   background: var(--accent); opacity: .55; will-change: transform; pointer-events: none;

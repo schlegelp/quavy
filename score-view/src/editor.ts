@@ -513,7 +513,9 @@ function wordLines(of: StaffPlace): Box[][] {
     return lines;
 }
 
-const wordNear = (x: number, y: number) => closest(textBoxes(isLyric).filter(b => x > b.x - 4 && x < b.x + b.w + 4 && y > b.y - 2 && y < b.y + b.h + 2), b => Math.abs(middleOf(b) - x));
+const boxesNear = (boxes: Box[], x: number, y: number) => boxes.filter(b => x > b.x - 4 && x < b.x + b.w + 4 && y > b.y - 2 && y < b.y + b.h + 2);
+const isNear = (boxes: Box[], x: number, y: number) => boxesNear(boxes, x, y).length > 0;
+const wordNear = (x: number, y: number) => closest(boxesNear(textBoxes(isLyric), x, y), b => Math.abs(middleOf(b) - x));
 
 // ------------------------------------------------------- Notes on the screen
 
@@ -529,10 +531,19 @@ api.postRenderFinished.on(() => {
     fitSheet();
 });
 
+/** Where the signs for rests were drawn. */
+function restSigns(): { x: number; y: number }[] {
+    return [...scoreEl.querySelectorAll('g > text')].flatMap(el => {
+        const place = /^[\uE4E3-\uE4ED]$/.test(el.textContent ?? '') && /translate\(([-\d.]+)[ ,]+([-\d.]+)/.exec(el.parentElement!.getAttribute('transform') ?? '');
+        return place ? [{ x: Number(place[1]), y: Number(place[2]) }] : [];
+    });
+}
+
 /** Finds where alphaTab drew each of our notes, by staff, time and pitch. */
 function matchNotes(systems: alphaTab.rendering.StaffSystemBounds[]): typeof drawn {
     const beats = systems.flatMap(s => s.bars).flatMap(b => b.bars).flatMap(b => b.beats);
     const used = new Set<unknown>();
+    const rests = restSigns();
     return notes.flatMap(note => {
         const nearby = beats
             .map(bounds => ({ bounds, beat: bounds.beat, staff: bounds.beat.voice.bar.staff }))
@@ -546,8 +557,11 @@ function matchNotes(systems: alphaTab.rendering.StaffSystemBounds[]): typeof dra
                 if (!beat.isRest || beat.isEmpty || used.has(beat)) continue;
                 used.add(beat);
                 const { x, y, w, h } = bounds.visualBounds;
-                // The box of a rest is as tall as the staff.
-                return [{ place: note, x: Math.min(x, bounds.onNotesX - 6), y: y + h * 0.2, w: Math.max(w, 16), h: h * 0.6 }];
+                // alphaTab only tells where the staff is. A rest can stand above or below it.
+                const middle = y + h / 2;
+                const own = closest(rests.filter(r => !used.has(r) && Math.abs(r.x - bounds.onNotesX) < 12 && Math.abs(r.y - middle) < h * 1.2), r => Math.abs(r.y - middle));
+                if (own) used.add(own);
+                return [{ place: note, x: Math.min(x, bounds.onNotesX - 6), y: (own?.y ?? middle) - h * 0.3, w: Math.max(w, 16), h: h * 0.6 }];
             }
             // Two equal notes at the same time are drawn as one.
             const same = bounds.notes?.filter(n => n.note.realValue === note.midi) ?? [];
@@ -610,7 +624,10 @@ stage.addEventListener('click', e => {
     const near = drawn.filter(d => Math.abs(d.x + d.w / 2 - x) < 24).map(d => d.y);
     // Above the staff, and above any high notes there.
     const isAbove = y < Math.min(staffTop, ...near) - 8;
-    if (isAbove && mode !== 'names') showMode('names');
+    const isName = isNear(textBoxes(text => names.some(n => nameText(n.name) === text)), x, y);
+    // An empty place only counts while names are corrected. Otherwise a tap there would come as a surprise.
+    if (isName && mode !== 'names') showMode('names');
+    else if (mode === 'names' && !isAbove && !isName) showMode('notes');
     else if (mode !== 'words' && wordNear(x, y)) showMode('words');
     if (mode === 'names') selectTime(timeNear(x, columns));
     else if (mode === 'words') selectWord(x, y);

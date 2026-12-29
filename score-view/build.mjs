@@ -21,7 +21,7 @@ const alphaTabGlobal = {
     }
 };
 const main = await build({ ...options, entryPoints: [join(here, 'src/main.ts')], plugins: [alphaTabGlobal] });
-const clefs = await build({ ...options, entryPoints: [join(here, 'src/clef-drawing.ts')], plugins: [alphaTabGlobal] });
+const drawing = await build({ ...options, entryPoints: [join(here, 'src/drawing.ts')], plugins: [alphaTabGlobal] });
 
 // The app hands over the page as one text. A single letter that is not in ASCII would double its size in memory, and take longer.
 const isOther = /[^\x00-\x7f]/g;
@@ -33,7 +33,7 @@ const inline = script =>
 const base64 = async path => (await readFile(path)).toString('base64');
 const parts = {
     STYLE: await readFile(join(here, 'src/style.css'), 'utf8'),
-    ALPHATAB: inline(`${await readFile(join(alphaTab, 'alphaTab.min.js'), 'utf8')}\n${clefs.outputFiles[0].text}`),
+    ALPHATAB: inline(`${await readFile(join(alphaTab, 'alphaTab.min.js'), 'utf8')}\n${drawing.outputFiles[0].text}`),
     ...Object.fromEntries(await Promise.all(['piano', 'nylon', 'steel', 'ukulele'].map(async name => [name.toUpperCase(), await base64(join(here, `sounds/${name}.sf3`))]))),
     SOUNDFONT: await base64(join(alphaTab, 'soundfont/sonivox.sf3')),
     FONT: await base64(join(alphaTab, 'font/Bravura.woff2')),

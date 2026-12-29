@@ -1,40 +1,12 @@
 /**
  * Draws clefs that change within a bar, which alphaTab can't do by itself.
- * The build puts this behind alphaTab's own script, because that script also
- * runs in the thread that draws the score.
+ * See drawing.ts for how it gets there.
  */
 import * as alphaTab from '@coderline/alphatab';
 import type { ClefChange, DrawnClef } from './clefs';
+import type { Canvas, Renderer } from './drawing';
 
 type Beat = alphaTab.model.Beat;
-type Note = alphaTab.model.Note;
-
-/** The parts of alphaTab's drawing code that are used here. They are not in its documentation, so check them after an update. */
-interface Renderer {
-    bar: alphaTab.model.Bar;
-    smuflMetrics: { oneStaffSpace: number; glyphWidths: Map<number, number>; glyphTop: Map<number, number>; glyphBottom: Map<number, number> };
-    resources: alphaTab.RenderingResources;
-    accidentalHelper: { getNoteSteps(note: Note): number; getMinSteps(beat: Beat): number; getMaxSteps(beat: Beat): number };
-    getScoreY(steps: number): number;
-    addBeatGlyph(glyph: { beat: Beat; preNotes: PreNotes }): void;
-    completeBeamingHelper(helper: { beats: Beat[] }): void;
-    createLinePreBeatGlyphs(): void;
-    /** Bars with the same key share the layout of what stands before their notes. */
-    buildLineHeaderKey(key: unknown): void;
-}
-interface PreNotes {
-    beginPlacement(): void;
-    placeNormal(glyph: SmallClef): void;
-    placeSpacing(width: number): void;
-}
-interface Canvas {
-    color: unknown;
-    fillMusicFontSymbol(x: number, y: number, scale: number, symbol: number, center: boolean): void;
-}
-interface Factory {
-    staffId: string;
-    create(renderer: unknown, bar: alphaTab.model.Bar): Renderer;
-}
 
 /** By alphaTab's number of the clef: where its line is, counted in half spaces from the top line, and its signs in the music font from "15ma" to "15mb". */
 const clefs = [
@@ -123,7 +95,7 @@ function withClef<T>(bar: alphaTab.model.Bar, { clef, ottava }: DrawnClef, actio
 }
 
 /** A bar begins with a clef if it differs from the last one in the bar before, not from its first one. */
-function compareWithLastClef(renderer: Renderer) {
+export function compareWithLastClef(renderer: Renderer) {
     const before = renderer.bar.previousBar;
     // A clef without notes after it is not drawn in its bar.
     const last = before && changesIn(before).findLast(c => beatAfter(before, c.at));
@@ -133,7 +105,7 @@ function compareWithLastClef(renderer: Renderer) {
     renderer.buildLineHeaderKey = key => withClef(before, last, () => buildLineHeaderKey.call(renderer, key));
 }
 
-function drawChanges(renderer: Renderer) {
+export function drawChanges(renderer: Renderer) {
     const { bar, accidentalHelper: helper } = renderer;
     const changes = changesIn(bar);
     if (!changes.length) return;
@@ -166,18 +138,5 @@ function drawChanges(renderer: Renderer) {
             };
         }
         addBeatGlyph.call(renderer, glyph);
-    };
-}
-
-/** alphaTab's script also runs in the thread that makes the sound, where nothing is drawn. */
-const factories = (alphaTab?.Environment as unknown as { defaultRenderers?: Factory[] } | undefined)?.defaultRenderers;
-const factory = factories?.find(f => f.staffId === 'score');
-if (factory) {
-    const { create } = factory;
-    factory.create = (...given) => {
-        const renderer = create.apply(factory, given);
-        compareWithLastClef(renderer);
-        drawChanges(renderer);
-        return renderer;
     };
 }

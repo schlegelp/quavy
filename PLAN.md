@@ -254,7 +254,7 @@ The engine reads names such as "Bbm", "D/F#" and "N.C." above the music, finds t
 - **How often this is right:** on ten photographed pages with 117 names, 115 were found, and all of those were read correctly. The two others are on a page with a coda beside the last bars, where part of the staff was not recognised. In 97% of the beats the right chord is in force, and all 32 changes within a bar are on the right beat. The sizes and limits were chosen with these pages, so other books may do worse. On 20 pages without chords, no name was added.
 - **Other kinds of names:** the ten pages have mostly simple ones. 69 kinds of names, printed in five fonts, were understood in 98% of the cases, but this was clean print and not a photo. The sign "ø" is not known to the model.
 - **Cost:** about 3 seconds per page on a virtual Pixel, and less if there are no names. No more memory than before.
-- **Correcting:** "Chords" on the correction screen, or a tap above the staff. A name can be changed, removed, added, or moved to another beat, next to the photo. This also works for pieces without any names, so older scans can get theirs by hand.
+- **Correcting:** "Chords" on the correction screen, or a tap on a name. A tap on a note goes back to the notes. A name can be changed, removed, added, or moved to another beat, next to the photo. This also works for pieces without any names, so older scans can get theirs by hand.
 - **Not yet:** adding names to older scans automatically (they have to be read again), and names between two staves.
 
 ### Lyrics: status on 26 December 2026
