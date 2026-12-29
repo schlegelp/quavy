@@ -127,6 +127,18 @@ describe('library', () => {
         ['Traditional', 'Traditional'],
         ['Traditional, arr. Ann Smith', 'Traditional'],
         ['Trad.', 'Trad'],
+        ['(Traditional)', 'Traditional'],
+        ['J. S. Bach – arr. Segovia', 'Bach'],
+        ['J. S. Bach †1750', 'Bach'],
+        ['John Dowland ca. 1600', 'Dowland'],
+        ['Min-Sung Kim', 'Kim'],
+        ['Ann Smith, sung by Bo Jones', 'Smith'],
+        ['Dieterich Buxtehude BuxWV 149', 'Buxtehude'],
+        ['Maroon 5', 'Maroon'],
+        ['Johann Strauss (Sohn)', 'Strauss'],
+        ['Johann Strauss jun.', 'Strauss'],
+        ['Ann Smith - Bo Jones', 'Smith'],
+        ['Camille Saint-Saëns', 'Saint-Saëns'],
         ['久石譲', '久石譲'],
         [' ', '']
     ])('sorts %s under %s', (composer, surname) => expect(sorting.surnameOf(composer)).toBe(surname));

@@ -16,7 +16,7 @@ const COMPOSING =
 const OTHER =
     "words|lyrics?|lyricist|texte?|worte|paroles?|poem|gedicht|testo|letra|arr|arr[’']d|arranged|arrangement|arranger|arrangeur|bearb|bearbeitet|bearbeitung|arrangiert|satz|chorsatz|fingersatz|" +
     "transcribed|transcription|transkription|trans[’']?d|orchestrated|orchestration|übertragen|übertragung|adapted|edited|editor|ed\\.|edition|hrsg|herausgegeben|herausgeber|revised|revidiert|" +
-    'translated|translation|version|copyright|published|publisher|typeset|engraved|recorded|performed|played|sung|made famous|famous|inspired|fingered|fingering|harmoni[sz]ed|simplified';
+    'translated|translation|version|copyright|published|publisher|typeset|engraved|recorded|performed|played|sung(?=\\s+by)|made famous|famous|inspired|fingered|fingering|harmoni[sz]ed|simplified';
 /** Common words at the edges of a page that look like a name when they have a capital letter. */
 const COMMON = new Set(
     (
@@ -171,7 +171,8 @@ function creditsIn(text: string): Credit[] {
 export function composersOf(text: string): string {
     const credits = creditsIn(text).filter(credit => credit.names);
     const names = (credits.find(credit => credit.composes) ?? credits[0])?.names ?? beforeOthers(text.replace(BY, ''));
-    return trimmed(withoutNumbers(names || text));
+    // All of it can be in brackets.
+    return trimmed(withoutNumbers(names || text)) || trimmed(text.replace(/[()[\]]/g, ' '));
 }
 
 /** Leaves out what follows the names, such as "arranged for two pianos". */
