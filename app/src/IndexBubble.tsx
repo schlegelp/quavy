@@ -68,10 +68,18 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
         now.timer = setTimeout(() => setShown(false), 1000);
     };
 
+    const setContentHeight = (height: number) => {
+        const end = Math.max(0, height - now.height);
+        if (end === now.end) return;
+        now.end = end;
+        // The heights of new rows were guessed. The list stays where the finger wants it.
+        if (now.finger) onDrag(now.part * end);
+    };
+
     useImperativeHandle(ref, () => ({
         onScroll({ contentOffset, contentSize, layoutMeasurement: { height } }) {
             now.height = height;
-            now.end = Math.max(0, contentSize.height - height);
+            setContentHeight(contentSize.height);
             // The bubble stays under the finger.
             if (now.finger) return;
             const part = now.end && between(0, contentOffset.y / now.end, 1);
@@ -84,13 +92,7 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
             setShown(true);
             hideSoon();
         },
-        onContentHeight(height) {
-            const end = Math.max(0, height - now.height);
-            if (!now.finger || end === now.end) return;
-            // The heights of new rows were guessed. The list stays where the finger wants it.
-            now.end = end;
-            onDrag(now.part * end);
-        }
+        onContentHeight: setContentHeight
     }));
 
     const drop = () => {
@@ -104,6 +106,8 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
             onResponderTerminationRequest={() => false}
             onResponderGrant={({ nativeEvent }) => {
                 clearTimeout(now.timer);
+                // It may have begun to fade.
+                setShown(true);
                 now.finger = { id: nativeEvent.identifier, start: nativeEvent.pageY, grip: null };
                 // The list may still be gliding.
                 onDrag(now.part * now.end);
@@ -114,8 +118,9 @@ export function IndexBubble({ ref, top, groupAt, onDrag }: Props) {
                 const at = nativeEvent.touches.find(touch => touch.identifier === finger?.id)?.pageY;
                 if (!finger || at === undefined || !room()) return;
                 if (finger.grip === null) {
-                    if (Math.abs(at - finger.start) < MIN_MOVE) return;
-                    finger.grip = now.y - at;
+                    const moved = at - finger.start;
+                    if (Math.abs(moved) < MIN_MOVE) return;
+                    finger.grip = now.y - finger.start - Math.sign(moved) * MIN_MOVE;
                     setDragged(true);
                 }
                 const part = between(0, (finger.grip + at - first) / room(), 1);

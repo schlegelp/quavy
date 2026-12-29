@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { memo, type ReactElement, type Ref, useImperativeHandle, useRef, useState } from 'react';
-import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ADD_BUTTON_SPACE } from './AddMenu';
 import { attempt } from './dialogs';
 import { Icon } from './Icon';
@@ -65,31 +65,18 @@ export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header,
     const styles = useStyles();
     const [menu, setMenu] = useState<OpenMenu | null>(null);
     const list = useRef<FlatList<ListRow>>(null);
-    // After a jump, rows above the screen are drawn that had a guessed height. What is on the screen has to stay in place then.
-    const [hasJumped, setJumped] = useState(false);
-    useImperativeHandle(
-        ref,
-        () => ({
-            scrollToTop() {
-                setJumped(false);
-                list.current?.scrollToOffset({ offset: 0, animated: false });
-            }
-        }),
-        []
-    );
+    useImperativeHandle(ref, () => ({ scrollToTop: () => list.current?.scrollToOffset({ offset: 0, animated: false }) }), []);
     const bubble = useRef<BubbleHandle>(null);
     const rows = rowsOf(groups ?? [{ name: '', pieces }]);
     // The list itself only knows where rows were when it last drew them, which is wrong once they are in another order.
     const [places] = useState(createPlaces<ListRow>);
     const headerHeight = useRef(0);
-    const { width, fontScale } = useWindowDimensions();
-    const [measuredFor, setMeasuredFor] = useState({ width, fontScale });
-    if (measuredFor.width !== width || measuredFor.fontScale !== fontScale) {
-        setMeasuredFor({ width, fontScale });
-        places.forget();
-    }
     const setPlaces = () => places.set(rows, top + (header ? headerHeight.current : 0));
     setPlaces();
+    // Rows above the screen can turn out higher or lower than guessed. What is on the screen has to stay in place then,
+    // but not when the rows themselves change: the list would follow a piece to its place in another order.
+    const order = rows.map(row => row.key).join();
+    const [heldOrder, setHeldOrder] = useState<string | null>(null);
     return (
         <>
             <FlatList
@@ -97,12 +84,11 @@ export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header,
                 contentContainerStyle={{ paddingTop: top, paddingBottom: ADD_BUTTON_SPACE }}
                 onScroll={event => {
                     bubble.current?.onScroll(event.nativeEvent);
-                    // There, new pieces should come into view.
-                    if (event.nativeEvent.contentOffset.y <= 0) setJumped(false);
+                    setHeldOrder(event.nativeEvent.contentOffset.y > 0 ? order : null);
                     onScroll?.(event);
                 }}
                 onContentSizeChange={(_, height) => bubble.current?.onContentHeight(height)}
-                maintainVisibleContentPosition={groups && hasJumped ? { minIndexForVisible: 0 } : undefined}
+                maintainVisibleContentPosition={heldOrder === order ? { minIndexForVisible: 0 } : undefined}
                 scrollEventThrottle={16}
                 data={rows}
                 keyExtractor={row => row.key}
@@ -122,7 +108,7 @@ export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header,
                 ListFooterComponent={footer}
                 ListEmptyComponent={<Text style={texts.empty}>{empty}</Text>}
                 renderItem={({ item: { key, group, piece }, index }) => (
-                    <View onLayout={({ nativeEvent }) => places.measured(key, nativeEvent.layout.height)}>
+                    <View onLayout={({ nativeEvent }) => places.measured(key, nativeEvent.layout)}>
                         {piece ? <Row piece={piece} number={isNumbered ? index + 1 : undefined} onMenu={setMenu} /> : <Text accessibilityRole="header" style={styles.group}>{group}</Text>}
                     </View>
                 )}
@@ -132,10 +118,7 @@ export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header,
                     ref={bubble}
                     top={top}
                     groupAt={y => places.rowAt(y)?.group ?? ''}
-                    onDrag={y => {
-                        setJumped(true);
-                        list.current?.scrollToOffset({ offset: y, animated: false });
-                    }}
+                    onDrag={y => list.current?.scrollToOffset({ offset: y, animated: false })}
                 />
             )}
             {menu && <PieceMenu {...menu} onClose={() => setMenu(null)} />}

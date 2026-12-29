@@ -12,6 +12,8 @@ export function createPlaces<Row extends PlacedRow>() {
     const heights = new Map<string, number>();
     /** A guess stays as it is. With each change, everything below the rows that were never seen would move. */
     const guesses = new Map<string, number>();
+    /** On a screen with another width, titles have another number of lines. */
+    let measuredWidth = 0;
     let rows: readonly Row[] = [];
     let start = 0;
     /** Where each row starts, and the end of the last one. Null if something has changed. */
@@ -44,13 +46,12 @@ export function createPlaces<Row extends PlacedRow>() {
             start = nextStart;
             tops = null;
         },
-        /** For when the screen or the text gets another size. */
-        forget() {
-            heights.clear();
-            guesses.clear();
-            tops = null;
-        },
-        measured(key: string, height: number) {
+        measured(key: string, { width, height }: { width: number; height: number }) {
+            if (width !== measuredWidth) {
+                heights.clear();
+                guesses.clear();
+                measuredWidth = width;
+            }
             if (heights.get(key) === height) return;
             heights.set(key, height);
             tops = null;
