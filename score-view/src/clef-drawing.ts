@@ -4,7 +4,7 @@
  */
 import * as alphaTab from '@coderline/alphatab';
 import type { ClefChange, DrawnClef } from './clefs';
-import type { Canvas, Renderer } from './drawing';
+import type { Beams, Canvas, Renderer } from './drawing';
 import { sentChanges } from './send-changes';
 
 type Beat = alphaTab.model.Beat;
@@ -19,6 +19,8 @@ const clefs = [
 ];
 /** A clef within a bar is printed smaller than one at the start. */
 const SIZE = 0.75;
+/** The middle line, counted in the same way. */
+const MIDDLE = 4;
 
 /** Where a clef puts a note, compared with another clef. Positive is lower on the staff. alphaTab numbers the octaves from "15ma" (0) to "15mb" (4). */
 const stepsBetween = (from: DrawnClef, to: DrawnClef) => clefs[to.clef].steps - clefs[from.clef].steps - 7 * (to.clefOttava - from.clefOttava);
@@ -102,6 +104,12 @@ export function compareWithLastClef(renderer: Renderer) {
     renderer.buildLineHeaderKey = key => withClef(before, last, () => buildLineHeaderKey.call(renderer, key));
 }
 
+/** alphaTab makes room for the notes with the highest and lowest pitch. With two clefs, others can stand higher or lower on the staff. */
+function chooseByPlace(beams: Beams, placeOf: (note: alphaTab.model.Note) => number) {
+    const notes = beams.beats.flatMap(b => b.notes).sort((a, b) => placeOf(a) - placeOf(b));
+    if (notes.length) [beams.highestNoteInHelper, beams.lowestNoteInHelper] = [notes[0], notes.at(-1)!];
+}
+
 export function drawChanges(renderer: Renderer) {
     const { bar, accidentalHelper: helper } = renderer;
     const changes = changesIn(bar);
@@ -118,7 +126,19 @@ export function drawChanges(renderer: Renderer) {
 
     const { completeBeamingHelper, addBeatGlyph } = renderer;
     // The direction of the stems depends on the clef of the bar.
-    renderer.completeBeamingHelper = beams => withClef(bar, beams.beats.length ? clefAt(beams.beats[0]) : atStart, () => completeBeamingHelper.call(renderer, beams));
+    renderer.completeBeamingHelper = beams => {
+        const own = beams.beats.length ? clefAt(beams.beats[0]) : atStart;
+        const isMixed = beams.beats.some(beat => clefAt(beat) !== own);
+        // Close enough for comparing: seven steps are twelve semitones.
+        const place = (note: alphaTab.model.Note) => clefs[atStart.clef].steps + 7 + lower(note.beat) - (note.displayValue * 7) / 12;
+        if (isMixed) chooseByPlace(beams, place);
+        withClef(bar, own, () => completeBeamingHelper.call(renderer, beams));
+        const { highestNoteInHelper: highest, lowestNoteInHelper: lowest } = beams;
+        // alphaTab chose the direction as if all these notes had the first clef.
+        if (!isMixed || !highest || !lowest || bar.isMultiVoice || beams.preferredBeamDirection !== null || highest.beat.graceType !== alphaTab.model.GraceType.None) return;
+        const isUp = (place(highest) + place(lowest)) / 2 > MIDDLE;
+        beams.beamDirection = isUp !== beams.invertBeamDirection ? 0 : 1;
+    };
 
     const drawn = new Map(changes.map(c => [beatAfter(bar, c.at), c]));
     renderer.addBeatGlyph = glyph => {

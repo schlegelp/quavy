@@ -30,10 +30,20 @@ export interface Renderer {
     insertSkylineBottom(left: number, right: number, height: number): void;
     getScoreY(steps: number): number;
     addBeatGlyph(glyph: { beat: Beat; preNotes: PreNotes }): void;
-    completeBeamingHelper(helper: { beats: Beat[] }): void;
+    completeBeamingHelper(beams: Beams): void;
     createLinePreBeatGlyphs(): void;
     /** Bars with the same key share the layout of what stands before their notes. */
     buildLineHeaderKey(key: unknown): void;
+}
+/** Notes that are joined by beams, or a single one. */
+export interface Beams {
+    beats: Beat[];
+    highestNoteInHelper: Note | null;
+    lowestNoteInHelper: Note | null;
+    preferredBeamDirection: unknown;
+    invertBeamDirection: boolean;
+    /** 0 is up and 1 is down. */
+    beamDirection: number;
 }
 interface PreNotes {
     beginPlacement(): void;

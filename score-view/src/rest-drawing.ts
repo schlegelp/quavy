@@ -35,20 +35,30 @@ export function moveRests(renderer: Renderer) {
     const { bar, collisionHelper: helper, emitBeatSkyline } = renderer;
     if (!bar.isMultiVoice) return;
     const notes = new Map<number, Room[]>();
+    /** The rests of the upper voice. */
+    const upper = new Map<number, Room & { duration: number }>();
     const moved = new Map<number, Room>();
-    const { reserveBeatSlot, applyRestCollisionOffset } = helper;
+    const { reserveBeatSlot } = helper;
     helper.reserveBeatSlot = (beat, top, bottom) => {
         if (!beat.isRest) notes.set(beat.displayStart, [...(notes.get(beat.displayStart) ?? []), { top, bottom }]);
         reserveBeatSlot.call(helper, beat, top, bottom);
     };
+    // Instead of alphaTab's own rules. It begins with the upper voice.
     helper.applyRestCollisionOffset = (beat, y, step) => {
         // Hidden rests, which only carry the names of chords, need no room.
         if (beat.style) return 0;
-        const offset = restOffset(beat.duration, beat.voice.index === 0, y, step, notes.get(beat.displayStart) ?? []);
-        if (!offset) return applyRestCollisionOffset.call(helper, beat, y, step);
+        const isUpper = beat.voice.index === 0;
+        const others = [...(notes.get(beat.displayStart) ?? [])];
+        const above = upper.get(beat.displayStart);
+        // Two equal rests are drawn as one.
+        if (!isUpper && above && above.duration !== beat.playbackDuration) others.push(above);
+        const offset = restOffset(beat.duration, isUpper, y, step, others);
         const room = roomOf(beat.duration, y + offset, step);
-        moved.set(beat.id, room);
-        reserveBeatSlot.call(helper, beat, room.top, room.bottom);
+        if (isUpper) upper.set(beat.displayStart, { ...room, duration: beat.playbackDuration });
+        if (offset) {
+            moved.set(beat.id, room);
+            reserveBeatSlot.call(helper, beat, room.top, room.bottom);
+        }
         return offset;
     };
     // Names of chords and other things outside the staff stay clear of it.

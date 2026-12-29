@@ -530,10 +530,11 @@ api.postRenderFinished.on(() => {
     fitSheet();
 });
 
-/** Where the signs for rests were drawn. */
+/** Where the signs for rests were drawn. Those that only carry the names of chords are transparent. */
 function restSigns(): { x: number; y: number }[] {
     return [...scoreEl.querySelectorAll('g > text')].flatMap(el => {
-        const place = /^[\uE4E3-\uE4ED]$/.test(el.textContent ?? '') && /translate\(([-\d.]+)[ ,]+([-\d.]+)/.exec(el.parentElement!.getAttribute('transform') ?? '');
+        const isShown = !/,\s*0\)$/.test(el.getAttribute('fill') ?? '');
+        const place = isShown && /^[\uE4E3-\uE4ED]$/.test(el.textContent ?? '') && /translate\(([-\d.]+)[ ,]+([-\d.]+)/.exec(el.parentElement!.getAttribute('transform') ?? '');
         return place ? [{ x: Number(place[1]), y: Number(place[2]) }] : [];
     });
 }
