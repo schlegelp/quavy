@@ -44,7 +44,7 @@ export function SwipeTabs({ style, children, ...props }: Props) {
 
     const { tabs, current, slide } = props;
     const index = tabs.indexOf(current);
-    // Not while another screen is open above the tabs.
+    // Only the tab that can be seen moves the position, and not while another screen is open above the tabs.
     const isFocused = useIsFocused();
     useLayoutEffect(() => {
         if (!isFocused) return;
