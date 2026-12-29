@@ -131,6 +131,9 @@ public:
     /** Reads the notes of a page, with the names of chords and the lyrics. */
     std::shared_ptr<const PageReading> readPage(const Page& page, const Progress& progress = {}, Trace* trace = nullptr, bool withText = true);
 
+    /** False if an error kept the names of chords or the lyrics from being read, such as too little memory. Another try may work. */
+    static bool isComplete(const PageReading& page);
+
     /** Joins the pages of one piece, in this order. Returns MusicXML, or an empty text when there are no staves. */
     static std::string join(const std::vector<std::shared_ptr<const PageReading>>& pages);
 

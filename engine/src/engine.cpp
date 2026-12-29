@@ -118,7 +118,10 @@ struct PageReading {
     std::vector<PrintedChord> chords;
     std::vector<Syllable> syllables;
     int rows = 0, staves = 0;
+    bool isComplete = true;
 };
+
+bool Engine::isComplete(const PageReading& page) { return page.isComplete; }
 
 std::shared_ptr<const PageReading> Engine::readPage(const Page& page, const Progress& progress, Trace* trace, bool withText) {
     auto result = std::make_shared<PageReading>();
@@ -136,6 +139,7 @@ std::shared_ptr<const PageReading> Engine::readPage(const Page& page, const Prog
             names = readChordNames(reader, page.image, systems);
         } catch (const std::exception&) {
             // The music can be read without them.
+            result->isComplete = false;
         }
         if (progress) progress(0);
         try {
@@ -146,6 +150,7 @@ std::shared_ptr<const PageReading> Engine::readPage(const Page& page, const Prog
                 result->syllables.push_back(std::move(s));
             }
         } catch (const std::exception&) {
+            result->isComplete = false;
         }
     }
     // For each staff in the order on the page, because the systems may be divided below.

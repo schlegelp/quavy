@@ -475,6 +475,48 @@ describe('reading pages while others are being photographed', () => {
         await settle();
         expect(order()).toEqual(['1 first']);
     });
+    it('reads a page after all if the user quickly changes something back', async () => {
+        reader.readAhead([one], false);
+        // The engine takes a moment to stop.
+        stop.mockImplementationOnce(() => {});
+        reader.readAhead([one], true);
+        reader.readAhead([one], false);
+        ahead[0].fail('Reading was stopped.');
+        await settle();
+        expect(ahead.map(a => a.strings)).toEqual([false, false]);
+    });
+    it('keeps the app awake between a piece and the pages of the next one', async () => {
+        await add('One');
+        reader.readAhead([one], false);
+        started[0].done();
+        await settle();
+        expect(ahead).toHaveLength(1);
+        expect(endWork).not.toHaveBeenCalled();
+        // The user comes back from the camera.
+        startWork.mockClear();
+        void reader.readWaiting();
+        expect(startWork).toHaveBeenCalledTimes(1);
+        ahead[0].done();
+        await settle();
+        expect(endWork).toHaveBeenCalledTimes(1);
+    });
+    it('stays awake while an older scan is searched for its speed mark', async () => {
+        const id = await add('Scan');
+        started[0].done();
+        await settle();
+        const { mark: _, ...scan } = find(id)!.scan!;
+        library.changePiece(id, { scan });
+        endWork.mockClear();
+        reader.readAhead([one], false);
+        void reader.readWaiting();
+        await settle();
+        expect(endWork).not.toHaveBeenCalled();
+        ahead[0].done();
+        await settle();
+        started[1].done();
+        await settle();
+        expect(endWork).toHaveBeenCalledTimes(1);
+    });
     it('goes on after a page that cannot be read, and not at all on phones with little memory', async () => {
         reader.readAhead([one, two], false);
         ahead[0].fail('This photo cannot be opened.');

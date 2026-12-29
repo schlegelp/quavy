@@ -78,6 +78,8 @@ const nextWaiting = () =>
  */
 export async function readWaiting(): Promise<void> {
     const isWaiting = !!nextWaiting();
+    // Android may have ended it in the background, and this is also called when the user comes back.
+    if (ahead) engine?.startWork();
     if (!engine || !(isWaiting || allPieces().some(isUnmarked))) return;
     // For the whole queue, because it cannot start after the user has left the app.
     // Android may have ended it since the queue began, so ask again each time.
@@ -91,7 +93,7 @@ export async function readWaiting(): Promise<void> {
             if (!old) break;
             // This needs no notification, and can wait if the user leaves the app.
             show(null);
-            engine.endWork();
+            endWorkUnlessAhead();
             if (!(await lookForMark(old))) break;
         }
     } catch (error) {
@@ -99,7 +101,7 @@ export async function readWaiting(): Promise<void> {
     } finally {
         isRunning = false;
         show(null);
-        engine.endWork();
+        endWorkUnlessAhead();
         void goOnAhead();
     }
 }
@@ -132,6 +134,17 @@ export const usePageStates = () => {
     return (photo: Photo, strings: boolean) => states.find(p => isSamePage(p, { photo, strings }))?.state;
 };
 
+/** The next page to read ahead, if this phone does that. */
+const nextAhead = () => (androidEngine?.canReadAhead() ? wanted.find(p => !isRead(p)) : undefined);
+
+/** Once ended, it could not start again while the user is in the camera. */
+function endWorkUnlessAhead() {
+    if (!ahead && !nextAhead()) engine?.endWork();
+}
+
+/** The page whose reading was stopped, because the user had changed something. */
+let givenUp: Ahead | null = null;
+
 /**
  * Tell this which pages are on the scan screen, whenever they change, and that there are none when the
  * user leaves it. They are read one by one while others are being photographed. The engine remembers
@@ -140,14 +153,17 @@ export const usePageStates = () => {
 export function readAhead(photos: Photo[], strings: boolean) {
     wanted = photos.map((photo, i) => ({ photo, strings, isFirst: i === 0 }));
     // When a piece is being read, that includes this page.
-    if (ahead && !isRunning && !isWanted(ahead)) engine?.stop();
+    if (ahead && !isRunning && !isWanted(ahead)) {
+        givenUp = ahead;
+        engine?.stop();
+    }
     void goOnAhead();
 }
 
 async function goOnAhead() {
     if (!androidEngine || ahead) return;
-    const next = () => (isRunning ? undefined : wanted.find(p => !isRead(p)));
-    if (!next() || !androidEngine.canReadAhead()) return;
+    const next = () => (isRunning ? undefined : nextAhead());
+    if (!next()) return;
     // The camera is another app, so this has to go on in the background. It also keeps Android from closing the app meanwhile.
     androidEngine.startWork();
     for (let page = next(); page; page = next()) {
@@ -172,8 +188,8 @@ async function readPageAhead(page: Ahead) {
         const { unclear, empty } = checkPages(xml, 1);
         state = empty.length ? 'empty' : unclear.length ? 'unclear' : 'fine';
     } catch {
-        // Mostly the user has removed or turned the page. Any other problem comes up again when the piece is read.
-        if (!isWanted(page)) return pageStates.set(others());
+        // Mostly the user has removed or turned the page, and may have changed it back since. Any other problem comes up again when the piece is read.
+        if (page === givenUp || !isWanted(page)) return pageStates.set(others());
     }
     pageStates.set([...others(), { ...page, state }]);
 }
@@ -194,6 +210,7 @@ async function lookForMark({ id, title, instrument, scan }: Piece): Promise<bool
             for (const { uri } of photosOf(findPiece(id)!)) turns.push((await engine!.isSideways(uri).catch(() => false)) ? 3 : 0);
             changeScan(id, { turns });
         }
+        await aheadEnds;
         const piece = findPiece(id);
         // It ends with an error when it is stopped, and also if there is something wrong with the photo.
         if (piece) await engine!.read(photosOf(piece).slice(0, 1), title, hasStrings(instrument)).catch(() => {});

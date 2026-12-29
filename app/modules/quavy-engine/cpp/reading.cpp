@@ -89,12 +89,14 @@ std::shared_ptr<const PageReading> readOrRecall(Engine& engine, const PhotoFile&
     if (key.turns) cv::rotate(photo, photo, key.turns == 1 ? cv::ROTATE_90_CLOCKWISE : key.turns == 2 ? cv::ROTATE_180 : cv::ROTATE_90_COUNTERCLOCKWISE);
     photo = removeFaintMarks(photo);
     const Page staves = engine.findStaves(std::move(photo), strings);
+    bool isComplete = true;
     if (isFirst) {
         Heading heading;
         try {
             heading = engine.readHeading(staves);
         } catch (const std::exception&) {
             // The music can be read without it.
+            isComplete = false;
         }
         page.heading = toJson(heading);
         reportHeading(*page.heading);
@@ -102,7 +104,8 @@ std::shared_ptr<const PageReading> readOrRecall(Engine& engine, const PhotoFile&
     progress(finding);
     // It is known if another page came first until now.
     if (!page.reading) page.reading = engine.readPage(staves, [&](double share) { progress(finding + (1 - finding) * share); });
-    remember(page);
+    // Otherwise the next reading tries again.
+    if (isComplete && Engine::isComplete(*page.reading)) remember(page);
     return page.reading;
 }
 
