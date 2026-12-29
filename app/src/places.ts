@@ -1,0 +1,60 @@
+/** Something in a list. Rows of the same kind are usually about equally high. */
+interface PlacedRow {
+    key: string;
+    kind: string;
+}
+
+/** Until enough rows of a kind were on the screen. */
+const USUAL_HEIGHT = 60;
+const ENOUGH = 4;
+
+/** Knows where the rows of a list are. A list only draws the rows near the screen, so the heights of the others are guessed. */
+export function createPlaces<Row extends PlacedRow>() {
+    const heights = new Map<string, number>();
+    /** A guess stays as it is. With each change, everything below the rows that were never seen would move. */
+    const guesses = new Map<string, number>();
+    let rows: readonly Row[] = [];
+    let start = 0;
+    /** Where each row starts, and the end of the last one. Null if something has changed. */
+    let tops: number[] | null = null;
+
+    const guess = (kind: string) => {
+        const known = guesses.get(kind);
+        if (known !== undefined) return known;
+        const seen = rows.filter(row => row.kind === kind && heights.has(row.key)).map(row => heights.get(row.key)!);
+        if (seen.length < ENOUGH) return USUAL_HEIGHT;
+        const middle = seen.sort((a, b) => a - b)[seen.length >> 1];
+        guesses.set(kind, middle);
+        return middle;
+    };
+    const all = () => {
+        if (!tops) {
+            tops = [start];
+            for (const row of rows) tops.push(tops.at(-1)! + (heights.get(row.key) ?? guess(row.kind)));
+        }
+        return tops;
+    };
+    return {
+        /** Takes the rows, and how much is above the first one. */
+        set(nextRows: readonly Row[], nextStart: number) {
+            rows = nextRows;
+            start = nextStart;
+            tops = null;
+        },
+        measured(key: string, height: number) {
+            if (heights.get(key) === height) return;
+            heights.set(key, height);
+            tops = null;
+        },
+        /** In the form that FlatList wants. */
+        layoutOf(index: number) {
+            const offset = all()[index];
+            return { index, offset, length: all()[index + 1] - offset };
+        },
+        /** The row at this height of the whole list, or the nearest one. */
+        rowAt(y: number): Row | undefined {
+            const next = all().findIndex((top, i) => i > 0 && top > y);
+            return next < 0 ? rows.at(-1) : rows[next - 1];
+        }
+    };
+}

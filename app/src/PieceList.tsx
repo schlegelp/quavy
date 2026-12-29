@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { memo, type ReactElement, type Ref, useImperativeHandle, useRef, useState } from 'react';
-import { FlatList, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ADD_BUTTON_SPACE } from './AddMenu';
 import { attempt } from './dialogs';
 import { Icon } from './Icon';
@@ -8,6 +8,7 @@ import { type BubbleHandle, IndexBubble } from './IndexBubble';
 import { instrumentNames } from './InstrumentField';
 import { changePiece, isNew, isUnclear, type Piece } from './library';
 import { type OpenMenu, PieceMenu } from './PieceMenu';
+import { createPlaces } from './places';
 import { ReadingStatus } from './ReadingStatus';
 import type { Group } from './sorting';
 import { makeStyles, useColours, useTexts } from './theme';
@@ -19,20 +20,16 @@ export const openPiece = (piece: Piece) =>
 /** A piece, or the heading of a group. */
 interface ListRow {
     key: string;
+    kind: 'heading' | 'piece';
     group: string;
     piece?: Piece;
 }
 
 const rowsOf = (groups: readonly Group[]): ListRow[] =>
     groups.flatMap(({ name, pieces }) => [
-        ...(name ? [{ key: `group ${name}`, group: name }] : []),
-        ...pieces.map(piece => ({ key: piece.id, group: name, piece }))
+        ...(name ? [{ key: `group ${name}`, kind: 'heading' as const, group: name }] : []),
+        ...pieces.map(piece => ({ key: piece.id, kind: 'piece' as const, group: name, piece }))
     ]);
-
-/** Among the heights of the rows. */
-const HEADER = 'list header';
-/** For rows that were never on the screen. */
-const USUAL_HEIGHT = 68;
 
 export interface ListHandle {
     scrollToTop(): void;
@@ -67,13 +64,11 @@ export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header,
     useImperativeHandle(ref, () => ({ scrollToTop: () => list.current?.scrollToOffset({ offset: 0, animated: false }) }), []);
     const bubble = useRef<BubbleHandle>(null);
     const rows = rowsOf(groups ?? [{ name: '', pieces }]);
-    // The list only knows where rows were when it last drew them, which is wrong once they are in another order.
-    const heights = useRef(new Map<string, number>()).current;
-    const measure = (key: string) => (event: LayoutChangeEvent) => void heights.set(key, event.nativeEvent.layout.height);
-    const groupAt = (y: number) => {
-        let bottom = top + (heights.get(HEADER) ?? 0);
-        return (rows.find(row => (bottom += heights.get(row.key) ?? USUAL_HEIGHT) > y) ?? rows.at(-1))?.group ?? '';
-    };
+    // The list itself only knows where rows were when it last drew them, which is wrong once they are in another order.
+    const [places] = useState(createPlaces<ListRow>);
+    const headerHeight = useRef(0);
+    const setPlaces = () => places.set(rows, top + (header ? headerHeight.current : 0));
+    setPlaces();
     return (
         <>
             <FlatList
@@ -86,17 +81,28 @@ export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header,
                 scrollEventThrottle={16}
                 data={rows}
                 keyExtractor={row => row.key}
+                // So it also knows how long it is, and can jump to rows that it has not drawn yet.
+                getItemLayout={(_, index) => places.layoutOf(index)}
                 keyboardShouldPersistTaps="handled"
-                ListHeaderComponent={header && <View onLayout={measure(HEADER)}>{header}</View>}
+                ListHeaderComponent={header && (
+                    <View
+                        onLayout={({ nativeEvent }) => {
+                            headerHeight.current = nativeEvent.layout.height;
+                            setPlaces();
+                        }}
+                    >
+                        {header}
+                    </View>
+                )}
                 ListFooterComponent={footer}
                 ListEmptyComponent={<Text style={texts.empty}>{empty}</Text>}
                 renderItem={({ item: { key, group, piece }, index }) => (
-                    <View onLayout={measure(key)}>
+                    <View onLayout={({ nativeEvent }) => places.measured(key, nativeEvent.layout.height)}>
                         {piece ? <Row piece={piece} number={isNumbered ? index + 1 : undefined} onMenu={setMenu} /> : <Text accessibilityRole="header" style={styles.group}>{group}</Text>}
                     </View>
                 )}
             />
-            {groups && <IndexBubble ref={bubble} top={top} groupAt={groupAt} />}
+            {groups && <IndexBubble ref={bubble} top={top} groupAt={y => places.rowAt(y)?.group ?? ''} onDrag={y => list.current?.scrollToOffset({ offset: y, animated: false })} />}
             {menu && <PieceMenu {...menu} onClose={() => setMenu(null)} />}
         </>
     );
