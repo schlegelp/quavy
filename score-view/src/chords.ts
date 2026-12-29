@@ -2,9 +2,9 @@
 import { barLength, type Event, isRest, midiOf, midiOfLine, put, QUARTER, readBar, silence, staffOf, steps, writeBar } from './bar';
 import type { Chord, Kind, Placed } from './messages';
 import { isName, nameText, readName, timeOfName, toneText, usualText } from './names';
-import { isStrummed, mayBeShort } from './score';
+import { isStrummed, mayBeShort, tracksOf } from './score';
 import { barLengthIn, fifthsIn, readTime, stateAtStart, statesIn } from './signs';
-import { all, child, children, make, textOf } from './xml';
+import { child, children, make, textOf } from './xml';
 
 /** The sign is what musicians write after the root. "notes" counts semitones from the root. */
 export const kinds: Record<Kind, { sign: string; notes: number[] }> = {
@@ -166,12 +166,7 @@ export function placeAllNames(xml: string): { xml: string; named: { part: number
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     // There, every name stands on a stroke.
     if (isStrummed(doc.documentElement)) return unchanged;
-    const ids = all(doc.documentElement, 'score-part').map(p => p.getAttribute('id'));
-    const named = children(doc.documentElement, 'part').flatMap(el => {
-        const part = ids.indexOf(el.getAttribute('id'));
-        // alphaTab leaves out parts that are not in the list.
-        return part < 0 ? [] : children(el, 'measure').flatMap((measure, bar) => (placeNames(measure) ? [{ part, bar }] : []));
-    });
+    const named = tracksOf(doc.documentElement).flatMap(({ track, part }) => children(part, 'measure').flatMap((measure, bar) => (placeNames(measure) ? [{ part: track, bar }] : [])));
     return { xml: new XMLSerializer().serializeToString(doc), named };
 }
 

@@ -4,15 +4,14 @@
  * This part finds them in the score, clef-drawing.ts draws them.
  */
 import type * as alphaTab from '@coderline/alphatab';
-import { QUARTER, readBar } from './bar';
-import { clefStaff } from './signs';
+import { QUARTER } from './bar';
+import { handOver } from './hand-over';
+import { tracksOf } from './score';
+import { clefsIn, clefStaff } from './signs';
 import { children, textOf } from './xml';
 
-/** A clef as alphaTab describes it, with its numbers for "Clef" and "Ottavia". */
-export interface DrawnClef {
-    clef: number;
-    ottava: number;
-}
+/** A clef as alphaTab describes it in a bar. */
+export type DrawnClef = Pick<alphaTab.model.Bar, 'clef' | 'clefOttava'>;
 
 export interface ClefChange extends DrawnClef {
     track: number;
@@ -28,7 +27,7 @@ const ottavas: Record<string, number> = { '2': 0, '1': 1, '-1': 3, '-2': 4 };
 function drawnClef(clef: Element): DrawnClef {
     const sign = textOf(clef, 'sign');
     const number = sign === 'F' ? 3 : sign === 'C' ? (textOf(clef, 'line') === '4' ? 2 : 1) : sign === 'percussion' ? 0 : 4;
-    return { clef: number, ottava: ottavas[textOf(clef, 'clef-octave-change')] ?? 2 };
+    return { clef: number, clefOttava: ottavas[textOf(clef, 'clef-octave-change')] ?? 2 };
 }
 
 /** Most scores have none, so don't read those a second time. */
@@ -42,30 +41,21 @@ const mayHaveChanges = (xml: string) =>
 export function addClefChanges(score: alphaTab.model.Score, xml: string) {
     if (!mayHaveChanges(xml)) return;
     const changes: ClefChange[] = [];
-    const doc = new DOMParser().parseFromString(xml, 'application/xml');
-    for (const [track, part] of children(doc.documentElement, 'part').entries()) {
+    for (const { track, part } of tracksOf(new DOMParser().parseFromString(xml, 'application/xml').documentElement)) {
         /** By staff, the clef that alphaTab doesn't know about. */
         const inForce = new Map<number, DrawnClef>();
         for (const [bar, measure] of children(part, 'measure').entries()) {
-            const found = readBar(measure)
-                .extras.filter(e => e.node.nodeType === 1)
-                .flatMap(({ at, node }) => children(node as Element, 'clef').map(el => ({ at, staff: clefStaff(el) - 1, ...drawnClef(el) })))
-                .sort((a, b) => a.at - b.at);
-            for (const { at, staff, clef, ottava } of found) if (at === 0) inForce.set(staff, { clef, ottava });
-            for (const [staff, { clef, ottava }] of inForce) {
-                const drawn = score.tracks[track]?.staves[staff]?.bars[bar];
-                if (drawn) Object.assign(drawn, { clef, clefOttava: ottava });
-            }
-            for (const { at, staff, clef, ottava } of found) {
+            const drawn = (staff: number) => score.tracks[track]?.staves[staff]?.bars[bar];
+            const found = clefsIn(measure).map(({ at, clef }) => ({ at, staff: clefStaff(clef) - 1, clef: drawnClef(clef) }));
+            for (const { at, staff, clef } of found) if (at === 0) inForce.set(staff, clef);
+            for (const [staff, clef] of inForce) Object.assign(drawn(staff) ?? {}, clef);
+            for (const { at, staff, clef } of found) {
                 if (at === 0) continue;
-                const before = inForce.get(staff) ?? clefOf(score.tracks[track]?.staves[staff]?.bars[bar]);
-                inForce.set(staff, { clef, ottava });
-                if (before && (before.clef !== clef || before.ottava !== ottava)) changes.push({ track, staff, bar, at: (at * TICKS) / QUARTER, clef, ottava });
+                const before = inForce.get(staff) ?? drawn(staff);
+                inForce.set(staff, clef);
+                if (before && (before.clef !== clef.clef || before.clefOttava !== clef.clefOttava)) changes.push({ track, staff, bar, at: (at * TICKS) / QUARTER, ...clef });
             }
         }
     }
-    // The score is drawn in another thread. This text goes there with it, and alphaTab doesn't show it.
-    score.notices = JSON.stringify(changes);
+    handOver(score, changes);
 }
-
-const clefOf = (bar?: alphaTab.model.Bar): DrawnClef | null => (bar ? { clef: bar.clef, ottava: bar.clefOttava } : null);

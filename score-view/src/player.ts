@@ -2,13 +2,12 @@ import * as alphaTab from '@coderline/alphatab';
 import { arrange } from './arrange';
 import { handName } from './check';
 import { fromTicks, isPanelOpen, openPanel, type Place, showChordPanel, toTicks } from './chord-panel';
-import { moveChord, placeAllNames } from './chords';
+import { moveChord } from './chords';
 import { createDrag, type Track } from './drag';
 import { type Listener, listen } from './listener';
 import { endOf, pieceOf, playedStaves, practiceOf } from './piece';
 import type { Heard } from './follower';
-import { applyLook, hideNameRests, makeSettings, setStartTempo } from './alphatab';
-import { addClefChanges } from './clefs';
+import { applyLook, loadScore, makeSettings, setStartTempo } from './alphatab';
 import { $, audioSession, closest, send } from './page';
 import { type Arrangement, defaultSettings, type Hand, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { hasStrumming } from './musicxml';
@@ -377,10 +376,8 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         Object.assign(state, { order, numbers });
         showRepeats(withRepeats ? 'play' : 'skip');
         $('repeats-option').hidden = !hasRepeats;
-        const { xml: prepared, named } = placeAllNames(hasStrings(instrument) ? addStrings(xml, instrument) : xml);
-        const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(prepared), settings);
-        addClefChanges(score, prepared);
-        hideNameRests(score, named);
+        const prepared = hasStrings(instrument) ? addStrings(xml, instrument) : xml;
+        const score = loadScore(prepared, settings);
         setInstrument(score, instrument, playSettings.staves);
         if (state.strumming) setStrumming(score);
         // Strummed on steel, the chords stand out from the piano. A ukulele always has nylon strings.

@@ -14,13 +14,17 @@ interface Room {
 /** How far each rest reaches up and down from its middle, in half spaces between lines, by its length. */
 const reach: Record<number, [number, number]> = { 1: [0, 1], 2: [1, 0], 4: [3, 3], 8: [2, 2], 16: [2, 4], 32: [4, 4], 64: [4, 6] };
 
+const roomOf = (duration: number, y: number, step: number): Room => {
+    const [up, down] = reach[duration] ?? [2, 2];
+    return { top: y - up * step, bottom: y + down * step };
+};
+
 /** The least distance between a rest and a note, in half spaces. */
 const GAP = 0.5;
 
 /** How far to move a rest that covers notes, in whole spaces. Zero if there is room. */
 export function restOffset(duration: number, isUpper: boolean, y: number, step: number, notes: Room[]): number {
-    const [up, down] = reach[duration] ?? [2, 2];
-    const [top, bottom] = [y - up * step, y + down * step];
+    const { top, bottom } = roomOf(duration, y, step);
     if (!notes.some(n => n.top < bottom && n.bottom > top)) return 0;
     const [space, gap] = [2 * step, GAP * step];
     return isUpper
@@ -41,8 +45,7 @@ export function moveRests(renderer: Renderer) {
     helper.applyRestCollisionOffset = (beat: alphaTab.model.Beat, y, step) => {
         const offset = restOffset(beat.duration, beat.voice.index === 0, y, step, notes.get(beat.displayStart) ?? []);
         if (!offset) return applyRestCollisionOffset.call(helper, beat, y, step);
-        const [up, down] = reach[beat.duration] ?? [2, 2];
-        const room = { top: y + offset - up * step, bottom: y + offset + down * step };
+        const room = roomOf(beat.duration, y + offset, step);
         moved.set(beat.id, room);
         reserveBeatSlot.call(helper, beat, room.top, room.bottom);
         return offset;

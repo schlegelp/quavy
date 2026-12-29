@@ -176,12 +176,15 @@ export function bottomLine(clef: Element | undefined): number {
     return 32 - ((line || 2) - 1) * 2 + octaves * 7;
 }
 
-export function clefTimes(measure: Element, staff: number): number[] {
+/** The clefs written in a bar, in the order of time. */
+export function clefsIn(measure: Element): { at: number; clef: Element }[] {
+    if (!all(measure, 'clef').length) return [];
     return readBar(measure)
-        .extras.filter(e => e.node.nodeType === 1 && children(e.node as Element, 'clef').some(c => clefStaff(c) === staff))
-        .map(e => e.at)
-        .sort((a, b) => a - b);
+        .extras.flatMap(({ at, node }) => (node.nodeType === 1 ? children(node as Element, 'clef').map(clef => ({ at, clef })) : []))
+        .sort((a, b) => a.at - b.at);
 }
+
+export const clefTimes = (measure: Element, staff: number) => clefsIn(measure).filter(c => clefStaff(c.clef) === staff).map(c => c.at);
 
 // ------------------------------------------------------------ Repeat signs
 

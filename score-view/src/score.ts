@@ -73,6 +73,15 @@ export function shortBars(bars: Element[][]): ShortBars {
     return short;
 }
 
+/** The parts of a score, with their numbers in alphaTab. It counts them as in the list at the start of the file, and leaves out others. */
+export function tracksOf(score: Element): { track: number; part: Element }[] {
+    const ids = all(score, 'score-part').map(p => p.getAttribute('id'));
+    return children(score, 'part').flatMap(part => {
+        const track = ids.indexOf(part.getAttribute('id'));
+        return track < 0 ? [] : [{ track, part }];
+    });
+}
+
 export const strummingField = (score: Element) => all(score, 'miscellaneous-field').find(f => [STRUMMING, OLD_STRUMMING].includes(f.getAttribute('name') ?? ''));
 /** Whether the first part has chords to strum, and the second one the melody. */
 export const isStrummed = (score: Element) => !!strummingField(score) && children(score, 'part').length === 2;

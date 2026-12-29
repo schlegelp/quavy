@@ -5,6 +5,7 @@
 import * as alphaTab from '@coderline/alphatab';
 import type { ClefChange, DrawnClef } from './clefs';
 import type { Canvas, Renderer } from './drawing';
+import { handedOver } from './hand-over';
 
 type Beat = alphaTab.model.Beat;
 
@@ -16,13 +17,11 @@ const clefs = [
     { line: 2, steps: 26, signs: [0xe066, 0xe065, 0xe062, 0xe064, 0xe063] },
     { line: 6, steps: 38, signs: [0xe054, 0xe053, 0xe050, 0xe052, 0xe051] }
 ];
-/** How many octaves higher than they sound the notes are written, by alphaTab's number. */
-const octaves = [-2, -1, 0, 1, 2];
 /** A clef within a bar is printed smaller than one at the start. */
 const SIZE = 0.75;
 
-/** Where a clef puts a note, compared with another clef. Positive is lower on the staff. */
-const stepsBetween = (from: DrawnClef, to: DrawnClef) => clefs[to.clef].steps - clefs[from.clef].steps - 7 * (octaves[to.ottava] - octaves[from.ottava]);
+/** Where a clef puts a note, compared with another clef. Positive is lower on the staff. alphaTab numbers the octaves from "15ma" (0) to "15mb" (4). */
+const stepsBetween = (from: DrawnClef, to: DrawnClef) => clefs[to.clef].steps - clefs[from.clef].steps - 7 * (to.clefOttava - from.clefOttava);
 
 class SmallClef {
     x = 0;
@@ -32,7 +31,7 @@ class SmallClef {
     renderer!: Renderer;
     private readonly sign: number;
     constructor(private readonly change: DrawnClef) {
-        this.sign = clefs[change.clef].signs[change.ottava];
+        this.sign = clefs[change.clef].signs[change.clefOttava];
     }
     doLayout() {
         this.y = this.renderer.getScoreY(clefs[this.change.clef].line);
@@ -73,24 +72,22 @@ export function beatAfter(bar: alphaTab.model.Bar, at: number): Beat | undefined
 const known = new WeakMap<alphaTab.model.Score, ClefChange[]>();
 function changesIn(bar: alphaTab.model.Bar): ClefChange[] {
     const { track } = bar.staff;
-    let all = known.get(track.score);
-    if (!all) {
-        const { notices } = track.score;
-        known.set(track.score, (all = notices.startsWith('[{"track"') ? (JSON.parse(notices) as ClefChange[]) : []));
-    }
+    const all = known.get(track.score) ?? handedOver(track.score);
+    known.set(track.score, all);
     return all.filter(c => c.bar === bar.index && c.staff === bar.staff.index && c.track === track.index);
 }
 
-const clefOf = (bar: alphaTab.model.Bar): DrawnClef => ({ clef: bar.clef, ottava: bar.clefOttava });
+/** Without anything else, so that it stays the same when the bar changes. */
+const clefOf = ({ clef, clefOttava }: DrawnClef): DrawnClef => ({ clef, clefOttava });
 
 /** alphaTab only looks at the clef of a bar. This lets it see another one for a moment. */
-function withClef<T>(bar: alphaTab.model.Bar, { clef, ottava }: DrawnClef, action: () => T): T {
+function withClef<T>(bar: alphaTab.model.Bar, clef: DrawnClef, action: () => T): T {
     const own = clefOf(bar);
-    Object.assign(bar, { clef, clefOttava: ottava });
+    Object.assign(bar, clefOf(clef));
     try {
         return action();
     } finally {
-        Object.assign(bar, { clef: own.clef, clefOttava: own.ottava });
+        Object.assign(bar, own);
     }
 }
 

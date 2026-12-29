@@ -1,5 +1,7 @@
 /** The settings that the player and the correction screen share. */
 import * as alphaTab from '@coderline/alphatab';
+import { placeAllNames } from './chords';
+import { addClefChanges } from './clefs';
 import { type Look, looks, variablesOf } from './looks';
 import { $, scriptUrl } from './page';
 
@@ -26,8 +28,17 @@ export function setStartTempo(score: alphaTab.model.Score, tempo: number | null)
     if (tempo && first && !first.isVisible) first.value = tempo;
 }
 
+/** Reads a score to be shown, with what alphaTab leaves out or places wrongly. Expects QUARTER units per quarter note. */
+export function loadScore(source: string, settings: alphaTab.Settings): alphaTab.model.Score {
+    const { xml, named } = placeAllNames(source);
+    const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(xml), settings);
+    addClefChanges(score, xml);
+    hideNameRests(score, named);
+    return score;
+}
+
 /** Hides the rests that only carry the names of chords, see placeAllNames(). */
-export function hideNameRests(score: alphaTab.model.Score, named: { part: number; bar: number }[]) {
+function hideNameRests(score: alphaTab.model.Score, named: { part: number; bar: number }[]) {
     const { BeatStyle, BeatSubElement, Color } = alphaTab.model;
     for (const { part, bar } of named) {
         // All names of the bar are in this voice.

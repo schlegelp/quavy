@@ -1,10 +1,8 @@
 /** The screen for correcting a score: one bar at a time, next to its photo. */
 import * as alphaTab from '@coderline/alphatab';
-import { applyLook, hideNameRests, loadButtonFont, makeSettings, setStartTempo } from './alphatab';
-import { addClefChanges } from './clefs';
+import { applyLook, loadButtonFont, loadScore, makeSettings, setStartTempo } from './alphatab';
 import { kinds, type Length, QUARTER } from './bar';
 import { handName } from './check';
-import { placeAllNames } from './chords';
 import { type Gap, Correction, isSame, type NoteInfo, type Place, type Slot, type SlotPlace, type StaffPlace } from './correct';
 import { isLyric, syllablesIn, type Word, wordText } from './lyrics';
 import type { LookState, ToView } from './messages';
@@ -64,7 +62,6 @@ let [columns, photoColumns]: { at: number; x: number }[][] = [[], []];
 let staffTop = 0;
 /** From top to bottom. */
 let staffTops: (StaffPlace & { y: number })[] = [];
-let staffHeight = 0;
 /** For scores that do not say how fast to play them. */
 let suggested: number | null = null;
 
@@ -118,10 +115,7 @@ function showBar(index: number, select: Place | null = null) {
 }
 
 const loadBar = (index: number) => {
-    const { xml, named } = placeAllNames(score.barXml(index));
-    const model = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(xml), settings);
-    addClefChanges(model, xml);
-    hideNameRests(model, named);
+    const model = loadScore(score.barXml(index), settings);
     setStartTempo(model, suggested);
     return model;
 };
@@ -195,13 +189,13 @@ function showTools() {
 
     for (const button of buttons) {
         const { kind, alter } = button.dataset;
-        button.disabled = !info || ((info.isRest || info.isGap) && (alter !== undefined || ['e-up', 'e-down', 'e-tie'].includes(button.id))) || (info.isGap && button.id === 'e-add');
+        button.disabled = !info || (info.isRest && (alter !== undefined || ['e-up', 'e-down', 'e-tie'].includes(button.id))) || (info.isGap && button.id === 'e-add');
         if (kind) button.classList.toggle('on', info?.kind === kind);
-        if (alter) button.classList.toggle('on', !!info && !info.isRest && !info.isGap && info.alter === Number(alter));
+        if (alter) button.classList.toggle('on', !!info && !info.isRest && info.alter === Number(alter));
     }
     $('e-dot').classList.toggle('on', !!info?.dots);
     $('e-triplet').classList.toggle('on', !!info?.isTriplet);
-    $('e-rest').classList.toggle('on', !!info?.isRest);
+    $('e-rest').classList.toggle('on', !!info?.isRest && !info.isGap);
     $('e-tie').classList.toggle('on', !!info?.isTied);
 
     const signs = score.signs(bar);
@@ -519,7 +513,6 @@ function wordLines(of: StaffPlace): Box[][] {
 }
 
 const boxesNear = (boxes: Box[], x: number, y: number) => boxes.filter(b => x > b.x - 4 && x < b.x + b.w + 4 && y > b.y - 2 && y < b.y + b.h + 2);
-const isNear = (boxes: Box[], x: number, y: number) => boxesNear(boxes, x, y).length > 0;
 const wordNear = (x: number, y: number) => closest(boxesNear(textBoxes(isLyric), x, y), b => Math.abs(middleOf(b) - x));
 
 // ------------------------------------------------------- Notes on the screen
@@ -532,9 +525,8 @@ api.postRenderFinished.on(() => {
     staffTop = box?.y ?? 0;
     staffTops = staves.map(({ bar: { staff }, visualBounds: { y } }) => ({ part: staff.track.index, staff: staff.index + 1, y }));
     const beats = staves.flatMap(b => b.beats).filter(b => b.beat.graceType === 0 && !b.beat.isEmpty && !b.beat.isFullBarRest);
-    staffHeight = box?.h ?? 0;
     columns = box ? inColumns(beats.map(b => ({ at: (b.beat.displayStart * QUARTER) / 960, x: b.onNotesX })), { left: box.x + 16, right: box.x + box.w }) : [];
-    drawn.push(...drawGaps());
+    drawGaps(box?.h ?? 0);
     fitSheet();
 });
 
@@ -583,19 +575,18 @@ function matchNotes(systems: alphaTab.rendering.StaffSystemBounds[]): typeof dra
 }
 
 /** Draws a grey rest into each gap, in a free place near the middle of its staff. */
-function drawGaps(): typeof drawn {
+function drawGaps(staffHeight: number) {
     const layer = $('e-gaps');
     layer.replaceChildren();
-    const taken = [...drawn];
     const space = staffHeight / 4;
-    return gaps.flatMap(gap => {
+    for (const gap of gaps) {
         const top = staffTops.find(s => isStaff(s, gap))?.y;
         const x = columnOf(gap.start, columns);
-        if (top === undefined || x === null) return [];
+        if (top === undefined || x === null) continue;
         const boxes = [0, -2, 2, -4, 4, -6, 6].map(by => ({ x: x - space, y: top + (0.5 + by) * space, w: 2 * space, h: 3 * space }));
-        const isFree = (a: Box) => !taken.some(b => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h);
+        const isFree = (a: Box) => !drawn.some(b => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h);
         const found = { place: gap, ...(boxes.find(isFree) ?? boxes[0]) };
-        taken.push(found);
+        drawn.push(found);
         const { kind, dots } = gap.length;
         const sign = document.createElementNS('http://www.w3.org/2000/svg', 'text');
         // The signs for rests follow each other in the music font, from the whole rest on.
@@ -604,8 +595,7 @@ function drawGaps(): typeof drawn {
         sign.setAttribute('y', String(found.y + found.h / 2));
         sign.setAttribute('font-size', String(staffHeight));
         layer.append(sign);
-        return [found];
-    });
+    }
 }
 
 /** Scales the bar to fill the space. A crowded bar stays readable and scrolls instead. */
@@ -658,7 +648,7 @@ stage.addEventListener('click', e => {
     const near = drawn.filter(d => Math.abs(d.x + d.w / 2 - x) < 24).map(d => d.y);
     // Above the staff, and above any high notes there.
     const isAbove = y < Math.min(staffTop, ...near) - 8;
-    const isName = isNear(textBoxes(text => names.some(n => nameText(n.name) === text)), x, y);
+    const isName = boxesNear(textBoxes(text => names.some(n => nameText(n.name) === text)), x, y).length > 0;
     // An empty place only counts while names are corrected. Otherwise a tap there would come as a surprise.
     if (isName && mode !== 'names') showMode('names');
     else if (mode === 'names' && !isAbove && !isName) showMode('notes');

@@ -318,9 +318,7 @@ export class Correction {
 
     /** Gaps in a bar that doesn't add up. In others they are right, for example before a second voice begins. */
     gaps(bar: number): Gap[] {
-        const problem = this.problem(bar);
-        if (!problem || this.isChecked(bar, problem)) return [];
-        return this.bars.flatMap((measures, part) =>
+        const found = this.bars.flatMap((measures, part) =>
             readBar(measures[bar]).voices.flatMap((v, voice) =>
                 v.events.flatMap((e, event) => {
                     const beside = besideGap(v, event);
@@ -331,6 +329,8 @@ export class Correction {
                 })
             )
         );
+        const problem = found.length && this.problem(bar);
+        return problem && !this.isChecked(bar, problem) ? found : [];
     }
 
     /** What the buttons need to know about the selected note or gap. */
@@ -338,7 +338,7 @@ export class Correction {
         const found = this.find(bar, place);
         if (!found) return null;
         const { event, note, isGap } = found;
-        return { ...readLength(event), isGap, isRest: isRest(note) && !isGap, alter: alterOf(note), isTied: hasTie(note, 'start'), isGrace: event.isGrace };
+        return { ...readLength(event), isGap, isRest: isRest(note), alter: alterOf(note), isTied: hasTie(note, 'start'), isGrace: event.isGrace };
     }
 
     /** In a gap, this is a rest that is not in the score yet. */

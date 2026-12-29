@@ -332,7 +332,7 @@ describe('bars', () => {
         const long = () => make(voice('r/2', 1, 1) + forward(2) + voice('D4/2 E4/4', 1, 1));
         const [gap] = long().gaps(0);
         expect(gap).toMatchObject({ voice: 0, event: 1, staff: 1, start: QUARTER, length: { kind: 'quarter', dots: 0 } });
-        expect(long().describe(0, gap)).toMatchObject({ isGap: true, isRest: false, kind: 'quarter' });
+        expect(long().describe(0, gap)).toMatchObject({ isGap: true, isRest: true, kind: 'quarter' });
 
         const gone = long();
         gone.deleteNote(0, gap);

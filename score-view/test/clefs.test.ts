@@ -1,10 +1,11 @@
 import * as alphaTab from '@coderline/alphatab';
 import { describe, expect, it } from 'vitest';
 import { beatAfter } from '../src/clef-drawing';
-import { addClefChanges } from '../src/clefs';
+import { loadScore } from '../src/alphatab';
 import '../src/drawing';
+import { handedOver } from '../src/hand-over';
 import { unfold } from '../src/unfold';
-import { load, scoreOf } from './scores';
+import { scoreOf } from './scores';
 
 const { Clef, Ottavia } = alphaTab.model;
 const clef = (sign: string, line: number, { staff = 1, octaves = 0 } = {}) =>
@@ -17,9 +18,8 @@ const first = `<attributes><divisions>1</divisions><time><beats>4</beats><beat-t
 /** As in the player. */
 function read(...bars: string[]) {
     const { xml } = unfold(scoreOf(bars));
-    const score = load(xml);
-    addClefChanges(score, xml);
-    return { bars: score.tracks[0].staves[0].bars, changes: score.notices ? JSON.parse(score.notices) : [] };
+    const score = loadScore(xml, new alphaTab.Settings());
+    return { bars: score.tracks[0].staves[0].bars, changes: handedOver(score) };
 }
 const names = (bars: alphaTab.model.Bar[]) => bars.map(b => Clef[b.clef]);
 
@@ -29,16 +29,16 @@ describe('clefs within a bar', () => {
     it('stay in force in the bars after it', () => {
         const { bars, changes } = read(change, plain, plain, bass + half('C', 3) + half('C', 3));
         expect(names(bars)).toEqual(['F4', 'G2', 'G2', 'F4']);
-        expect(changes).toEqual([{ track: 0, staff: 0, bar: 0, at: 1920, clef: Clef.G2, ottava: Ottavia.Regular }]);
+        expect(changes).toEqual([{ track: 0, staff: 0, bar: 0, at: 1920, clef: Clef.G2, clefOttava: Ottavia.Regular }]);
     });
     it('go back to the first clef when the bar is repeated', () => {
         const { bars, changes } = read(change, `${plain}<barline location="right"><repeat direction="backward"/></barline>`, plain);
         expect(names(bars)).toEqual(['F4', 'G2', 'F4', 'G2', 'G2']);
-        expect(changes.map((c: { bar: number }) => c.bar)).toEqual([0, 2]);
+        expect(changes.map(c => c.bar)).toEqual([0, 2]);
     });
     it('can have an 8', () => {
         const { bars, changes } = read(first + half('G', 3) + clef('G', 2, { octaves: -1 }) + half('C', 4), plain);
-        expect(changes[0].ottava).toBe(Ottavia._8vb);
+        expect(changes[0].clefOttava).toBe(Ottavia._8vb);
         expect(bars[1].clefOttava).toBe(Ottavia._8vb);
     });
     it('leave other scores alone', () => {
