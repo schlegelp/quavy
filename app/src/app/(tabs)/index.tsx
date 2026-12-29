@@ -13,7 +13,7 @@ import { recentlyPlayed, search, usePieces } from '../../library';
 import { type ListRow, PieceList } from '../../PieceList';
 import { RecentlyPlayed } from '../../RecentlyPlayed';
 import { SearchField } from '../../SearchField';
-import { groupPieces, useSorting } from '../../sorting';
+import { groupPieces, sortPieces, useSorting } from '../../sorting';
 import { SortingChoice } from '../../SortingChoice';
 import { makeStyles, useTexts } from '../../theme';
 import { engine } from '../../../modules/quavy-engine';
@@ -56,7 +56,7 @@ export default function Library() {
     const shown = instrument ? pieces.filter(p => p.instrument === instrument) : pieces;
     const isSearching = !!query.trim();
     const recent = isSearching ? [] : recentlyPlayed(shown);
-    const groups = groupPieces(search(shown, query), sorting);
+    const found = search(shown, query);
     const goToTop = () => list.current?.scrollToOffset({ offset: 0, animated: false });
     /** New pieces come first in the list, and should be in view afterwards. */
     const showAll = () => {
@@ -71,7 +71,7 @@ export default function Library() {
                 top={barHeight}
                 onScroll={event => bar.current?.onScroll(event)}
                 // The few pieces that a search finds need no headings.
-                {...(isSearching ? { pieces: groups.flatMap(group => group.pieces) } : { groups })}
+                {...(isSearching ? { pieces: sortPieces(found, sorting) } : { groups: groupPieces(found, sorting) })}
                 empty={instrument ? `Nothing found for ${instrumentNames[instrument].toLowerCase()}.` : 'Nothing found.'}
                 header={
                     isSearching ? undefined : (

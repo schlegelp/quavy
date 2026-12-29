@@ -23,19 +23,22 @@ export interface ListRow {
     piece?: Piece;
 }
 
-const rowsOf = (pieces: readonly Piece[], groups?: readonly Group[]): ListRow[] =>
-    !groups ? pieces.map(piece => ({ key: piece.id, group: '', piece })) : groups.flatMap(({ name, pieces }) => [{ key: `group ${name}`, group: name }, ...pieces.map(piece => ({ key: piece.id, group: name, piece }))]);
+const rowsOf = (groups: readonly Group[]): ListRow[] =>
+    groups.flatMap(({ name, pieces }) => [
+        ...(name ? [{ key: `group ${name}`, group: name }] : []),
+        ...pieces.map(piece => ({ key: piece.id, group: name, piece }))
+    ]);
 
 /** Among the heights of the rows. */
 const HEADER = 'list header';
 /** For rows that were never on the screen. */
 const USUAL_HEIGHT = 68;
 
-interface Props {
+/** Groups get headings, and their names appear next to the scroll bar. */
+type Content = { pieces: readonly Piece[]; groups?: undefined } | { groups: readonly Group[]; pieces?: undefined };
+
+type Props = Content & {
     ref?: Ref<FlatList<ListRow>>;
-    pieces?: readonly Piece[];
-    /** Instead of the pieces. Groups get headings, and their names appear next to the scroll bar. */
-    groups?: readonly Group[];
     /** Shown when there are no pieces. */
     empty: string;
     /** For a collection in the user's own order. */
@@ -45,14 +48,14 @@ interface Props {
     /** Room at the top, for something that lies above the list. */
     top?: number;
     onScroll?: FlatListProps<ListRow>['onScroll'];
-}
+};
 
 export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header, footer, top = 0, onScroll }: Props) {
     const texts = useTexts();
     const styles = useStyles();
     const [menu, setMenu] = useState<OpenMenu | null>(null);
     const bubble = useRef<BubbleHandle>(null);
-    const rows = rowsOf(pieces, groups);
+    const rows = rowsOf(groups ?? [{ name: '', pieces }]);
     // The list only knows where rows were when it last drew them, which is wrong once they are in another order.
     const heights = useRef(new Map<string, number>()).current;
     const measure = (key: string) => (event: LayoutChangeEvent) => void heights.set(key, event.nativeEvent.layout.height);

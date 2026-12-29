@@ -1,5 +1,5 @@
 /** The order of the pieces in the library, and the groups they are in. */
-import { compare, isNew, type Piece, plain } from './library';
+import { byTitle, compare, isNew, type Piece, plain } from './library';
 import { storage } from './storage';
 import { createStore } from './store';
 
@@ -18,7 +18,7 @@ export function chooseSorting(sorting: Sorting) {
 /** Pieces that belong together in the list, such as all under one letter. */
 export interface Group {
     name: string;
-    pieces: Piece[];
+    pieces: readonly Piece[];
 }
 
 /** The name to sort by: "J. S. Bach" and "Bach, Johann Sebastian" are both under "Bach". Of several people, the first one counts. */
@@ -41,29 +41,27 @@ const letterOf = (text: string) => /^\p{L}/u.exec(plain(text))?.[0].toUpperCase(
 export function groupPieces(pieces: readonly Piece[], sorting: Sorting): Group[] {
     const sorted = pieces
         .map(piece => {
-            const isFresh = !!piece.unread || isNew(piece);
             // Quotation marks and the like at the start don't count.
-            const name = isFresh ? '' : (sorting === 'title' ? piece.title : surnameOf(piece.composer)).replace(/^[^\p{L}\p{N}]+/u, '');
-            const isUnknown = !isFresh && sorting === 'composer' && !name;
-            return {
-                piece,
-                name,
-                place: piece.unread ? 0 : isFresh ? 1 : isUnknown ? 3 : 2,
-                group: isFresh ? 'New' : isUnknown ? 'No composer' : letterOf(name)
-            };
+            const name = (sorting === 'title' ? piece.title : surnameOf(piece.composer)).replace(/^[^\p{L}\p{N}]+/u, '');
+            const place = piece.unread ? 0 : isNew(piece) ? 1 : sorting === 'composer' && !name ? 3 : 2;
+            return { piece, place, name: place < 2 ? '' : name, group: place < 2 ? 'New' : place === 3 ? 'No composer' : letterOf(name) };
         })
         .sort(
             (a, b) =>
                 a.place - b.place ||
                 (a.place < 2 ? compare(b.piece.added, a.piece.added) : 0) ||
-                compare(a.group, b.group) ||
+                // Comparing is slow, and most pieces next to each other share a letter.
+                (a.group === b.group ? 0 : compare(a.group, b.group)) ||
                 compare(a.name, b.name) ||
-                compare(a.piece.title, b.piece.title)
+                byTitle(a.piece, b.piece)
         );
-    const groups: Group[] = [];
+    const groups: { name: string; pieces: Piece[] }[] = [];
     for (const { piece, group } of sorted) {
         if (groups.at(-1)?.name !== group) groups.push({ name: group, pieces: [] });
         groups.at(-1)!.pieces.push(piece);
     }
     return groups;
 }
+
+/** In the same order, but without the groups. */
+export const sortPieces = (pieces: readonly Piece[], sorting: Sorting): Piece[] => groupPieces(pieces, sorting).flatMap(group => group.pieces);
