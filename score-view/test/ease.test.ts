@@ -152,6 +152,68 @@ describe('making a piano piece easier', () => {
         const { xml } = ease(piano([whole + end, short, whole]), { ...asWritten, rhythm: 'main' });
         expect(read(xml, 1).voices[1].map(v => v.split(':')[0])).toEqual(['0', '2']);
     });
+    const broken = ['C3', 'G3', 'E3', 'G3', 'C3', 'G3', 'E3', 'G3'].map(n => play(n, 1, 2)).join('');
+    const tied = { start: '<tie type="start"/>', stop: '<tie type="stop"/>' };
+    it('leaves a singer on a staff above the piano alone', () => {
+        const singer = play('C5 G5', 1, 1) + play('D5 A5', 1, 1) + play('E5 B5', 2, 1) + play('C5 G5', 4, 1);
+        const song = piano([singer + back + play('E4', 8, 2) + back + broken.replace(/<(voice|staff)>2/g, '<$1>3')]).replace('<staves>2', '<staves>3');
+        const { voices } = read(ease(song, { ...asWritten, rhythm: 'main' }).xml);
+        expect(voices[0]).toEqual(['0:72+79', '1:74+81', '2:76+83', '4:72+79']);
+        expect(voices[2]).toEqual(['0:55+52+48', '4:55+52+48']);
+    });
+    it('takes chords after a rest for the melody if they are on the beat', () => {
+        const chords = rest(2, 1, 1) + play('E4 E5', 2, 1) + play('F4 F5', 2, 1) + play('G4 G5', 2, 1);
+        const [right, left] = eased([bar(chords, broken)], { rhythm: 'main' });
+        expect(right).toHaveLength(3);
+        expect(left).toEqual(['0:55+52+48', '4:55+52+48']);
+    });
+    it('does not play a bass again that is tied over the bar line', () => {
+        const first = play('G2', 4, 2) + play('C3', 4, 2, tied.start);
+        const long = play('C3', 2, 2, tied.stop).replace('<duration>2', '<duration>6').replace('quarter</type>', 'half</type><dot/>');
+        const second = long + play('G3', 1, 2) + play('E3', 1, 2);
+        const { xml } = ease(piano([bar(tune, first), bar(tune, second)]), { ...asWritten, rhythm: 'main' });
+        expect(read(xml, 1).voices[1]).toEqual(['0:48', '4:55+52']);
+        expect(xml.match(/<tie /g)).toHaveLength(2);
+    });
+    it('keeps a long bass below a broken chord', () => {
+        const above = inVoice(3, rest(1, 2, 2) + ['G3', 'C4', 'G3', 'E3', 'G3', 'C4', 'G3'].map(n => play(n, 1, 2)).join(''));
+        const { voices, measure } = read(ease(piano([bar(tune, play('C2', 8, 2)) + back + above]), { ...asWritten, rhythm: 'beat' }).xml);
+        expect(voices[1]).toEqual(['0:36']);
+        // The first chord comes together with the bass.
+        expect(voices[2].map(v => v.split(':')[0])).toEqual(['0', '2', '4', '6']);
+        expect(readBar(measure).voices[1].events[0].length).toBe(barLength(readBar(measure)));
+    });
+    it('finds the beat after triplets that do not add up', () => {
+        const triplet = ['E5 G5', 'F5 A5', 'G5 B5'].map(n => play(n, 1, 1).replace(/<duration>1/g, '<duration>333')).join('');
+        const long = (notes: string) => notes.replace(/<duration>(\d)</g, (_, n) => `<duration>${n * 500}<`);
+        const upper = triplet + long(play('C5 E5', 2, 1) + play('D5 F5', 4, 1));
+        const xml = piano([upper + long(back) + long(broken)]).replace('<divisions>2', '<divisions>500');
+        const [right] = read(ease(xml, { ...asWritten, rhythm: 'beat' }).xml).voices;
+        expect(right.map(v => v.split(':')[1])).toEqual(['76+79', '81', '83', '72+76', '74+77']);
+    });
+    it('does not turn a solo of the left hand into chords', () => {
+        const upper = play('E5', 4, 1) + rest(4, 1, 1);
+        // A rest lies across the middle of the bar.
+        const lower = play('C3', 1, 2) + play('G3', 1, 2) + play('E3', 1, 2) + rest(2, 2, 2) + play('D3', 1, 2) + play('E3', 1, 2) + play('F3', 1, 2);
+        expect(eased([bar(upper, lower)], { rhythm: 'main' })[1]).toEqual(['0:55+52+48', '5:50', '6:52', '7:53']);
+    });
+    it('only takes two parts for the hands of one person if they belong together', () => {
+        const two = parts({ notes: broken.replace(/<octave>3/g, '<octave>5'), clef: 'G' }, { notes: broken, clef: 'F' });
+        const named = (...names: string[]) => names.reduce((xml, name) => xml.replace('<part-name/>', `<part-name>${name}</part-name>`), two);
+        const lowOf = (xml: string) => partsOf(ease(xml, { ...asWritten, rhythm: 'main' }).xml)[1].length;
+        expect([two, named('Piano', 'Piano'), named('Right hand', 'Left hand'), named('Soprano', 'Bass')].map(lowOf)).toEqual([2, 2, 2, 8]);
+    });
+    it('keeps chords after the beat there while another voice holds a note', () => {
+        const chords = inVoice(3, rest(4, 2, 2) + rest(1, 2, 2) + play('G3', 1, 2) + play('E3', 1, 2) + play('G3', 1, 2));
+        const { voices } = read(ease(piano([bar(tune, play('C2', 8, 2)) + back + chords]), { ...asWritten, rhythm: 'main' }).xml);
+        expect(voices.slice(1)).toEqual([['0:36'], ['5:55+52']]);
+    });
+    it('strikes a note if the melody left out the one it was tied to', () => {
+        const upper = play('C5 E5', 1, 1) + play('D5 F5', 1, 1, tied.start) + play('F5', 2, 1) + play('E5', 4, 1);
+        const below = inVoice(3, rest(2, 1, 1) + play('D5', 1, 1, tied.stop) + play('B4', 1, 1) + rest(4, 1, 1));
+        const { xml } = ease(piano([bar(upper, play('C3', 8, 2)) + back + below]), { ...asWritten, rhythm: 'beat' });
+        expect(read(xml).voices[2]).toEqual(['2:74+71']);
+    });
     it('writes merged chords on the staff of the notes, also after a rest on the other one', () => {
         const left = rest(2, 2, 1) + ['C3', 'E3', 'G3', 'E3', 'C3', 'E3'].map(n => play(n, 1, 2)).join('');
         const { measure } = read(ease(piano([bar(tune, left)]), { ...asWritten, rhythm: 'main' }).xml);

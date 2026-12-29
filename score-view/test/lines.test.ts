@@ -17,3 +17,9 @@ it('finds the two ends of ties by their time and voice', () => {
     expect(ties.map(ends => ends.map(n => textOf(n, 'voice')))).toEqual([['3', '3'], ['1', '2']]);
     expect(ties.every(([a, b]) => hasTie(a, 'start') && hasTie(b, 'stop'))).toBe(true);
 });
+
+it('finds ties over the bar line from a voice that ends too early', () => {
+    const short = bar(play('E5', 8, 1), play('C3', 4, 2, start));
+    const ties = tiesIn(parseScore(piano([short, bar(play('E5', 8, 1), play('C3', 8, 2, stop))])).bars[0]);
+    expect(ties).toHaveLength(1);
+});

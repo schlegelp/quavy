@@ -27,7 +27,8 @@ export function PreviewLayout({ title, choices, isReady, onAdd, isAlone = false,
     return (
         <View style={[styles.screen, isWide && styles.wide, { paddingBottom: bottom, paddingLeft: left, paddingRight: right }]}>
             <Stack.Screen options={{ title }} />
-            <ScrollView style={[isWide ? styles.beside : styles.above, isAlone && styles.away]} contentContainerStyle={styles.choices}>
+            {/* On a small phone, the choices scroll, so that there is room for the preview. */}
+            <ScrollView style={[isWide ? styles.beside : [styles.above, { maxHeight: height * 0.4 }], isAlone && styles.away]} contentContainerStyle={styles.choices}>
                 {choices}
                 {isWide && button}
             </ScrollView>

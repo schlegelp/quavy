@@ -2,7 +2,7 @@
 import { type Bar, firstStaff, isBarRest, lengthOf, put, QUARTER, staffOf, type Voice } from './bar';
 
 /** Uneven groups of notes can be off by a little through rounding. This is shorter than any note we know. */
-const SLACK = QUARTER / 32;
+export const SLACK = QUARTER / 32;
 
 interface PartBar {
     bar: Bar;

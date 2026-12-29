@@ -1,5 +1,6 @@
 /** Lines that connect two notes: ties, slurs and slides. */
-import { barLength, curves, hasTie, midiOf, readBar, removeTie } from './bar';
+import { curves, hasTie, lengthOf, midiOf, readBar, removeTie } from './bar';
+import { SLACK } from './check';
 import { all, children, textOf } from './xml';
 
 type Ends = [Element, Element];
@@ -22,27 +23,30 @@ export function linesIn(measures: Element[]): Ends[] {
     return found;
 }
 
+/** A note with a tie, and its place. */
+interface Tied {
+    note: Element;
+    voice: string;
+    bar: number;
+    /** When it ends, or for the second note, when it starts. */
+    at: number;
+    /** Whether the tie can go over the bar line. In a scan, not all voices of a bar are equally long. */
+    isLast: boolean;
+}
+
 /** The two notes of each tie. */
 export function tiesIn(measures: Element[]): Ends[] {
-    interface Open {
-        note: Element;
-        voice: string;
-    }
-    /** By the bar and the time where a tie ends, and the pitch. */
-    const open = new Map<string, Open[]>();
-    const stops: { note: Element; voice: string; key: string }[] = [];
-    for (const [i, measure] of measures.entries()) {
-        const bar = readBar(measure);
-        const length = barLength(bar);
-        for (const { name: voice, events } of bar.voices) {
+    const starts = new Map<number, Tied[]>();
+    const stops: (Tied & { pitch: number })[] = [];
+    for (const [bar, measure] of measures.entries()) {
+        for (const { name: voice, events } of readBar(measure).voices) {
+            const end = lengthOf(events);
             for (const event of events) {
-                const end = event.start + event.length;
+                const at = event.start + event.length;
                 for (const note of event.notes) {
-                    const pitch = midiOf(note);
-                    if (hasTie(note, 'stop')) stops.push({ note, voice, key: `${i} ${event.start} ${pitch}` });
-                    if (!hasTie(note, 'start')) continue;
-                    const key = end >= length ? `${i + 1} 0 ${pitch}` : `${i} ${end} ${pitch}`;
-                    open.set(key, [...(open.get(key) ?? []), { note, voice }]);
+                    const pitch = midiOf(note)!;
+                    if (hasTie(note, 'stop')) stops.push({ note, voice, bar, at: event.start, isLast: false, pitch });
+                    if (hasTie(note, 'start')) starts.set(pitch, [...(starts.get(pitch) ?? []), { note, voice, bar, at, isLast: at === end }]);
                 }
             }
         }
@@ -50,10 +54,12 @@ export function tiesIn(measures: Element[]): Ends[] {
     // Usually in the same voice, but it can also go to another one, or to the other staff.
     const found = new Map<Element, Element>();
     for (const isSameVoice of [true, false]) {
-        for (const { note, voice, key } of stops) {
-            const starts = open.get(key) ?? [];
-            const at = found.has(note) ? -1 : starts.findIndex(s => !isSameVoice || s.voice === voice);
-            if (at >= 0) found.set(note, starts.splice(at, 1)[0].note);
+        for (const stop of stops) {
+            if (found.has(stop.note)) continue;
+            const open = starts.get(stop.pitch) ?? [];
+            const isBefore = (start: Tied) => (start.bar === stop.bar ? Math.abs(start.at - stop.at) <= SLACK : start.bar === stop.bar - 1 && start.isLast && stop.at <= SLACK);
+            const at = open.findIndex(start => isBefore(start) && (!isSameVoice || start.voice === stop.voice));
+            if (at >= 0) found.set(stop.note, open.splice(at, 1)[0].note);
         }
     }
     return [...found].map(([stop, start]) => [start, stop]);
