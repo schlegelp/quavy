@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { memo, type ReactElement, type Ref, useRef, useState } from 'react';
-import { FlatList, type FlatListProps, type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo, type ReactElement, type Ref, useImperativeHandle, useRef, useState } from 'react';
+import { FlatList, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ADD_BUTTON_SPACE } from './AddMenu';
 import { attempt } from './dialogs';
 import { Icon } from './Icon';
@@ -17,7 +17,7 @@ export const openPiece = (piece: Piece) =>
     router.push({ pathname: piece.unread || isUnclear(piece) ? '/details/[id]' : '/piece/[id]', params: { id: piece.id } });
 
 /** A piece, or the heading of a group. */
-export interface ListRow {
+interface ListRow {
     key: string;
     group: string;
     piece?: Piece;
@@ -34,26 +34,37 @@ const HEADER = 'list header';
 /** For rows that were never on the screen. */
 const USUAL_HEIGHT = 68;
 
-/** Groups get headings, and their names appear next to the scroll bar. */
-type Content = { pieces: readonly Piece[]; groups?: undefined } | { groups: readonly Group[]; pieces?: undefined };
+export interface ListHandle {
+    scrollToTop(): void;
+}
+
+type Content =
+    | {
+          pieces: readonly Piece[];
+          groups?: undefined;
+          /** For a collection in the user's own order. */
+          isNumbered?: boolean;
+      }
+    /** Groups get headings, and their names appear next to the scroll bar. */
+    | { groups: readonly Group[]; pieces?: undefined; isNumbered?: undefined };
 
 type Props = Content & {
-    ref?: Ref<FlatList<ListRow>>;
+    ref?: Ref<ListHandle>;
     /** Shown when there are no pieces. */
     empty: string;
-    /** For a collection in the user's own order. */
-    isNumbered?: boolean;
     header?: ReactElement;
     footer?: ReactElement;
     /** Room at the top, for something that lies above the list. */
     top?: number;
-    onScroll?: FlatListProps<ListRow>['onScroll'];
+    onScroll?(event: NativeSyntheticEvent<NativeScrollEvent>): void;
 };
 
 export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header, footer, top = 0, onScroll }: Props) {
     const texts = useTexts();
     const styles = useStyles();
     const [menu, setMenu] = useState<OpenMenu | null>(null);
+    const list = useRef<FlatList<ListRow>>(null);
+    useImperativeHandle(ref, () => ({ scrollToTop: () => list.current?.scrollToOffset({ offset: 0, animated: false }) }), []);
     const bubble = useRef<BubbleHandle>(null);
     const rows = rowsOf(groups ?? [{ name: '', pieces }]);
     // The list only knows where rows were when it last drew them, which is wrong once they are in another order.
@@ -66,7 +77,7 @@ export function PieceList({ ref, pieces = [], groups, empty, isNumbered, header,
     return (
         <>
             <FlatList
-                ref={ref}
+                ref={list}
                 contentContainerStyle={{ paddingTop: top, paddingBottom: ADD_BUTTON_SPACE }}
                 onScroll={event => {
                     bubble.current?.onScroll(event.nativeEvent);

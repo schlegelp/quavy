@@ -50,9 +50,9 @@ export function groupPieces(pieces: readonly Piece[], sorting: Sorting): Group[]
             (a, b) =>
                 a.place - b.place ||
                 (a.place < 2 ? compare(b.piece.added, a.piece.added) : 0) ||
-                // Comparing is slow, and most pieces next to each other share a letter.
+                // Comparing is slow, and many pieces share a letter or a composer.
                 (a.group === b.group ? 0 : compare(a.group, b.group)) ||
-                compare(a.name, b.name) ||
+                (a.name === b.name ? 0 : compare(a.name, b.name)) ||
                 byTitle(a.piece, b.piece)
         );
     const groups: { name: string; pieces: Piece[] }[] = [];

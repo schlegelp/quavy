@@ -1,6 +1,6 @@
 import type { Instrument } from '@quavy/score-view/messages';
 import { useRef, useState } from 'react';
-import { type FlatList, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { importFiles, startScan } from '../../actions';
 import { AddMenu } from '../../AddMenu';
 import { Button } from '../../Button';
@@ -10,7 +10,7 @@ import { instrumentNames, instruments } from '../../InstrumentField';
 import { FoldingBar, type FoldingHandle } from '../../FoldingBar';
 import { InstrumentFilter } from '../../InstrumentFilter';
 import { recentlyPlayed, search, usePieces } from '../../library';
-import { type ListRow, PieceList } from '../../PieceList';
+import { type ListHandle, PieceList } from '../../PieceList';
 import { RecentlyPlayed } from '../../RecentlyPlayed';
 import { SearchField } from '../../SearchField';
 import { groupPieces, sortPieces, useSorting } from '../../sorting';
@@ -30,7 +30,7 @@ export default function Library() {
     const sorting = useSorting();
     const [query, setQuery] = useState('');
     const [wanted, setWanted] = useState<Instrument | null>(null);
-    const list = useRef<FlatList<ListRow>>(null);
+    const list = useRef<ListHandle>(null);
     const bar = useRef<FoldingHandle>(null);
     // About right, until it is measured.
     const [barHeight, setBarHeight] = useState(120);
@@ -55,9 +55,9 @@ export default function Library() {
     const instrument = wanted && known.includes(wanted) ? wanted : null;
     const shown = instrument ? pieces.filter(p => p.instrument === instrument) : pieces;
     const isSearching = !!query.trim();
-    const recent = isSearching ? [] : recentlyPlayed(shown);
+    const recent = recentlyPlayed(shown);
     const found = search(shown, query);
-    const goToTop = () => list.current?.scrollToOffset({ offset: 0, animated: false });
+    const goToTop = () => list.current?.scrollToTop();
     /** New pieces come first in the list, and should be in view afterwards. */
     const showAll = () => {
         setQuery('');
