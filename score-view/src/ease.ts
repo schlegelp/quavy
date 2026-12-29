@@ -6,8 +6,8 @@
 import { alterOf, type Bar, barLength, beamAgain, canBeWritten, closestLength, type Event, firstStaff, handOver, hasTie, keepNotes, lengthOf, lineOf, meanPitch, midiOf, type Place, put, readBar, setLength, setPitch, silence, sounding, staffOf, stavesIn, type Voice, writeBar } from './bar';
 import { linesIn, tidyCurves, tidyTies, tiesIn } from './lines';
 import type { Eased, Easing } from './messages';
-import { parseScore, type Score, writeScore } from './score';
-import { barLengthIn, beamBeatIn, beatsOf, readTime, type State, statesIn, wordsFor } from './signs';
+import { isStrummed, parseScore, type Score, shortBars, writeScore } from './score';
+import { barLengthIn, beamBeatIn, beatsOf, clefIn, clefName, readTime, type State, statesIn, wordsFor } from './signs';
 import { suggestTempo } from './tempo';
 import { all, children, make, textOf } from './xml';
 
@@ -30,12 +30,15 @@ const isIn = ({ staff }: Staff, note: Element) => staff === null || staffOf(note
 const stavesOf = ({ right, left }: Player) => (left ? [right, left] : [right]);
 
 /** Next to a singer, only the piano gets easier. In some files and scans, each hand has a part of its own. */
-function findPlayers({ parts, bars }: Score): Player[] {
-    const played = parts.flatMap((part, p) => (all(part, 'pitch').length ? [bars[p]] : []));
-    const pianos = played.filter(measures => stavesIn(measures) > 1);
-    if (pianos.length) return pianos.map(measures => ({ right: { measures, staff: 1 }, left: { measures, staff: 2 } }));
-    if (played.length === 2) return [{ right: { measures: played[0], staff: null }, left: { measures: played[1], staff: null } }];
-    return played.map(measures => ({ right: { measures, staff: null }, left: null }));
+function findPlayers(score: Score): Player[] {
+    // Chords to strum are for another instrument.
+    const parts = score.bars.slice(isStrummed(score.doc.documentElement) ? 1 : 0).filter(measures => measures.some(m => all(m, 'pitch').length));
+    const pianos = parts.filter(measures => stavesIn(measures) > 1);
+    // A singer can be on a staff above.
+    if (pianos.length) return pianos.map(measures => ({ right: { measures, staff: stavesIn(measures) - 1 }, left: { measures, staff: stavesIn(measures) } }));
+    const [right, left] = parts.slice(-2);
+    if (parts.length === 2 || (left && clefName(clefIn(statesIn(left)[0], 1)) === 'bass')) return [{ right: { measures: right, staff: null }, left: { measures: left, staff: null } }];
+    return parts.map(measures => ({ right: { measures, staff: null }, left: null }));
 }
 
 // ------------------------------------------------------- Choosing the notes of a hand
@@ -57,7 +60,7 @@ interface Task {
     others: number[];
     reach: number;
     notes: number;
-    /** The note of the melody, if it is not on the outside of the hand. */
+    /** The note of the melody, which can lie above the bass in the left hand. */
     tune?: number;
     /** For notes from several moments: those of the first one. Others that lie too close to them only pass by. */
     first?: number[];
@@ -73,13 +76,21 @@ export function chooseNotes({ isLeft, struck, held, others, reach, notes, tune, 
     struck = struck.filter(p => !passes(p));
     // The bass can sound on with the pedal while the hand goes up, but a long note of the melody has to be held.
     const near = held.filter(p => !isLeft || Math.abs(p - Math.min(...struck)) <= reach);
-    const edge = outer(...struck, ...near);
+    let edge = outer(...struck, ...near);
     const kept = near.filter(p => Math.abs(p - edge) <= reach);
     const keep = (from: number, to: number) => {
         result.set(from, to);
         // Both voices of a hand can have the same note.
         if (!kept.includes(to)) kept.push(to);
     };
+    if (isLeft && tune !== undefined && tune - edge > reach) {
+        // The bass comes up to the melody, unless it would only double it.
+        const moved = edge + 12 * Math.ceil((tune - edge - reach) / 12);
+        if (struck.includes(edge) && moved < tune) keep(edge, moved);
+        struck = struck.filter(p => p !== edge);
+        edge = moved < tune ? moved : tune;
+    }
+    if (isLeft && tune !== undefined) keep(tune, tune);
     // The melody or the bass stays in any case.
     for (const p of struck) if (p === edge || kept.includes(p)) keep(p, p);
     const inner = isLeft ? Math.max(...struck) : Math.min(...struck);
@@ -120,12 +131,12 @@ export function chooseNotes({ isLeft, struck, held, others, reach, notes, tune, 
 // ------------------------------------------------------------ Fewer notes in time
 
 /** Where the hand may play again: on each beat, or only on the main ones. From the start of the bar to its end. */
-function windowsOf(state: State, length: number, isFirst: boolean, rhythm: 'beat' | 'main'): number[] {
+function windowsOf(state: State, length: number, isUpbeat: boolean, rhythm: 'beat' | 'main'): number[] {
     const { beat, count } = beatsOf(readTime(state));
     const mainBeats = count >= 4 && count % 2 === 0 ? count / 2 : count;
     const size = rhythm === 'beat' ? beat : mainBeats * beat;
     // An upbeat belongs to the end of a bar.
-    const missing = isFirst ? Math.max(0, (barLengthIn(state) ?? length) - length) : 0;
+    const missing = isUpbeat ? Math.max(0, (barLengthIn(state) ?? length) - length) : 0;
     const starts = [0];
     for (let at = size - (missing % size); at < length; at += size) if (at > 0) starts.push(at);
     return [...starts, length];
@@ -133,19 +144,19 @@ function windowsOf(state: State, length: number, isFirst: boolean, rhythm: 'beat
 
 const isAcross = (event: Event, time: number) => event.start < time && event.start + event.length > time;
 const startsIn = (event: Event, from: number, to: number) => event.start >= from && event.start < to;
-const isAttack = (event: Event) => sounding(event).some(n => !hasTie(n, 'stop'));
 
 interface Limits {
     reach: number;
     notes: number;
 }
 
-/** One chord for all that a voice plays from one time to another, with rests around it. */
-function mergeEvents(events: Event[], from: number, to: number, isLeft: boolean, { reach, notes }: Limits, model: Element): Event[] {
-    const attacks = events.filter(e => startsIn(e, from, to) && isAttack(e));
-    const isHeldOver = events.some(e => sounding(e).length && isAcross(e, from));
+/** One chord for all that is played from one time to another, with rests around it. */
+function mergeEvents(events: Event[], from: number, to: number, isLeft: boolean, { reach, notes }: Limits, isAttack: (e: Event) => boolean): Event[] {
+    const attacks = events.filter(e => startsIn(e, from, to) && isAttack(e)).sort((a, b) => a.start - b.start);
+    const heldOver = events.filter(e => sounding(e).length && (isAcross(e, from) || (e.start === from && !isAttack(e))));
     // Without a new note, one from before goes on.
-    const sources = attacks.length ? attacks : events.filter(e => sounding(e).length && (startsIn(e, from, to) || isAcross(e, from)));
+    const sources = attacks.length ? attacks : heldOver;
+    const [model] = events.flatMap(sounding);
     if (!sources.length) return silence(from, to, model);
 
     const byPitch = new Map(sources.flatMap(sounding).map(n => [midiOf(n)!, n]));
@@ -156,38 +167,48 @@ function mergeEvents(events: Event[], from: number, to: number, isLeft: boolean,
         others: [],
         reach: Math.min(reach, MERGED.reach),
         notes: Math.min(notes, MERGED.notes),
-        first: sounding(sources[0]).map(n => midiOf(n)!)
+        first: sources.filter(e => e.start === sources[0].start).flatMap(sounding).map(n => midiOf(n)!)
     });
     const places = [...chosen].flatMap(([p, pitch]) => (pitch === null ? [] : [{ note: byPitch.get(p)!, pitch, octaves: (pitch - p) / 12 }])).sort((a, b) => b.pitch - a.pitch);
-    const start = attacks.length && !isHeldOver && canBeWritten(attacks[0].start - from) ? attacks[0].start : from;
+    const start = !heldOver.length && canBeWritten(sources[0].start - from) ? sources[0].start : from;
     const chord: Event = { start, length: 0, isGrace: false, notes: places.map(({ note, octaves }) => copyPitch(note, octaves)) };
     setLength(chord, closestLength(Math.min(to, lengthOf(sources)) - start));
     return [...silence(from, start, model), chord, ...silence(start + chord.length, to, model)];
 }
 
-/** Gives a voice of the accompaniment one chord in each window that had more. Returns whether anything changed. */
-function thinVoice(voice: Voice, windows: number[], isLeft: boolean, limits: Limits, hasMelody: (from: number, to: number) => boolean): boolean {
-    const timed = voice.events.filter(e => !e.isGrace);
-    const [model] = timed.flatMap(sounding);
+/**
+ * Gives the accompaniment of a hand one chord in each window that had more. The chords go to the first
+ * of its voices. "goesOn" tells whether a note is tied to one that is still there. Returns whether anything changed.
+ */
+function thinVoices(voices: Voice[], windows: number[], isLeft: boolean, limits: Limits, hasMelody: (from: number, to: number) => boolean, goesOn: (note: Element) => boolean): boolean {
+    const timed = voices.flatMap(v => v.events).filter(e => !e.isGrace);
+    const isAttack = (e: Event) => sounding(e).some(n => !goesOn(n));
     const end = windows.at(-1)!;
-    const result: Event[] = [];
+    const results = voices.map((): Event[] => []);
     let hasChanged = false;
     /** Windows with a note across the border between them go together. */
     let group: [number, number][] = [];
     for (const [i, to] of windows.slice(1).entries()) {
         group.push([windows[i], to]);
-        if (to < end && timed.some(e => isAcross(e, to))) continue;
+        if (to < end && timed.some(e => isAcross(e, to) || (e.start === to && sounding(e).some(goesOn)))) continue;
         const [from] = group[0];
-        const isBusy = group.some(([start, stop]) => timed.filter(e => startsIn(e, start, stop) && isAttack(e)).length > 1);
-        if (isBusy && hasMelody(from, to)) {
+        const strikes = group.map(([start, stop]) => new Set(timed.filter(e => startsIn(e, start, stop) && isAttack(e)).map(e => e.start)).size);
+        if (Math.max(...strikes) > 1 && hasMelody(from, to)) {
             hasChanged = true;
-            for (const [start, stop] of group) result.push(...mergeEvents(timed, start, stop, isLeft, limits, model));
+            // While nothing new is played, the chord before goes on.
+            const parts: [number, number][] = [];
+            for (const [w, [start, stop]] of group.entries()) {
+                if (strikes[w] || !parts.length) parts.push([start, stop]);
+                else parts.at(-1)![1] = stop;
+            }
+            for (const [start, stop] of parts) results[0].push(...mergeEvents(timed, start, stop, isLeft, limits, isAttack));
+            for (const other of results.slice(1)) other.push({ start: from, length: to - from, notes: [], isGrace: false });
         }
         // With the grace notes at the end of the bar.
-        else result.push(...voice.events.filter(e => startsIn(e, from, to) || (e.start === to && to === end)));
+        else for (const [v, { events }] of voices.entries()) results[v].push(...events.filter(e => startsIn(e, from, to) || (e.start === to && to === end)));
         group = [];
     }
-    if (hasChanged) voice.events = result;
+    if (hasChanged) for (const [v, voice] of voices.entries()) voice.events = results[v];
     return hasChanged;
 }
 
@@ -236,39 +257,49 @@ function voicesOf({ left }: Player, bar: number, contents: Map<Element, Bar>): H
 
 const readBars = (player: Player, bar: number) => new Map(stavesOf(player).map(s => [s.measures[bar], readBar(s.measures[bar])]));
 
-function thinBar(player: Player, bar: number, state: State, limits: Limits, rhythm: 'beat' | 'main'): boolean {
+/** Ties by the note that ends them, and the notes that were replaced so far. */
+interface Replaced {
+    starts: Map<Element, Element>;
+    gone: Set<Element>;
+}
+
+function thinBar(player: Player, bar: number, state: State, isUpbeat: boolean, limits: Limits, rhythm: 'beat' | 'main', { starts, gone }: Replaced): boolean {
     const contents = readBars(player, bar);
     const length = Math.max(...[...contents.values()].map(barLength));
     if (!length) return false;
-    const windows = windowsOf(state, length, bar === 0, rhythm);
+    const windows = windowsOf(state, length, isUpbeat, rhythm);
     const voices = voicesOf(player, bar, contents);
     const melody = findMelody(voices);
     if (!melody) return false;
     const hasMelody = (from: number, to: number) => melody.events.some(e => sounding(e).length && e.start < to && (e.isGrace ? e.start >= from : e.start + e.length > from));
+    const goesOn = (note: Element) => hasTie(note, 'stop') && !gone.has(starts.get(note)!);
 
     let hasChanged = false;
-    for (const { voice, isLeft } of voices) {
-        if (voice === melody) {
-            // Between the beats, the melody goes on alone.
-            for (const event of voice.events) {
-                const played = sounding(event);
-                if (event.isGrace || windows.includes(event.start) || played.length < 2) continue;
-                const top = played.reduce((a, b) => (midiOf(b)! > midiOf(a)! ? b : a));
-                if (top !== event.notes[0]) handOver(event.notes[0], top);
-                for (const el of children(top, 'chord')) el.remove();
-                event.notes = [top];
-                hasChanged = true;
-            }
-            continue;
-        }
-        const known = new Set(voice.events.flatMap(e => e.notes));
-        const staff = textOf([...known][0], 'staff') && String(firstStaff(voice));
-        if (!thinVoice(voice, windows, isLeft, limits, hasMelody)) continue;
-        finishNotes(voice, known, staff);
-        beamAgain(voice, beamBeatIn(state));
+    // Between the beats, the melody goes on alone.
+    for (const event of melody.events) {
+        const played = sounding(event);
+        if (event.isGrace || windows.includes(event.start) || played.length < 2) continue;
+        const top = played.reduce((a, b) => (midiOf(b)! > midiOf(a)! ? b : a));
+        if (top !== event.notes[0]) handOver(event.notes[0], top);
+        for (const el of children(top, 'chord')) el.remove();
+        event.notes = [top];
         hasChanged = true;
     }
-    if (hasChanged) for (const [measure, content] of contents) writeBar(measure, content);
+    for (const isLeft of [false, true]) {
+        const own = voices.filter(v => v.isLeft === isLeft && v.voice !== melody).map(v => v.voice);
+        if (!own.length) continue;
+        const known = new Set(own.flatMap(v => v.events).flatMap(e => e.notes));
+        const staff = textOf(own.flatMap(v => v.events).flatMap(sounding)[0], 'staff');
+        if (!thinVoices(own, windows, isLeft, limits, hasMelody, goesOn)) continue;
+        for (const voice of own) {
+            finishNotes(voice, known, staff);
+            beamAgain(voice, beamBeatIn(state));
+        }
+        const left = new Set(own.flatMap(v => v.events).flatMap(e => e.notes));
+        for (const note of known) if (!left.has(note)) gone.add(note);
+        hasChanged = true;
+    }
+    if (hasChanged) for (const [measure, content] of contents) writeBar(measure, { ...content, voices: content.voices.filter(v => v.events.some(e => e.notes.length)) });
     return hasChanged;
 }
 
@@ -317,8 +348,12 @@ function fitBar(player: Player, bar: number, state: State, limits: Limits, ties:
                 const others = other
                     .filter(({ event }) => !event.isGrace && event.start <= start && event.start + event.length > start)
                     .flatMap(({ note, midi }) => (chosen.has(note) ? (chosen.get(note) ?? []) : midi));
+                // A later note on the outside, while these are held, needs a finger too.
+                const until = Math.max(...struck.map(m => m.event.start + m.event.length));
+                const isLater = ({ midi, event, note }: Played) => event.start > start && event.start < until && !hasTie(note, 'stop') && struck.some(m => m.event.start + m.event.length > event.start && Math.abs(m.midi - midi) <= limits.reach);
+                const notes = moments.some(m => m.some(isLater)) ? Math.max(1, limits.notes - 1) : limits.notes;
                 const tune = struck.find(m => melody?.events.includes(m.event) && m.event.notes.length === 1)?.midi;
-                const pitches = chooseNotes({ isLeft: name === 'left', struck: [...new Set(struck.map(m => m.midi))], tune, held, others, ...limits });
+                const pitches = chooseNotes({ isLeft: name === 'left', struck: [...new Set(struck.map(m => m.midi))], tune, held, others, reach: limits.reach, notes });
                 for (const { note, midi } of struck) chosen.set(note, pitches.get(midi)!);
             }
             for (const { note, midi } of moment) {
@@ -371,6 +406,7 @@ export function ease(source: string, { reach, notes, rhythm }: Easing, mark = ''
     // With fewer notes, the guess would be another one.
     const tempo = suggestTempo(score.bars, mark);
     const changed = new Set<number>();
+    const short = shortBars(score.bars);
     for (const player of players) {
         const parts = [...new Set(stavesOf(player).map(s => s.measures))];
         const states = statesIn(player.right.measures);
@@ -382,7 +418,8 @@ export function ease(source: string, { reach, notes, rhythm }: Easing, mark = ''
             }
         };
         if (rhythm !== 'all') {
-            for (const [bar, state] of states.entries()) if (thinBar(player, bar, state, limits, rhythm)) changed.add(bar);
+            const replaced = { starts: new Map(known.flatMap(k => k.ties).map(([start, stop]) => [stop, start])), gone: new Set<Element>() };
+            for (const [bar, state] of states.entries()) if (thinBar(player, bar, state, !!short.get(bar)?.begins, limits, rhythm, replaced)) changed.add(bar);
             tidy();
         }
         const ties = { right: new Map(), left: new Map() };

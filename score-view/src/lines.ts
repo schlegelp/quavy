@@ -1,5 +1,5 @@
 /** Lines that connect two notes: ties, slurs and slides. */
-import { curves, hasTie, midiOf, removeTie } from './bar';
+import { barLength, curves, hasTie, midiOf, readBar, removeTie } from './bar';
 import { all, children, textOf } from './xml';
 
 type Ends = [Element, Element];
@@ -24,20 +24,39 @@ export function linesIn(measures: Element[]): Ends[] {
 
 /** The two notes of each tie. */
 export function tiesIn(measures: Element[]): Ends[] {
-    const open = new Map<string, Element>();
-    const found: Ends[] = [];
-    for (const note of measures.flatMap(m => children(m, 'note'))) {
-        const [stops, starts] = [hasTie(note, 'stop'), hasTie(note, 'start')];
-        if (!stops && !starts) continue;
-        const name = `${textOf(note, 'staff')} ${midiOf(note)}`;
-        const start = open.get(name);
-        if (stops && start) {
-            found.push([start, note]);
-            open.delete(name);
-        }
-        if (starts) open.set(name, note);
+    interface Open {
+        note: Element;
+        voice: string;
     }
-    return found;
+    /** By the bar and the time where a tie ends, and the pitch. */
+    const open = new Map<string, Open[]>();
+    const stops: { note: Element; voice: string; key: string }[] = [];
+    for (const [i, measure] of measures.entries()) {
+        const bar = readBar(measure);
+        const length = barLength(bar);
+        for (const { name: voice, events } of bar.voices) {
+            for (const event of events) {
+                const end = event.start + event.length;
+                for (const note of event.notes) {
+                    const pitch = midiOf(note);
+                    if (hasTie(note, 'stop')) stops.push({ note, voice, key: `${i} ${event.start} ${pitch}` });
+                    if (!hasTie(note, 'start')) continue;
+                    const key = end >= length ? `${i + 1} 0 ${pitch}` : `${i} ${end} ${pitch}`;
+                    open.set(key, [...(open.get(key) ?? []), { note, voice }]);
+                }
+            }
+        }
+    }
+    // Usually in the same voice, but it can also go to another one, or to the other staff.
+    const found = new Map<Element, Element>();
+    for (const isSameVoice of [true, false]) {
+        for (const { note, voice, key } of stops) {
+            const starts = open.get(key) ?? [];
+            const at = found.has(note) ? -1 : starts.findIndex(s => !isSameVoice || s.voice === voice);
+            if (at >= 0) found.set(note, starts.splice(at, 1)[0].note);
+        }
+    }
+    return [...found].map(([stop, start]) => [start, stop]);
 }
 
 const notesIn = (measures: Element[]) => new Set(measures.flatMap(m => children(m, 'note')));
