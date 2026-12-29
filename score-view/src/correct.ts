@@ -4,14 +4,14 @@
  * the bars from before.
  */
 import {
-    alterOf, type Bar, barLength, beamAgain, closeUp, type Event, firstStaff, hasTie, insert, isBarRest, isRest, keyAlter, type Length, lineOf,
+    alterOf, type Bar, barLength, beamAgain, closeUp, type Event, firstStaff, hasTie, insert, isBarRest, isRest, keyAlter, type Length, lengthOf, lineOf,
     midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, setLength, setPitch, staffOf, type Voice, writeBar, handOver
 } from './bar';
 import { findProblem } from './check';
 import { connect, setWord, showLyrics, versesIn, type Word, wordsOf } from './lyrics';
 import { halvesFor, mayBeShort, parseScore, readFitted, shortBars, writeScore } from './score';
 import {
-    addRepeat, barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefTimes, fifthsIn, followOctaves, lengthOfTime, readTime,
+    addRepeat, barLengthIn, barlineOf, bottomLine, type Clef, clefIn, clefName, clefs, clefStaff, clefTimes, fifthsIn, followOctaves, lengthOfTime, readTime,
     removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, writeSign, beamBeatIn
 } from './signs';
 import { PLACE, UNCERTAIN } from './musicxml';
@@ -87,6 +87,26 @@ const CHECKED = ' checked: ';
 const uncertainMark = (note: Element) => [...note.childNodes].find(n => n.nodeType === 8 && n.nodeValue === UNCERTAIN);
 /** The user has changed this note or says that it is right, so nothing about it is uncertain any more. */
 const settle = (note: Element) => uncertainMark(note)?.remove();
+
+/**
+ * Clefs within a bar belong to the note after them. Call this before the notes
+ * of a voice move, and what it returns afterwards. A clef stays where it is if
+ * another voice on its staff has a note there too.
+ */
+function holdClefs(content: Bar, voice: Voice): () => void {
+    const held = content.extras.flatMap(extra => {
+        const [clef] = extra.at > 0 && extra.node.nodeType === 1 ? children(extra.node as Element, 'clef') : [];
+        if (!clef) return [];
+        const startsHere = (v: Voice) => v.events.some(e => e.start === extra.at && e.notes.some(n => staffOf(n) === clefStaff(clef)));
+        // It is for the next bar.
+        const isEnd = extra.at === barLength(content);
+        if (!isEnd && (!startsHere(voice) || content.voices.some(v => v !== voice && startsHere(v)))) return [];
+        return [{ extra, isEnd, after: voice.events.filter(e => e.start >= extra.at) }];
+    });
+    return () => {
+        for (const { extra, isEnd, after } of held) extra.at = isEnd ? barLength(content) : (after.find(e => voice.events.includes(e))?.start ?? lengthOf(voice.events));
+    };
+}
 
 export class Correction {
     /** The bars of each part. */
@@ -376,8 +396,10 @@ export class Correction {
             const voice = content.voices[place.voice];
             const event = voice?.events[place.event];
             if (!event?.notes[place.note]) return null;
+            const moveClefs = holdClefs(content, voice);
             const result = action(event, voice, content);
             closeUp(voice);
+            moveClefs();
             beamAgain(voice, beat);
             return result;
         });

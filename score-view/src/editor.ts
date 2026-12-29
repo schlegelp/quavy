@@ -1,6 +1,7 @@
 /** The screen for correcting a score: one bar at a time, next to its photo. */
 import * as alphaTab from '@coderline/alphatab';
 import { applyLook, hideNameRests, loadButtonFont, makeSettings, setStartTempo } from './alphatab';
+import { addClefChanges } from './clefs';
 import { type Length, QUARTER } from './bar';
 import { handName } from './check';
 import { placeAllNames } from './chords';
@@ -116,6 +117,7 @@ function showBar(index: number, select: Place | null = null) {
 const loadBar = (index: number) => {
     const { xml, named } = placeAllNames(score.barXml(index));
     const model = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(xml), settings);
+    addClefChanges(model, xml);
     hideNameRests(model, named);
     setStartTempo(model, suggested);
     return model;

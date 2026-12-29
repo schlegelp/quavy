@@ -8,6 +8,7 @@ import { type Listener, listen } from './listener';
 import { endOf, pieceOf, playedStaves, practiceOf } from './piece';
 import type { Heard } from './follower';
 import { applyLook, hideNameRests, makeSettings, setStartTempo } from './alphatab';
+import { addClefChanges } from './clefs';
 import { $, audioSession, closest, send } from './page';
 import { type Arrangement, defaultSettings, type Hand, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { hasStrumming } from './musicxml';
@@ -378,6 +379,7 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         $('repeats-option').hidden = !hasRepeats;
         const { xml: prepared, named } = placeAllNames(hasStrings(instrument) ? addStrings(xml, instrument) : xml);
         const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new TextEncoder().encode(prepared), settings);
+        addClefChanges(score, prepared);
         hideNameRests(score, named);
         setInstrument(score, instrument, playSettings.staves);
         if (state.strumming) setStrumming(score);

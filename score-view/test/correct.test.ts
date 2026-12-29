@@ -323,6 +323,38 @@ describe('bars', () => {
         expect(c.barXml(0)).toMatch(/type="down"[^]*type="stop"/);
         expect(c.barXml(1)).not.toContain('octave-shift');
     });
+    it('keeps a clef within a bar before the same note', () => {
+        const treble = '<attributes><clef number="1"><sign>G</sign><line>2</line></clef></attributes>';
+        const make = (lower = 'C3/8') => score(`<measure>${header()}${voice('C4/4 D4/2', 1, 1)}${treble}${voice('E4/2', 1, 1)}${backup}${voice(lower, 5, 2)}</measure>`);
+        const clefAt = (c: Correction) => {
+            const xml = c.toXml().split('</measure>')[0];
+            // The notes of the right hand that stand before the clef.
+            return [...xml.slice(0, xml.lastIndexOf('<clef number="1"')).matchAll(/<step>(\w)<\/step>/g)].map(m => m[1]).join('');
+        };
+        expect(clefAt(make())).toBe('CD');
+        const shorter = make();
+        shorter.changeLength(0, at(0), { kind: 'quarter' });
+        expect([hand(shorter, 0), clefAt(shorter)]).toEqual(['C4@0 D4@2 E4@4', 'CD']);
+        const longer = make();
+        longer.changeLength(0, at(0), { dots: 1 });
+        expect([hand(longer, 0), clefAt(longer)]).toEqual(['C4@0 D4@6 E4@8', 'CD']);
+        const added = make();
+        added.addAfter(0, at(1));
+        expect(clefAt(added)).toBe('CDD');
+        const deleted = make();
+        deleted.deleteNote(0, at(0));
+        expect(clefAt(deleted)).toBe('D');
+        // The other hand has nothing to do with it.
+        const other = make('C3/4 D3/4');
+        other.changeLength(0, at(0, 0, 1), { kind: 'quarter' });
+        expect(clefAt(other)).toBe('CD');
+        shorter.undo();
+        expect(clefAt(shorter)).toBe('CD');
+        // At the end of a bar, it is for the next one.
+        const atEnd = score(`<measure>${header()}${voice('C4/4 D4/4', 1, 1)}${treble}${backup}${voice('C3/4 D3/4', 5, 2)}</measure>`);
+        atEnd.changeLength(0, at(0, 0, 1), { kind: 'quarter' });
+        expect(clefAt(atEnd)).toBe('CD');
+    });
     it('follows a clef without a number after a correction', () => {
         const clef = '<attributes><clef><sign>G</sign><line>2</line></clef></attributes>';
         const one = (extra: string) => `<measure>${extra}${voice('C4/8', 1, 1).replace('<staff>1</staff>', '')}</measure>`;
