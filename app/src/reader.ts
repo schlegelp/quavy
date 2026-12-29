@@ -109,7 +109,7 @@ export async function readWaiting(): Promise<void> {
 // --------------------------------------------------------------- Reading ahead
 
 /** What the scan screen shows about a page. */
-export type PageState = 'reading' | 'fine' | 'unclear' | 'empty' | 'failed';
+export type PageState = 'reading' | 'fine' | 'unclear' | 'empty';
 
 interface Ahead {
     photo: Photo;
@@ -124,11 +124,12 @@ let aheadEnds: Promise<void> = Promise.resolve();
 type PageOnly = Omit<Ahead, 'isFirst'>;
 const isSamePage = (a: PageOnly, b: PageOnly) => a.photo.uri === b.photo.uri && a.photo.turns === b.photo.turns && a.strings === b.strings;
 const isWanted = (page: Ahead) => wanted.some(p => isSamePage(p, page));
-const pageStates = createStore<readonly (Ahead & { state: PageState })[]>([]);
+/** Without a state, reading has failed. */
+const pageStates = createStore<readonly (Ahead & { state?: PageState })[]>([]);
 /** The text above the music is only read on the first page, so another page that becomes the first one is not done yet. */
 const isRead = (page: Ahead) => pageStates.get().some(p => p.state !== 'reading' && isSamePage(p, page) && (p.isFirst || !page.isFirst));
 
-/** Undefined for a page that still waits, and on phones that don't read ahead. */
+/** Undefined for a page that still waits or that could not be read, and on phones that don't read ahead. */
 export const usePageStates = () => {
     const states = pageStates.use();
     return (photo: Photo, strings: boolean) => states.find(p => isSamePage(p, { photo, strings }))?.state;
@@ -182,7 +183,7 @@ async function readPageAhead(page: Ahead) {
     const { photo, strings, isFirst } = page;
     const others = () => pageStates.get().filter(p => !isSamePage(p, page));
     pageStates.set([...others(), { ...page, state: 'reading' }]);
-    let state: PageState = 'failed';
+    let state: PageState | undefined;
     try {
         const xml = await androidEngine!.readAhead(photo, `Page ${wanted.indexOf(page) + 1}`, strings, isFirst);
         const { unclear, empty } = checkPages(xml, 1);

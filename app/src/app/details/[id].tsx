@@ -142,8 +142,7 @@ function Form({ piece }: { piece: Piece }) {
             {piece.corrected && <Button label="Undo all corrections" onPress={() => void restore()} />}
             {piece.scan?.seconds !== undefined && (
                 <Text style={texts.quiet}>
-                    Read from {piece.scan.photos} {piece.scan.photos === 1 ? 'page' : 'pages'} in {Math.round(piece.scan.seconds)} seconds, using up
-                    to {piece.scan.peakMemoryMb} MB of memory.
+                    Read from {piece.scan.photos} {piece.scan.photos === 1 ? 'page' : 'pages'}.
                 </Text>
             )}
             {isNaming && <NameDialog title="New collection" action="Create" onDone={create} onCancel={() => setNaming(false)} />}

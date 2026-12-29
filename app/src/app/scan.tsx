@@ -254,7 +254,7 @@ export default function Scan() {
     );
 }
 
-const stateTexts: Record<PageState, string> = { reading: 'Reading…', fine: 'Read', unclear: 'Hard to read', empty: 'No notes found', failed: '' };
+const stateTexts: Record<PageState, string> = { reading: 'Reading…', fine: 'Read', unclear: 'Hard to read', empty: 'No notes found' };
 
 interface PageProps {
     number: number;
