@@ -236,15 +236,15 @@ export default function Scan() {
             </ScrollView>
             {photos.length > 0 && (
                 // Always in reach, however many pages there are.
-                <View style={[styles.controls, isWide && styles.inOneRow, { paddingLeft: padding.paddingLeft, paddingRight: padding.paddingRight, paddingBottom: 12 + bottom }]}>
-                    <View style={[styles.more, isWide && styles.half]}>
-                        <View style={styles.next}>
+                <View style={[styles.controls, isWide && styles.inOneRow, padding, { paddingBottom: 12 + bottom }]}>
+                    <View style={[styles.more, isWide && styles.grow]}>
+                        <View style={styles.grow}>
                             <Button label="Next page" spoken="Photograph the next page" disabled={!!busy} onPress={() => void add('camera')} />
                         </View>
                         <Button label="Photos" spoken="Add existing photos" disabled={!!busy} onPress={() => void add('photos')} />
                         <Button label="PDF" spoken="Add pages of a PDF" disabled={!!busy} onPress={() => void choosePdf()} />
                     </View>
-                    <View style={isWide && styles.half}>
+                    <View style={isWide && styles.grow}>
                         <Button kind="main" label={isSaving ? 'Saving…' : busy ? 'Adding pages…' : 'Read the music'} disabled={!!busy} onPress={() => void read()} />
                     </View>
                 </View>
@@ -297,10 +297,9 @@ const useStyles = makeStyles(colours => ({
     aboveControls: { paddingBottom: 16 },
     controls: { paddingTop: 12, gap: 10, borderTopWidth: 1, borderColor: colours.line, backgroundColor: colours.panel },
     more: { flexDirection: 'row', gap: 10 },
-    next: { flex: 1 },
+    grow: { flex: 1 },
     /** When the phone lies on its side, there is little height. */
     inOneRow: { flexDirection: 'row' },
-    half: { flex: 1 },
     pages: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
     page: { width: 156, borderRadius: 10, borderWidth: 1, borderColor: colours.line, backgroundColor: colours.card, overflow: 'hidden' },
     frame: { height: 200, alignItems: 'center', justifyContent: 'center', backgroundColor: colours.panel },

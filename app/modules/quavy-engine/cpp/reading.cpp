@@ -33,17 +33,21 @@ bool isSideways(const std::string& path, int longest) {
 
 namespace {
 
-/** A page that has been read, and what it was read from. */
-struct ReadPage {
+/** What a page was read from. The photo counts by its content, because it is copied when it goes into the library. */
+struct PageKey {
     size_t size = 0;
-    uint64_t content = 0;
+    uint64_t content = 14695981039346656037u;
     int turns = 0;
     bool strings = false;
+
+    bool operator==(const PageKey&) const = default;
+};
+
+struct ReadPage {
+    PageKey key;
+    std::shared_ptr<const PageReading> reading;
     /** As JSON. Missing if it was not the first page then. */
     std::optional<std::string> heading;
-    std::shared_ptr<const PageReading> reading;
-
-    bool isOf(const ReadPage& other) const { return size == other.size && content == other.content && turns == other.turns && strings == other.strings; }
 };
 
 /** The newest comes last. Without the photos, these are small. */
@@ -51,47 +55,45 @@ std::deque<ReadPage> known;
 std::mutex guard;
 constexpr size_t most = 100;
 
-/** Tells photos apart by their content, because a photo is copied when it goes into the library. */
-ReadPage describe(const PhotoFile& photo, bool strings) {
+PageKey keyOf(const PhotoFile& photo, bool strings) {
+    PageKey key{.turns = photo.turns % 4, .strings = strings};
     std::ifstream file(photo.path, std::ios::binary);
-    ReadPage page{.content = 14695981039346656037u, .turns = photo.turns % 4, .strings = strings, .heading = {}, .reading = {}};
     std::vector<char> part(1 << 16);
     while (file.read(part.data(), static_cast<std::streamsize>(part.size())), file.gcount() > 0) {
         const auto count = static_cast<size_t>(file.gcount());
-        page.size += count;
-        for (size_t i = 0; i < count; i++) page.content = (page.content ^ static_cast<unsigned char>(part[i])) * 1099511628211u;
+        key.size += count;
+        for (size_t i = 0; i < count; i++) key.content = (key.content ^ static_cast<unsigned char>(part[i])) * 1099511628211u;
     }
-    return page;
+    return key;
 }
 
-/** Empty if this page has not been read yet, or without its heading although that is needed. */
-std::optional<ReadPage> recall(const ReadPage& wanted, bool isFirst) {
+std::optional<ReadPage> recall(const PageKey& key) {
     const std::lock_guard lock(guard);
-    const auto found = std::find_if(known.begin(), known.end(), [&](const ReadPage& p) { return p.isOf(wanted); });
-    if (found == known.end() || (isFirst && !found->heading)) return std::nullopt;
-    return *found;
+    const auto found = std::find_if(known.begin(), known.end(), [&](const ReadPage& p) { return p.key == key; });
+    return found == known.end() ? std::nullopt : std::optional(*found);
 }
 
-void remember(ReadPage page) {
+void remember(const ReadPage& page) {
     const std::lock_guard lock(guard);
-    std::erase_if(known, [&](const ReadPage& p) { return p.isOf(page); });
-    known.push_back(std::move(page));
+    std::erase_if(known, [&](const ReadPage& p) { return p.key == page.key; });
+    known.push_back(page);
     if (known.size() > most) known.pop_front();
 }
 
-/** Reads a page, or takes what is known about it. "reportHeading" is only called for the first page. */
-ReadPage readOrRecall(Engine& engine, const PhotoFile& file, bool strings, bool isFirst, const std::function<void(double)>& progress,
-                      const std::function<void(const std::string&)>& reportHeading) {
-    ReadPage page = describe(file, strings);
-    if (auto found = recall(page, isFirst)) {
-        if (isFirst) reportHeading(*found->heading);
-        return *found;
+/** Reads a page, or only what is not known about it yet. "reportHeading" is only called for the first page. */
+std::shared_ptr<const PageReading> readOrRecall(Engine& engine, const PhotoFile& file, bool strings, bool isFirst, const std::function<void(double)>& progress,
+                                                const std::function<void(const std::string&)>& reportHeading) {
+    const PageKey key = keyOf(file, strings);
+    ReadPage page = recall(key).value_or(ReadPage{.key = key, .reading = {}, .heading = {}});
+    if (page.reading && (page.heading || !isFirst)) {
+        if (isFirst) reportHeading(*page.heading);
+        return page.reading;
     }
     // Finding the staves takes about a quarter of the time, reading them the rest.
     constexpr double finding = 0.25;
     progress(0);
     cv::Mat photo = load(file.path);
-    if (page.turns) cv::rotate(photo, photo, page.turns == 1 ? cv::ROTATE_90_CLOCKWISE : page.turns == 2 ? cv::ROTATE_180 : cv::ROTATE_90_COUNTERCLOCKWISE);
+    if (key.turns) cv::rotate(photo, photo, key.turns == 1 ? cv::ROTATE_90_CLOCKWISE : key.turns == 2 ? cv::ROTATE_180 : cv::ROTATE_90_COUNTERCLOCKWISE);
     photo = removeFaintMarks(photo);
     const Page staves = engine.findStaves(std::move(photo), strings);
     if (isFirst) {
@@ -105,16 +107,17 @@ ReadPage readOrRecall(Engine& engine, const PhotoFile& file, bool strings, bool 
         reportHeading(*page.heading);
     }
     progress(finding);
-    page.reading = engine.readPage(staves, [&](double share) { progress(finding + (1 - finding) * share); });
+    // It is known if another page came first until now.
+    if (!page.reading) page.reading = engine.readPage(staves, [&](double share) { progress(finding + (1 - finding) * share); });
     remember(page);
-    return page;
+    return page.reading;
 }
 
 }  // namespace
 
 std::string readAhead(const std::string& models, const PhotoFile& photo, bool strings, bool isFirst, const std::function<void(double)>& progress) {
     Engine engine(models);
-    return Engine::join({readOrRecall(engine, photo, strings, isFirst, progress, [](const std::string&) {}).reading});
+    return Engine::join({readOrRecall(engine, photo, strings, isFirst, progress, [](const std::string&) {})});
 }
 
 std::string readPiece(const std::string& models, const std::vector<PhotoFile>& photos, bool strings,
@@ -125,7 +128,7 @@ std::string readPiece(const std::string& models, const std::vector<PhotoFile>& p
     progress(0);
     for (const auto& photo : photos) {
         const auto done = static_cast<double>(pages.size());
-        pages.push_back(readOrRecall(engine, photo, strings, pages.empty(), [&](double share) { progress((done + share) / count); }, reportHeading).reading);
+        pages.push_back(readOrRecall(engine, photo, strings, pages.empty(), [&](double share) { progress((done + share) / count); }, reportHeading));
         progress((done + 1) / count);
     }
     std::string score = Engine::join(pages);

@@ -119,15 +119,17 @@ interface Ahead {
 let wanted: Ahead[] = [];
 let ahead: Ahead | null = null;
 let aheadEnds: Promise<void> = Promise.resolve();
-const isSamePage = (a: Ahead, b: Ahead) => a.photo.uri === b.photo.uri && a.photo.turns === b.photo.turns && a.strings === b.strings;
+type PageOnly = Omit<Ahead, 'isFirst'>;
+const isSamePage = (a: PageOnly, b: PageOnly) => a.photo.uri === b.photo.uri && a.photo.turns === b.photo.turns && a.strings === b.strings;
+const isWanted = (page: Ahead) => wanted.some(p => isSamePage(p, page));
 const pageStates = createStore<readonly (Ahead & { state: PageState })[]>([]);
-/** The text above the music is only read on the first page, so another page that becomes the first one is read once more. */
+/** The text above the music is only read on the first page, so another page that becomes the first one is not done yet. */
 const isRead = (page: Ahead) => pageStates.get().some(p => p.state !== 'reading' && isSamePage(p, page) && (p.isFirst || !page.isFirst));
 
 /** Undefined for a page that still waits, and on phones that don't read ahead. */
 export const usePageStates = () => {
     const states = pageStates.use();
-    return (photo: Photo, strings: boolean) => states.find(p => isSamePage(p, { photo, strings, isFirst: false }))?.state;
+    return (photo: Photo, strings: boolean) => states.find(p => isSamePage(p, { photo, strings }))?.state;
 };
 
 /**
@@ -138,21 +140,20 @@ export const usePageStates = () => {
 export function readAhead(photos: Photo[], strings: boolean) {
     wanted = photos.map((photo, i) => ({ photo, strings, isFirst: i === 0 }));
     // When a piece is being read, that includes this page.
-    if (ahead && !isRunning && !wanted.some(p => isSamePage(p, ahead!))) engine?.stop();
+    if (ahead && !isRunning && !isWanted(ahead)) engine?.stop();
     void goOnAhead();
 }
 
 async function goOnAhead() {
-    if (!androidEngine || ahead || isRunning) return;
+    if (!androidEngine || ahead) return;
     const next = () => (isRunning ? undefined : wanted.find(p => !isRead(p)));
     if (!next() || !androidEngine.canReadAhead()) return;
     // The camera is another app, so this has to go on in the background. It also keeps Android from closing the app meanwhile.
     androidEngine.startWork();
     for (let page = next(); page; page = next()) {
         ahead = page;
-        const reading = readPageAhead(page);
-        aheadEnds = reading;
-        await reading;
+        aheadEnds = readPageAhead(page);
+        await aheadEnds;
         ahead = null;
     }
     if (!isRunning) androidEngine.endWork();
@@ -172,7 +173,7 @@ async function readPageAhead(page: Ahead) {
         state = empty.length ? 'empty' : unclear.length ? 'unclear' : 'fine';
     } catch {
         // Mostly the user has removed or turned the page. Any other problem comes up again when the piece is read.
-        if (!wanted.some(p => isSamePage(p, page))) return pageStates.set(others());
+        if (!isWanted(page)) return pageStates.set(others());
     }
     pageStates.set([...others(), { ...page, state }]);
 }
