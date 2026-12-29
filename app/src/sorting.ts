@@ -1,4 +1,5 @@
 /** The order of the pieces in the library, and the groups they are in. */
+import { composersOf } from './heading';
 import { byTitle, compare, isNew, type Piece, plain } from './library';
 import { storage } from './storage';
 import { createStore } from './store';
@@ -21,17 +22,20 @@ export interface Group {
     pieces: readonly Piece[];
 }
 
+/** Working them out takes a while, and the same ones are needed each time the list is sorted. */
+const surnames = new Map<string, string>();
+
 /** The name to sort by: "J. S. Bach" and "Bach, Johann Sebastian" are both under "Bach". Of several people, the first one counts. */
 export function surnameOf(composer: string): string {
-    const [first] = composer
-        .replace(/\(.*?\)/g, ' ')
-        .replace(/^.*\bby\b/i, '')
-        .split(/[,;&/\n]|\s(?:and|und|et|y)\s/i)
-        .map(name => name.trim())
-        .filter(Boolean);
-    const words = (first ?? '').split(/[\s.]+/).filter(Boolean);
-    while (words.length > 1 && /^(jr|sr|[ivx]+|[\d–-]+)$/i.test(words.at(-1)!)) words.pop();
-    return words.at(-1) ?? '';
+    let surname = surnames.get(composer);
+    if (surname === undefined) {
+        const [first = ''] = composersOf(composer).split(/\s*[,;&/\n]\s*|\s(?:and|und|et|y)\s/i);
+        const words = first.split(/[\s.]+/).filter(Boolean);
+        while (words.length > 1 && /^(jr|sr|[ivx]+)$/i.test(words.at(-1)!)) words.pop();
+        surname = words.at(-1) ?? '';
+        surnames.set(composer, surname);
+    }
+    return surname;
 }
 
 /** The first letter without its accent, or "#" for numbers. */

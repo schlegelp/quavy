@@ -167,6 +167,13 @@ function creditsIn(text: string): Credit[] {
     }));
 }
 
+/** The names in the composer field of a piece, which files fill with all sorts of text: "Words and music by A, arr. B" gives A. */
+export function composersOf(text: string): string {
+    const credits = creditsIn(text).filter(credit => credit.names);
+    const names = (credits.find(credit => credit.composes) ?? credits[0])?.names ?? beforeOthers(text.replace(BY, ''));
+    return trimmed(withoutNumbers(names || text));
+}
+
 /** Leaves out what follows the names, such as "arranged for two pianos". */
 function beforeOthers(text: string): string {
     const starts = [OTHERS.exec(text)?.index, [...text.matchAll(CREDIT)][0]?.index].filter(at => at !== undefined);

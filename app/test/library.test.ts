@@ -111,7 +111,23 @@ describe('library', () => {
         ['Fernando Sor (1778–1839)', 'Sor'],
         ['Franz Schubert 1797-1828', 'Schubert'],
         ['Words and music by Ann Smith and Bo Jones', 'Smith'],
+        ['Bach, Johann Sebastian', 'Bach'],
+        ['J. S. Bach, arranged by Francisco Tárrega', 'Bach'],
+        ['J. S. Bach arr. Andrés Segovia', 'Bach'],
+        ['J. S. Bach BWV 999', 'Bach'],
+        ['John Adams b. 1947', 'Adams'],
+        ['Music by Ann Smith, arr. by Bo Jones', 'Smith'],
+        ['Words by Ann Smith, music by Bo Jones', 'Jones'],
+        ['Words and Music: Ann Smith', 'Smith'],
+        ['Text und Musik von Ann Smith', 'Smith'],
+        ['Paroles et musique : Ann Smith', 'Smith'],
+        ['by Ann Smith', 'Smith'],
+        ['Arr. Ann Smith', 'Smith'],
+        ['Ludwig van Beethoven', 'Beethoven'],
         ['Traditional', 'Traditional'],
+        ['Traditional, arr. Ann Smith', 'Traditional'],
+        ['Trad.', 'Trad'],
+        ['久石譲', '久石譲'],
         [' ', '']
     ])('sorts %s under %s', (composer, surname) => expect(sorting.surnameOf(composer)).toBe(surname));
     it('remembers how to sort', async () => {
