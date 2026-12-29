@@ -3,7 +3,6 @@
  * of the upper voice go up, the others down. alphaTab leaves the rests of the
  * upper voice where they are, and moves those of the lower one up.
  */
-import type * as alphaTab from '@coderline/alphatab';
 import type { Renderer } from './drawing';
 
 interface Room {
@@ -42,7 +41,9 @@ export function moveRests(renderer: Renderer) {
         if (!beat.isRest) notes.set(beat.displayStart, [...(notes.get(beat.displayStart) ?? []), { top, bottom }]);
         reserveBeatSlot.call(helper, beat, top, bottom);
     };
-    helper.applyRestCollisionOffset = (beat: alphaTab.model.Beat, y, step) => {
+    helper.applyRestCollisionOffset = (beat, y, step) => {
+        // Hidden rests, which only carry the names of chords, need no room.
+        if (beat.style) return 0;
         const offset = restOffset(beat.duration, beat.voice.index === 0, y, step, notes.get(beat.displayStart) ?? []);
         if (!offset) return applyRestCollisionOffset.call(helper, beat, y, step);
         const room = roomOf(beat.duration, y + offset, step);

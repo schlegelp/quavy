@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { beatAfter } from '../src/clef-drawing';
 import { loadScore } from '../src/alphatab';
 import '../src/drawing';
-import { handedOver } from '../src/hand-over';
+import { sentChanges } from '../src/send-changes';
 import { unfold } from '../src/unfold';
 import { scoreOf } from './scores';
 
@@ -19,7 +19,7 @@ const first = `<attributes><divisions>1</divisions><time><beats>4</beats><beat-t
 function read(...bars: string[]) {
     const { xml } = unfold(scoreOf(bars));
     const score = loadScore(xml, new alphaTab.Settings());
-    return { bars: score.tracks[0].staves[0].bars, changes: handedOver(score) };
+    return { bars: score.tracks[0].staves[0].bars, changes: sentChanges(score) };
 }
 const names = (bars: alphaTab.model.Bar[]) => bars.map(b => Clef[b.clef]);
 
@@ -69,6 +69,12 @@ it('finds what it needs in the drawing code of alphaTab', () => {
     for (const name of ['completeBeamingHelper', 'addBeatGlyph']) expect(Object.hasOwn(renderer, name), name).toBe(true);
     expect(Object.hasOwn(factory.create({ settings: new alphaTab.Settings() }, bars[1]), 'createLinePreBeatGlyphs')).toBe(true);
     for (const name of ['reserveBeatSlot', 'applyRestCollisionOffset']) expect(typeof Object.getPrototypeOf(renderer.collisionHelper)[name], name).toBe('function');
+    const glyphs: any[] = [];
+    renderer.addBeatGlyph = (glyph: unknown) => glyphs.push(glyph);
+    for (const effects of [renderer.topEffects, renderer.bottomEffects]) effects.createVoiceGlyphs = () => {};
+    renderer.createVoiceGlyphs(bars[0].voices[0]);
+    expect(glyphs[0].beat).toBe(bars[0].voices[0].beats[0]);
+    for (const name of ['beginPlacement', 'placeNormal', 'placeSpacing']) expect(typeof glyphs[0].preNotes[name], name).toBe('function');
     const helper = Object.getPrototypeOf(renderer.accidentalHelper);
     for (const name of ['getNoteSteps', 'getMinSteps', 'getMaxSteps']) expect(typeof helper[name], name).toBe('function');
 });

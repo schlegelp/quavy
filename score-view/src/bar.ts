@@ -246,6 +246,14 @@ export function closestLength(duration: number): Length {
     return { kind: '64th', dots: 0, isTriplet: false };
 }
 
+/** The rest for a gap, which can also be part of a triplet. "isExact" tells whether it is as long as the gap. */
+export function restLength(duration: number): Length & { isExact: boolean } {
+    const isExact = (length: Length, units: number) => Math.abs(unitsOf(length) - units) <= 1;
+    const [closest, triplet] = [closestLength(duration), closestLength(duration * 1.5)];
+    if (!isExact(closest, duration) && !triplet.dots && isExact(triplet, duration * 1.5)) return { ...triplet, isTriplet: true, isExact: true };
+    return { ...closest, isExact: isExact(closest, duration) };
+}
+
 export const unitsOf = ({ kind, dots }: Length) => Math.round(plain(kind, dots));
 
 export function readLength(event: Event): Length {

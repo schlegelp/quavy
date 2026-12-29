@@ -5,7 +5,7 @@
 import * as alphaTab from '@coderline/alphatab';
 import type { ClefChange, DrawnClef } from './clefs';
 import type { Canvas, Renderer } from './drawing';
-import { handedOver } from './hand-over';
+import { sentChanges } from './send-changes';
 
 type Beat = alphaTab.model.Beat;
 
@@ -72,7 +72,7 @@ export function beatAfter(bar: alphaTab.model.Bar, at: number): Beat | undefined
 const known = new WeakMap<alphaTab.model.Score, ClefChange[]>();
 function changesIn(bar: alphaTab.model.Bar): ClefChange[] {
     const { track } = bar.staff;
-    const all = known.get(track.score) ?? handedOver(track.score);
+    const all = known.get(track.score) ?? sentChanges(track.score);
     known.set(track.score, all);
     return all.filter(c => c.bar === bar.index && c.staff === bar.staff.index && c.track === track.index);
 }

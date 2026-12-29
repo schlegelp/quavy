@@ -5,7 +5,7 @@
  */
 import type * as alphaTab from '@coderline/alphatab';
 import { QUARTER } from './bar';
-import { handOver } from './hand-over';
+import { sendChanges } from './send-changes';
 import { tracksOf } from './score';
 import { clefsIn, clefStaff } from './signs';
 import { children, textOf } from './xml';
@@ -57,5 +57,5 @@ export function addClefChanges(score: alphaTab.model.Score, xml: string) {
             }
         }
     }
-    handOver(score, changes);
+    sendChanges(score, changes);
 }

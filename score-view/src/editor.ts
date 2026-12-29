@@ -153,7 +153,7 @@ function refresh() {
 
 const inOrder = () => [...notes, ...gaps].sort((a, b) => a.part - b.part || a.staff - b.staff || a.start - b.start || Number(b.isGrace) - Number(a.isGrace) || (a.midi ?? 0) - (b.midi ?? 0));
 /** An uncertain one if there is any, because that is what the user came for. */
-const firstNote = (): Place | null => inOrder().find(n => n.isUncertain) ?? inOrder()[0] ?? null;
+const firstNote = (): Place | null => inOrder().find(n => n.isUncertain) ?? inOrder().find(n => !('length' in n)) ?? null;
 
 function select(place: Place | null) {
     selected = place;
@@ -651,8 +651,8 @@ stage.addEventListener('click', e => {
     const isName = boxesNear(textBoxes(text => names.some(n => nameText(n.name) === text)), x, y).length > 0;
     // An empty place only counts while names are corrected. Otherwise a tap there would come as a surprise.
     if (isName && mode !== 'names') showMode('names');
-    else if (mode === 'names' && !isAbove && !isName) showMode('notes');
     else if (mode !== 'words' && wordNear(x, y)) showMode('words');
+    else if (mode === 'names' && !isAbove && !isName) showMode('notes');
     if (mode === 'names') selectTime(timeNear(x, columns));
     else if (mode === 'words') selectWord(x, y);
     else select(nearest(drawn.map(d => ({ place: d.place, x: d.x + d.w / 2, y: d.y + d.h / 2 })), x, y));

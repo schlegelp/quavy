@@ -4,10 +4,10 @@
  * the bars from before.
  */
 import {
-    alterOf, type Bar, barLength, beamAgain, closestLength, closeUp, type Event, firstStaff, hasTie, insert, isBarRest, isRest, keyAlter, type Length, lengthOf, lineOf,
-    midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, setLength, setPitch, staffOf, type Voice, writeBar, handOver
+    alterOf, type Bar, barLength, beamAgain, closeUp, type Event, firstStaff, hasTie, insert, isBarRest, isRest, keyAlter, type Length, lengthOf, lineOf,
+    midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, restLength, setLength, setPitch, silence, staffOf, type Voice, writeBar, handOver
 } from './bar';
-import { findProblem } from './check';
+import { findProblem, isSuspicious } from './check';
 import { connect, setWord, showLyrics, versesIn, type Word, wordsOf } from './lyrics';
 import { halvesFor, mayBeShort, parseScore, readFitted, shortBars, writeScore } from './score';
 import {
@@ -100,6 +100,16 @@ const settle = (note: Element) => uncertainMark(note)?.remove();
  * another voice on its staff has a note there too.
  */
 function holdClefs(content: Bar, voice: Voice): () => void {
+    // Those of two staves can be written together, but only one of them moves.
+    content.extras = content.extras.flatMap(extra => {
+        const el = extra.node as Element;
+        const [, ...others] = extra.at > 0 && el.nodeType === 1 ? children(el, 'clef') : [];
+        return [extra, ...others.map(clef => {
+            const own = make(el, 'attributes');
+            own.append(clef);
+            return { at: extra.at, node: own };
+        })];
+    });
     const held = content.extras.flatMap(extra => {
         const [clef] = extra.at > 0 && extra.node.nodeType === 1 ? children(extra.node as Element, 'clef') : [];
         if (!clef) return [];
@@ -316,19 +326,21 @@ export class Correction {
         );
     }
 
-    /** Gaps in a bar that doesn't add up. In others they are right, for example before a second voice begins. */
+    /** Gaps that can explain why a bar doesn't add up. Others are right, for example before a second voice begins. */
     gaps(bar: number): Gap[] {
-        const found = this.bars.flatMap((measures, part) =>
-            readBar(measures[bar]).voices.flatMap((v, voice) =>
+        const found = this.bars.flatMap((measures, part) => {
+            const content = readBar(measures[bar]);
+            const expected = barLengthIn(this.stateIn(part, bar));
+            return content.voices.flatMap((v, voice) =>
                 v.events.flatMap((e, event) => {
                     const beside = besideGap(v, event);
                     // Shorter ones come from rounding.
-                    if (!beside || e.length < QUARTER / 16) return [];
+                    if (!beside || !expected || e.length < QUARTER / 16 || !isSuspicious(content, v, e, staffOf(beside), expected)) return [];
                     const nothing = { midi: null, isGrace: false, isBarRest: false, photo: null, isUncertain: false };
-                    return [{ part, voice, event, note: 0, staff: staffOf(beside), start: e.start, length: closestLength(e.length), ...nothing }];
+                    return [{ part, voice, event, note: 0, staff: staffOf(beside), start: e.start, length: restLength(e.length), ...nothing }];
                 })
-            )
-        );
+            );
+        });
         const problem = found.length && this.problem(bar);
         return problem && !this.isChecked(bar, problem) ? found : [];
     }
@@ -591,7 +603,7 @@ export class Correction {
             const found = this.find(bar, place);
             if (!found) return null;
             const { note, isGap } = found;
-            if (isGap) return this.changeEvent(bar, place, () => place);
+            if (isGap) return this.writeRests(bar, place);
             if (isRest(note)) return this.makeNote(bar, place);
             for (const { at } of this.chordAt(bar, place)) this.untie(bar, at);
             this.changeEvent(bar, place, event => {
@@ -606,9 +618,24 @@ export class Correction {
         });
     }
 
+    /** Only within step(). Fills a gap with rests of the same length, so that the notes after it stay where they are. */
+    private writeRests(bar: number, place: Place): Place {
+        this.rewrite(place.part, bar, content => {
+            const { events } = content.voices[place.voice];
+            const { start, length } = events[place.event];
+            if (restLength(length).isExact) return void fillGap(content, place);
+            const beside = besideGap(content.voices[place.voice], place.event)!;
+            const rests = silence(start, start + length, beside);
+            for (const rest of rests.flatMap(e => e.notes)) belongWith(rest, beside);
+            events.splice(place.event, 1, ...rests);
+        });
+        return place;
+    }
+
     /** Only within step(). The new note has the pitch of the note before, or sits on the middle line. */
     private makeNote(bar: number, place: Place): Place | null {
-        const { event: here, note } = this.find(bar, place)!;
+        const { event: here, note, isGap } = this.find(bar, place)!;
+        if (isGap) this.writeRests(bar, place);
         const staff = staffOf(note);
         const before = this.notes(bar)
             .filter(n => n.part === place.part && n.staff === staff && n.midi !== null && n.start < here.start)
@@ -1187,16 +1214,22 @@ function besideGap(voice: Voice | undefined, event: number): Element | null {
     return beside?.notes[0] ?? null;
 }
 
-/** Puts a rest into a gap. False if there is none at this place. */
+/** Puts a rest into the voice and onto the staff of another note. */
+function belongWith(rest: Element, beside: Element) {
+    for (const name of ['voice', 'staff']) for (const el of children(beside, name)) insert(rest, el.cloneNode(true) as Element);
+}
+
+/** Puts the rest that fits best into a gap. False if there is none at this place. */
 function fillGap(bar: Bar, place: Place): boolean {
     const voice = bar.voices[place.voice];
     const beside = besideGap(voice, place.event);
     if (!beside) return false;
     const event = voice.events[place.event];
     const rest = make(beside, 'note');
-    rest.append(make(rest, 'rest'), ...['voice', 'staff'].flatMap(name => children(beside, name).map(el => el.cloneNode(true))));
+    rest.append(make(rest, 'rest'));
+    belongWith(rest, beside);
     event.notes = [rest];
-    setLength(event, closestLength(event.length));
+    setLength(event, restLength(event.length));
     return true;
 }
 

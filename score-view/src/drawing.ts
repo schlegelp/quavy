@@ -35,7 +35,7 @@ export interface Renderer {
     /** Bars with the same key share the layout of what stands before their notes. */
     buildLineHeaderKey(key: unknown): void;
 }
-export interface PreNotes {
+interface PreNotes {
     beginPlacement(): void;
     placeNormal(glyph: object): void;
     placeSpacing(width: number): void;

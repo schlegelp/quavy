@@ -8,6 +8,6 @@ import type { ClefChange } from './clefs';
 
 const MARK = 'quavy:';
 
-export const handOver = (score: alphaTab.model.Score, changes: ClefChange[]) => void (score.notices = MARK + JSON.stringify(changes));
+export const sendChanges = (score: alphaTab.model.Score, changes: ClefChange[]) => void (score.notices = MARK + JSON.stringify(changes));
 
-export const handedOver = ({ notices }: alphaTab.model.Score): ClefChange[] => (notices.startsWith(MARK) ? JSON.parse(notices.slice(MARK.length)) : []);
+export const sentChanges = ({ notices }: alphaTab.model.Score): ClefChange[] => (notices.startsWith(MARK) ? JSON.parse(notices.slice(MARK.length)) : []);

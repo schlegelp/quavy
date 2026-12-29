@@ -93,6 +93,13 @@ function cover(voices: Voice[], staff: number) {
     return merge(spans);
 }
 
+/** Whether a gap can be the reason why a bar doesn't add up: its voice goes on for too long, or nothing else sounds on its staff. */
+export function isSuspicious(bar: Bar, voice: Voice, gap: { start: number; length: number }, staff: number, expected: number): boolean {
+    if (lengthOf(voice.events) > expected + SLACK) return true;
+    const { spans } = cover(bar.voices.filter(v => v !== voice), staff);
+    return !spans.some(([from, to]) => from <= gap.start + SLACK && to >= gap.start + gap.length - SLACK);
+}
+
 function inBeats(beats: number): string {
     const whole = Math.floor(beats + 0.01);
     const rest = ['', '¼', '½', '¾'][Math.round((beats - whole) * 4)];

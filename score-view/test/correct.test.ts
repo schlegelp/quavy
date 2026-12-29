@@ -2,12 +2,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as alphaTab from '@coderline/alphatab';
-import { isBarRest, QUARTER } from '../src/bar';
+import { isBarRest, QUARTER, restLength } from '../src/bar';
 import { placeAllNames } from '../src/chords';
 import { Correction, type Place } from '../src/correct';
 import { syllablesIn, wordText } from '../src/lyrics';
 import { readMusicXml } from '../src/musicxml';
 import { nameKinds, nameText } from '../src/names';
+import { clefTimes } from '../src/signs';
 import { unfold } from '../src/unfold';
 import { findOnPhoto } from '../src/photo';
 import { all, textOf } from '../src/xml';
@@ -353,6 +354,23 @@ describe('bars', () => {
         note.addToChord(0, gap);
         expect(hand(note, 0)).toBe('r@0 B4@2 D4@4 E4@6');
 
+        // The left hand is short. The second voice of the right hand begins later, which is right.
+        const other = make(voice('C5/8', 1, 1) + backup + forward(4) + voice('E4/4', 2, 1), 8);
+        other.deleteNote(0, at(0, 0, 2));
+        other.changeLength(0, other.notes(0).find(n => n.staff === 2)!, { kind: 'half' });
+        expect([other.problems().size, other.gaps(0)]).toEqual([1, []]);
+
+        // Notes after a gap stay where they are, also if it takes several rests, or a triplet.
+        const odd = make(voice('r/2', 1, 1) + forward(5) + voice('D4/2', 1, 1), 9);
+        odd.toggleRest(0, odd.gaps(0)[0]);
+        expect(hand(odd, 0)).toBe('r@0 r@2 r@6 D4@7');
+        const oddNote = make(voice('r/2', 1, 1) + forward(5) + voice('D4/2', 1, 1), 9);
+        oddNote.addToChord(0, oddNote.gaps(0)[0]);
+        expect(hand(oddNote, 0)).toBe('r@0 B4@2 r@6 D4@7');
+        expect(restLength(QUARTER / 3)).toMatchObject({ kind: 'eighth', dots: 0, isTriplet: true, isExact: true });
+        expect(restLength(QUARTER * 0.75)).toMatchObject({ kind: 'eighth', dots: 1, isTriplet: false, isExact: true });
+        expect(restLength(QUARTER * 1.25).isExact).toBe(false);
+
         const checked = long();
         checked.markChecked(0);
         expect(checked.gaps(0)).toEqual([]);
@@ -384,6 +402,12 @@ describe('bars', () => {
         expect(clefAt(other)).toBe('CD');
         shorter.undo();
         expect(clefAt(shorter)).toBe('CD');
+        // Clefs for both staves in one place: only that of the changed hand moves.
+        const both = treble.replace('</attributes>', '<clef number="2"><sign>C</sign><line>3</line></clef></attributes>');
+        const c = score(`<measure>${header()}${voice('C4/4 D4/2', 1, 1)}${both}${voice('E4/2', 1, 1)}${backup}${voice('C3/6 D3/2', 5, 2)}</measure>`);
+        c.changeLength(0, at(0), { kind: 'quarter' });
+        const measure = new DOMParser().parseFromString(c.toXml(), 'application/xml').getElementsByTagName('measure')[0];
+        expect([clefTimes(measure, 1), clefTimes(measure, 2)]).toEqual([[0, QUARTER * 2], [0, QUARTER * 3]]);
         // At the end of a bar, it is for the next one.
         const atEnd = score(`<measure>${header()}${voice('C4/4 D4/4', 1, 1)}${treble}${backup}${voice('C3/4 D3/4', 5, 2)}</measure>`);
         atEnd.changeLength(0, at(0, 0, 1), { kind: 'quarter' });
