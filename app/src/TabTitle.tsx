@@ -9,7 +9,7 @@ const WIDTH = HEIGHT * 0.54;
 const LINE = 28;
 
 /** The title of a tab next to the mark of the app, which sticks out over the lower edge of the header. */
-export function HomeTitle({ children }: { children: string }) {
+export function TabTitle({ children }: { children: string }) {
     const colours = useColours();
     const isDark = useLook().shown === 'dark';
     return (

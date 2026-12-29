@@ -1,12 +1,12 @@
 import type { Instrument, StringInstrument } from '@quavy/score-view/messages';
 import { router } from 'expo-router';
-import { Modal, useWindowDimensions } from 'react-native';
+import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { deletePiece, sharePiece } from './actions';
 import { instrumentNames } from './InstrumentField';
 import type { Piece } from './library';
 import { type Choice, MenuCard, useMenuHeight } from './MenuCard';
-import { usePausedSwipes } from './swipes';
+import { Overlay } from './Overlay';
 
 export interface OpenMenu {
     piece: Piece;
@@ -34,10 +34,9 @@ export function PieceMenu({ piece, y, onClose }: OpenMenu & { onClose(): void })
     }
     choices.push({ label: 'Delete', isDanger: true, onPress: () => void deletePiece(piece) });
     const lowest = height - bottom - MARGIN - useMenuHeight({ title, choices });
-    usePausedSwipes();
     return (
-        <Modal transparent statusBarTranslucent navigationBarTranslucent animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={onClose}>
+        <Overlay statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
             <MenuCard title={title} choices={choices} style={{ top: Math.max(top + MARGIN, Math.min(y, lowest)), right: right + MARGIN }} onClose={onClose} />
-        </Modal>
+        </Overlay>
     );
 }

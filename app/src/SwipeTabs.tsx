@@ -12,21 +12,22 @@ interface Props {
 
 /** The content of a tab. A swipe to the side leads to the next one. */
 export function SwipeTabs({ style, children, ...props }: Props) {
-    const now = useRef({ ...props, isDone: false }).current;
+    const now = useRef(props).current;
     Object.assign(now, props);
-    const [responder] = useState(() =>
-        PanResponder.create({
+    const [responder] = useState(() => {
+        /** One swipe, one tab. */
+        let isDone = false;
+        return PanResponder.create({
             onMoveShouldSetPanResponder: (_, movement) => canSwipe() && isSideways(movement),
-            onPanResponderGrant: () => void (now.isDone = false),
+            onPanResponderGrant: () => void (isDone = false),
             onPanResponderMove: (_, { dx }) => {
-                const tab = now.isDone ? null : tabAfter(now.tabs, now.current, dx);
+                const tab = isDone ? null : tabAfter(now.tabs, now.current, dx);
                 if (!tab) return;
-                // One swipe, one tab.
-                now.isDone = true;
+                isDone = true;
                 now.onChange(tab);
             }
-        })
-    );
+        });
+    });
     return (
         <View style={style} {...responder.panHandlers}>
             {children}

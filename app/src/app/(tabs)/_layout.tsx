@@ -1,7 +1,7 @@
 import { router, Tabs } from 'expo-router';
 import { Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { HomeTitle } from '../../HomeTitle';
+import { TabTitle } from '../../TabTitle';
 import { Icon } from '../../Icon';
 import { SwipeTabs } from '../../SwipeTabs';
 import { useColours } from '../../theme';
@@ -20,7 +20,7 @@ export default function TabsLayout() {
             screenOptions={{
                 animation: 'shift',
                 headerStyle: { backgroundColor: colours.panel },
-                headerTitle: ({ children }) => <HomeTitle>{children}</HomeTitle>,
+                headerTitle: ({ children }) => <TabTitle>{children}</TabTitle>,
                 headerTitleAlign: 'left',
                 sceneStyle: { backgroundColor: colours.paper },
                 tabBarStyle: { backgroundColor: colours.panel, borderTopColor: colours.line },

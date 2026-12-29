@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, type KeyboardTypeOptions, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, type KeyboardTypeOptions, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from './Button';
-import { usePausedSwipes } from './swipes';
+import { Overlay } from './Overlay';
 import { makeStyles, useColours, useTexts } from './theme';
 
 export interface TextDialogProps {
@@ -30,9 +30,8 @@ export function TextDialog({ title, start = '', label, hint, placeholder, keyboa
     const texts = useTexts();
     const [text, setText] = useState(start);
     const done = () => isRight(text) && onDone(text);
-    usePausedSwipes();
     return (
-        <Modal transparent animationType="fade" supportedOrientations={['portrait', 'landscape']} onRequestClose={onCancel}>
+        <Overlay onRequestClose={onCancel}>
             <KeyboardAvoidingView behavior="padding" style={styles.screen}>
                 <Pressable accessibilityLabel="Cancel" style={styles.behind} onPress={onCancel} />
                 <View style={styles.dialog}>
@@ -58,7 +57,7 @@ export function TextDialog({ title, start = '', label, hint, placeholder, keyboa
                     </View>
                 </View>
             </KeyboardAvoidingView>
-        </Modal>
+        </Overlay>
     );
 }
 
