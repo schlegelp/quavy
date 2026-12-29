@@ -19,8 +19,6 @@ export function createPlaces<Row extends PlacedRow>() {
     let tops: number[] | null = null;
 
     const guess = (kind: string) => {
-        const known = guesses.get(kind);
-        if (known !== undefined) return known;
         const seen = rows.filter(row => row.kind === kind).flatMap(row => heights.get(row.key) ?? []);
         if (seen.length < ENOUGH) return USUAL_HEIGHT;
         const middle = seen.sort((a, b) => a - b)[seen.length >> 1];
@@ -31,10 +29,10 @@ export function createPlaces<Row extends PlacedRow>() {
         if (!tops) {
             tops = [start];
             // Guessing goes through all rows, so once for each kind has to do.
-            const usual = new Map<string, number>();
+            const usual = new Map(guesses);
             for (const { key, kind } of rows) {
-                const height = heights.get(key) ?? usual.get(kind) ?? guess(kind);
-                if (!heights.has(key)) usual.set(kind, height);
+                let height = heights.get(key) ?? usual.get(kind);
+                if (height === undefined) usual.set(kind, (height = guess(kind)));
                 tops.push(tops.at(-1)! + height);
             }
         }

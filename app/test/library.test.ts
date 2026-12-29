@@ -6,6 +6,9 @@ const xml = (title: string, composer = '') =>
     `<score-partwise><work><work-title>${title}</work-title></work><identification><creator type="composer">${composer}</creator></identification><part id="P1"><measure number="1"/></part></score-partwise>`;
 const file = (title: string, composer?: string) => writeMxl(xml(title, composer));
 
+/** A piece without a file. */
+const piece = (title: string, more: object = {}) => ({ id: title, title, composer: '', instrument: 'piano' as const, collections: [] as string[], added: '2026-01-01', ...more });
+
 let storage: typeof import('../src/storage.web').storage;
 let library: typeof import('../src/library');
 let sorting: typeof import('../src/sorting');
@@ -80,8 +83,7 @@ describe('library', () => {
     });
     it('searches all words, ignoring accents and case', async () => {
         const { search } = library;
-        const piece = (id: string, title: string, collections: string[] = []) => ({ id, title, composer: 'Fauré', instrument: 'piano' as const, collections, added: '2026-01-01' });
-        const all = [piece('1', 'Pavane'), piece('2', 'Élégie', ['Cello'])];
+        const all = [piece('Pavane', { id: '1', composer: 'Fauré' }), piece('Élégie', { id: '2', composer: 'Fauré', collections: ['Cello'] })];
         expect(search(all, '').map(p => p.id)).toEqual(['1', '2']);
         expect(search(all, 'elegie FAURE').map(p => p.id)).toEqual(['2']);
         expect(search(all, 'cello pavane')).toEqual([]);
@@ -89,7 +91,6 @@ describe('library', () => {
     it('puts scans without a score and new pieces first, then goes from A to Z', async () => {
         const { recentlyPlayed } = library;
         const now = new Date().toISOString();
-        const piece = (title: string, more: object) => ({ id: title, title, composer: '', instrument: 'piano' as const, collections: [], added: '2026-01-01', ...more });
         const all = [piece('No. 10', {}), piece('No. 9', { lastOpened: '2026-02-01' }), piece('Aria', { added: now, lastOpened: now }), piece('New', { added: now }), piece('Scan', { unread: { tries: 0 } })];
         for (const by of ['title', 'composer'] as const) {
             const [first, ...rest] = sorting.groupPieces(all, by);
@@ -99,8 +100,7 @@ describe('library', () => {
         expect(recentlyPlayed(all).map(p => p.title)).toEqual(['Aria', 'No. 9']);
     });
     it('groups by the first letter of the title or of the surname', () => {
-        const piece = (title: string, composer: string) => ({ id: title, title, composer, instrument: 'piano' as const, collections: [], added: '2026-01-01' });
-        const all = [piece('Élégie', 'Gabriel Fauré'), piece('“Etude”', ''), piece('25 Studies', 'Carcassi, Matteo'), piece('Minuet', 'J. S. Bach'), piece('Für Elise', 'Ludwig van Beethoven'), piece('Air', 'Johann Sebastian Bach')];
+        const all = [piece('Élégie', { composer: 'Gabriel Fauré' }), piece('“Etude”', { composer: '' }), piece('25 Studies', { composer: 'Carcassi, Matteo' }), piece('Minuet', { composer: 'J. S. Bach' }), piece('Für Elise', { composer: 'Ludwig van Beethoven' }), piece('Air', { composer: 'Johann Sebastian Bach' })];
         const groups = (by: 'title' | 'composer') => sorting.groupPieces(all, by).map(g => [g.name, ...g.pieces.map(p => p.title)].join(' | '));
         expect(groups('title')).toEqual(['# | 25 Studies', 'A | Air', 'E | Élégie | “Etude”', 'F | Für Elise', 'M | Minuet']);
         expect(groups('composer')).toEqual(['B | Air | Minuet | Für Elise', 'C | 25 Studies', 'F | Élégie', 'No composer | “Etude”']);
@@ -143,8 +143,7 @@ describe('library', () => {
         [' ', '']
     ])('sorts %s under %s', (composer, surname) => expect(sorting.surnameOf(composer)).toBe(surname));
     it('ignores quotation marks in favourites and collections too', () => {
-        const piece = (title: string) => ({ id: title, title, composer: '', instrument: 'piano' as const, collections: [], added: '2026-01-01' });
-        expect(['Fugue', '“Etude”', '(Untitled)', 'Air'].map(piece).sort(library.byTitle).map(p => p.title)).toEqual(['Air', '“Etude”', 'Fugue', '(Untitled)']);
+        expect(['Fugue', '“Etude”', '(Untitled)', 'Air'].map(title => piece(title)).sort(library.byTitle).map(p => p.title)).toEqual(['Air', '“Etude”', 'Fugue', '(Untitled)']);
     });
     it('remembers how to sort', async () => {
         expect(storage.readTextNow('sorting')).toBeNull();
