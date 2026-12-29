@@ -410,7 +410,7 @@ Someone without Quavy can still open the file in MuseScore and similar apps.
 
 ### Milestone 4: status on 24 December 2026
 
-The first version of the correction screen is built. It shows one bar at a time: the photo on top, the notes below. Tapping a note in either place selects it.
+The first version of the correction screen is built. It shows one bar at a time: the photo on top, the notes below. Tapping a note in either place selects it. If a bar doesn't add up, times in which a voice has nothing are shown as grey rests, which can be deleted or filled.
 
 | Part | State |
 |---|---|

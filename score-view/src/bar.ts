@@ -227,7 +227,7 @@ export function keyAlter(line: number, fifths: number): number {
 
 // -------------------------------------------------------------------- Lengths
 
-const kinds = ['whole', 'half', 'quarter', 'eighth', '16th', '32nd', '64th'] as const;
+export const kinds = ['whole', 'half', 'quarter', 'eighth', '16th', '32nd', '64th'] as const;
 type Kind = (typeof kinds)[number];
 
 export interface Length {

@@ -323,6 +323,40 @@ describe('bars', () => {
         expect(c.barXml(0)).toMatch(/type="down"[^]*type="stop"/);
         expect(c.barXml(1)).not.toContain('octave-shift');
     });
+    it('shows gaps only in bars that do not add up, and lets them be corrected', () => {
+        const forward = (length: number) => `<forward><duration>${length}</duration></forward>`;
+        const make = (upper: string, length = 10) => score(`<measure>${header()}${upper}<backup><duration>${length}</duration></backup>${voice('C3/8', 5, 2)}</measure>`);
+        // A second voice that begins later is no mistake.
+        const right = make(voice('C5/8', 1, 1) + backup + forward(4) + voice('E4/4', 2, 1), 8);
+        expect(right.gaps(0)).toEqual([]);
+        const long = () => make(voice('r/2', 1, 1) + forward(2) + voice('D4/2 E4/4', 1, 1));
+        const [gap] = long().gaps(0);
+        expect(gap).toMatchObject({ voice: 0, event: 1, staff: 1, start: QUARTER, length: { kind: 'quarter', dots: 0 } });
+        expect(long().describe(0, gap)).toMatchObject({ isGap: true, isRest: false, kind: 'quarter' });
+
+        const gone = long();
+        gone.deleteNote(0, gap);
+        expect([hand(gone, 0), gone.problems().size]).toEqual(['r@0 D4@2 E4@4', 0]);
+        gone.undo();
+        expect(gone.gaps(0).length).toBe(1);
+
+        const rest = long();
+        rest.toggleRest(0, gap);
+        expect(hand(rest, 0)).toBe('r@0 r@2 D4@4 E4@6');
+        expect([rest.gaps(0), rest.describe(0, gap)]).toMatchObject([[], { isGap: false, isRest: true }]);
+
+        const shorter = long();
+        shorter.changeLength(0, gap, { kind: 'eighth' });
+        expect(hand(shorter, 0)).toBe('r@0 r@2 D4@3 E4@5');
+
+        const note = long();
+        note.addToChord(0, gap);
+        expect(hand(note, 0)).toBe('r@0 B4@2 D4@4 E4@6');
+
+        const checked = long();
+        checked.markChecked(0);
+        expect(checked.gaps(0)).toEqual([]);
+    });
     it('keeps a clef within a bar before the same note', () => {
         const treble = '<attributes><clef number="1"><sign>G</sign><line>2</line></clef></attributes>';
         const make = (lower = 'C3/8') => score(`<measure>${header()}${voice('C4/4 D4/2', 1, 1)}${treble}${voice('E4/2', 1, 1)}${backup}${voice(lower, 5, 2)}</measure>`);

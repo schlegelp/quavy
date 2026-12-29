@@ -2,10 +2,10 @@
 import * as alphaTab from '@coderline/alphatab';
 import { applyLook, hideNameRests, loadButtonFont, makeSettings, setStartTempo } from './alphatab';
 import { addClefChanges } from './clefs';
-import { type Length, QUARTER } from './bar';
+import { kinds, type Length, QUARTER } from './bar';
 import { handName } from './check';
 import { placeAllNames } from './chords';
-import { Correction, isSame, type NoteInfo, type Place, type Slot, type SlotPlace, type StaffPlace } from './correct';
+import { type Gap, Correction, isSame, type NoteInfo, type Place, type Slot, type SlotPlace, type StaffPlace } from './correct';
 import { isLyric, syllablesIn, type Word, wordText } from './lyrics';
 import type { LookState, ToView } from './messages';
 import { readInstrument } from './musicxml';
@@ -34,6 +34,8 @@ interface Box {
 let score: Correction;
 let bar = 0;
 let notes: NoteInfo[] = [];
+/** Only in bars that don't add up. */
+let gaps: Gap[] = [];
 let selected: Place | null = null;
 let mode: 'notes' | 'names' | 'words' | 'signs' = 'notes';
 /** For the names of chords: the chosen time in the bar, and the times that can be chosen. */
@@ -62,6 +64,7 @@ let [columns, photoColumns]: { at: number; x: number }[][] = [[], []];
 let staffTop = 0;
 /** From top to bottom. */
 let staffTops: (StaffPlace & { y: number })[] = [];
+let staffHeight = 0;
 /** For scores that do not say how fast to play them. */
 let suggested: number | null = null;
 
@@ -127,7 +130,8 @@ const loadBar = (index: number) => {
 function refresh() {
     bar = Math.min(bar, score.count - 1);
     notes = score.notes(bar);
-    if (!selected || !notes.some(n => isSame(n, selected!))) selected = firstNote();
+    gaps = score.gaps(bar);
+    if (!selected || ![...notes, ...gaps].some(n => isSame(n, selected!))) selected = firstNote();
     names = score.names(bar);
     // The user may have chosen another staff that has notes here too.
     if (mode !== 'words') staff = score.staffForWords(bar);
@@ -153,13 +157,14 @@ function refresh() {
     send({ type: 'bar', bar });
 }
 
-const inOrder = () => [...notes].sort((a, b) => a.part - b.part || a.staff - b.staff || a.start - b.start || Number(b.isGrace) - Number(a.isGrace) || (a.midi ?? 0) - (b.midi ?? 0));
+const inOrder = () => [...notes, ...gaps].sort((a, b) => a.part - b.part || a.staff - b.staff || a.start - b.start || Number(b.isGrace) - Number(a.isGrace) || (a.midi ?? 0) - (b.midi ?? 0));
 /** An uncertain one if there is any, because that is what the user came for. */
 const firstNote = (): Place | null => inOrder().find(n => n.isUncertain) ?? inOrder()[0] ?? null;
 
 function select(place: Place | null) {
     selected = place;
     showTools();
+    if (place && gaps.some(g => isSame(g, place))) hint('Nothing was read here. Delete it, or choose what belongs here.');
     showMark();
     drawPhoto();
 }
@@ -190,9 +195,9 @@ function showTools() {
 
     for (const button of buttons) {
         const { kind, alter } = button.dataset;
-        button.disabled = !info || (info.isRest && (alter !== undefined || ['e-up', 'e-down', 'e-tie'].includes(button.id)));
+        button.disabled = !info || ((info.isRest || info.isGap) && (alter !== undefined || ['e-up', 'e-down', 'e-tie'].includes(button.id))) || (info.isGap && button.id === 'e-add');
         if (kind) button.classList.toggle('on', info?.kind === kind);
-        if (alter) button.classList.toggle('on', !!info && !info.isRest && info.alter === Number(alter));
+        if (alter) button.classList.toggle('on', !!info && !info.isRest && !info.isGap && info.alter === Number(alter));
     }
     $('e-dot').classList.toggle('on', !!info?.dots);
     $('e-triplet').classList.toggle('on', !!info?.isTriplet);
@@ -527,7 +532,9 @@ api.postRenderFinished.on(() => {
     staffTop = box?.y ?? 0;
     staffTops = staves.map(({ bar: { staff }, visualBounds: { y } }) => ({ part: staff.track.index, staff: staff.index + 1, y }));
     const beats = staves.flatMap(b => b.beats).filter(b => b.beat.graceType === 0 && !b.beat.isEmpty && !b.beat.isFullBarRest);
+    staffHeight = box?.h ?? 0;
     columns = box ? inColumns(beats.map(b => ({ at: (b.beat.displayStart * QUARTER) / 960, x: b.onNotesX })), { left: box.x + 16, right: box.x + box.w }) : [];
+    drawn.push(...drawGaps());
     fitSheet();
 });
 
@@ -575,6 +582,32 @@ function matchNotes(systems: alphaTab.rendering.StaffSystemBounds[]): typeof dra
     });
 }
 
+/** Draws a grey rest into each gap, in a free place near the middle of its staff. */
+function drawGaps(): typeof drawn {
+    const layer = $('e-gaps');
+    layer.replaceChildren();
+    const taken = [...drawn];
+    const space = staffHeight / 4;
+    return gaps.flatMap(gap => {
+        const top = staffTops.find(s => isStaff(s, gap))?.y;
+        const x = columnOf(gap.start, columns);
+        if (top === undefined || x === null) return [];
+        const boxes = [0, -2, 2, -4, 4, -6, 6].map(by => ({ x: x - space, y: top + (0.5 + by) * space, w: 2 * space, h: 3 * space }));
+        const isFree = (a: Box) => !taken.some(b => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h);
+        const found = { place: gap, ...(boxes.find(isFree) ?? boxes[0]) };
+        taken.push(found);
+        const { kind, dots } = gap.length;
+        const sign = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        // The signs for rests follow each other in the music font, from the whole rest on.
+        sign.textContent = String.fromCharCode(0xe4e3 + kinds.indexOf(kind)) + (dots ? '\uE1E7' : '');
+        sign.setAttribute('x', String(found.x + space / 2));
+        sign.setAttribute('y', String(found.y + found.h / 2));
+        sign.setAttribute('font-size', String(staffHeight));
+        layer.append(sign);
+        return [found];
+    });
+}
+
 /** Scales the bar to fill the space. A crowded bar stays readable and scrolls instead. */
 function fitSheet() {
     const surface = scoreEl.querySelector<HTMLElement>('.at-surface');
@@ -583,6 +616,7 @@ function fitSheet() {
     scale = Math.max(0.55, Math.min(1.5, stage.clientWidth / width, stage.clientHeight / height));
     scoreEl.style.width = `${width}px`;
     scoreEl.style.transform = `scale(${scale})`;
+    $('e-gaps').setAttribute('viewBox', `0 0 ${width} ${height}`);
     sheet.style.width = `${width * scale}px`;
     sheet.style.height = `${height * scale}px`;
     showMark();

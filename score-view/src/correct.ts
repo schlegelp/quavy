@@ -4,7 +4,7 @@
  * the bars from before.
  */
 import {
-    alterOf, type Bar, barLength, beamAgain, closeUp, type Event, firstStaff, hasTie, insert, isBarRest, isRest, keyAlter, type Length, lengthOf, lineOf,
+    alterOf, type Bar, barLength, beamAgain, closestLength, closeUp, type Event, firstStaff, hasTie, insert, isBarRest, isRest, keyAlter, type Length, lengthOf, lineOf,
     midiOf, put, QUARTER, readBar, readLength, remove, removeNotation, setLength, setPitch, staffOf, type Voice, writeBar, handOver
 } from './bar';
 import { findProblem } from './check';
@@ -41,6 +41,12 @@ export interface NoteInfo extends Place {
     photo: PhotoPoint | null;
     /** The engine was not sure of it, and the user has not looked at it yet. */
     isUncertain: boolean;
+}
+
+/** A time in which a voice has nothing, not even a rest. */
+export interface Gap extends NoteInfo {
+    /** The rest that would fill it best. */
+    length: Length;
 }
 
 export interface PhotoPoint {
@@ -310,17 +316,39 @@ export class Correction {
         );
     }
 
-    /** What the buttons need to know about the selected note. */
-    describe(bar: number, place: Place): (Length & { isRest: boolean; alter: number; isTied: boolean; isGrace: boolean }) | null {
-        const found = this.find(bar, place);
-        if (!found) return null;
-        const { event, note } = found;
-        return { ...readLength(event), isRest: isRest(note), alter: alterOf(note), isTied: hasTie(note, 'start'), isGrace: event.isGrace };
+    /** Gaps in a bar that doesn't add up. In others they are right, for example before a second voice begins. */
+    gaps(bar: number): Gap[] {
+        const problem = this.problem(bar);
+        if (!problem || this.isChecked(bar, problem)) return [];
+        return this.bars.flatMap((measures, part) =>
+            readBar(measures[bar]).voices.flatMap((v, voice) =>
+                v.events.flatMap((e, event) => {
+                    const beside = besideGap(v, event);
+                    // Shorter ones come from rounding.
+                    if (!beside || e.length < QUARTER / 16) return [];
+                    const nothing = { midi: null, isGrace: false, isBarRest: false, photo: null, isUncertain: false };
+                    return [{ part, voice, event, note: 0, staff: staffOf(beside), start: e.start, length: closestLength(e.length), ...nothing }];
+                })
+            )
+        );
     }
 
-    private find(bar: number, place: Place): { event: Event; note: Element } | null {
+    /** What the buttons need to know about the selected note or gap. */
+    describe(bar: number, place: Place): (Length & { isRest: boolean; isGap: boolean; alter: number; isTied: boolean; isGrace: boolean }) | null {
+        const found = this.find(bar, place);
+        if (!found) return null;
+        const { event, note, isGap } = found;
+        return { ...readLength(event), isGap, isRest: isRest(note) && !isGap, alter: alterOf(note), isTied: hasTie(note, 'start'), isGrace: event.isGrace };
+    }
+
+    /** In a gap, this is a rest that is not in the score yet. */
+    private find(bar: number, place: Place): { event: Event; note: Element; isGap: boolean } | null {
         const measure = this.bars[place.part]?.[bar];
-        return measure ? noteIn(readBar(measure), place) : null;
+        if (!measure) return null;
+        const content = readBar(measure);
+        const isGap = fillGap(content, place);
+        const found = noteIn(content, place);
+        return found && { ...found, isGap };
     }
 
     private elementAt(bar: number, place: Place): Element | null {
@@ -352,7 +380,7 @@ export class Correction {
         for (let bar = 0; bar < this.count; bar++) {
             const problem = this.problem(bar, short);
             const uncertain = this.uncertainIn(bar).length;
-            if (problem && !this.checkedMarks(bar).some(mark => mark.nodeValue === CHECKED + problem)) found.set(bar, problem);
+            if (problem && !this.isChecked(bar, problem)) found.set(bar, problem);
             else if (uncertain) found.set(bar, `Not sure about ${uncertain === 1 ? 'the dashed note' : `the ${uncertain} dashed notes`}`);
         }
         return found;
@@ -365,6 +393,9 @@ export class Correction {
         const parts = readFitted(this.bars, bar, expected, halvesFor(bar, short)).map((content, part) => ({ bar: content, staves: this.staves[part] }));
         return findProblem(parts, expected, (QUARTER * 4) / readTime(state).beatType, mayBeShort(this.bars, bar));
     }
+
+    /** Whether the user said that this is right. */
+    private isChecked = (bar: number, problem: string) => this.checkedMarks(bar).some(mark => mark.nodeValue === CHECKED + problem);
 
     private checkedMarks(bar: number): ChildNode[] {
         return [...this.bars[0][bar].childNodes].filter(n => n.nodeType === 8 && n.nodeValue!.startsWith(CHECKED));
@@ -393,6 +424,7 @@ export class Correction {
     private changeEvent<T>(bar: number, place: Place, action: (event: Event, voice: Voice, content: Bar) => T): T | null {
         const beat = this.beamBeat(place.part, bar);
         return this.rewrite(place.part, bar, content => {
+            fillGap(content, place);
             const voice = content.voices[place.voice];
             const event = voice?.events[place.event];
             if (!event?.notes[place.note]) return null;
@@ -553,11 +585,13 @@ export class Correction {
         );
     }
 
-    /** Turns a chord or note into a rest of the same length, or a rest into a note. */
+    /** Turns a chord or note into a rest of the same length, or a rest into a note. A gap gets a rest. */
     toggleRest(bar: number, place: Place): Place | null {
         return this.step(() => {
-            const note = this.elementAt(bar, place);
-            if (!note) return null;
+            const found = this.find(bar, place);
+            if (!found) return null;
+            const { note, isGap } = found;
+            if (isGap) return this.changeEvent(bar, place, () => place);
             if (isRest(note)) return this.makeNote(bar, place);
             for (const { at } of this.chordAt(bar, place)) this.untie(bar, at);
             this.changeEvent(bar, place, event => {
@@ -1144,6 +1178,26 @@ function noteIn(bar: Bar, place: Place): { event: Event; note: Element } | null 
     const event = bar.voices[place.voice]?.events[place.event];
     const note = event?.notes[place.note];
     return note ? { event, note } : null;
+}
+
+/** The note or rest nearest to a gap in its voice, or null if this is no gap. */
+function besideGap(voice: Voice | undefined, event: number): Element | null {
+    if (!voice?.events[event] || voice.events[event].notes.length) return null;
+    const beside = voice.events.slice(0, event).findLast(e => e.notes.length) ?? voice.events.slice(event).find(e => e.notes.length);
+    return beside?.notes[0] ?? null;
+}
+
+/** Puts a rest into a gap. False if there is none at this place. */
+function fillGap(bar: Bar, place: Place): boolean {
+    const voice = bar.voices[place.voice];
+    const beside = besideGap(voice, place.event);
+    if (!beside) return false;
+    const event = voice.events[place.event];
+    const rest = make(beside, 'note');
+    rest.append(make(rest, 'rest'), ...['voice', 'staff'].flatMap(name => children(beside, name).map(el => el.cloneNode(true))));
+    event.notes = [rest];
+    setLength(event, closestLength(event.length));
+    return true;
 }
 
 export const isSame = (a: Place, b: Place) => a.part === b.part && a.voice === b.voice && a.event === b.event && a.note === b.note;

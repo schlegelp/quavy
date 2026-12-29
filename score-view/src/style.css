@@ -156,6 +156,8 @@ body:not(.player) > :is(#stage, #progress, #bar), body:not(.correcting) > #edito
 /* alphaTab draws only into something with a width; the real one is set after drawing. */
 #e-score { position: absolute; top: 0; left: 0; width: 300px; transform-origin: 0 0; }
 #e-mark { position: absolute; border-radius: 8px; border: 2px solid var(--accent); background: rgba(217, 72, 15, .16); background: color-mix(in srgb, var(--accent) 16%, transparent); pointer-events: none; }
+#e-gaps { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+#e-gaps text { font-family: Music; fill: var(--quiet); opacity: .6; }
 #e-uncertain div { position: absolute; border-radius: 10px; border: 2px dashed var(--accent); pointer-events: none; }
 #e-word { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; font: inherit; font-size: 17px; color: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--card); -webkit-user-select: text; user-select: text; }
 #e-word:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
