@@ -214,7 +214,7 @@ export async function addScan(photos: Photo[], details: Partial<Names> & Pick<De
         for (const [i, { uri }] of photos.entries()) await storage.copyIn(uri, photoPath(id, i + 1));
         const now = new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
         const automatic = (['title', 'composer'] as const).filter(name => details[name] === undefined);
-        const piece = create(id, { composer: '', ...details, title: details.title ?? `Scan of ${now}`, automatic, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
+        const piece = create(id, { ...details, title: details.title ?? `Scan of ${now}`, composer: details.composer ?? '', automatic, scan: { photos: photos.length, turns: photos.map(p => p.turns) }, unread: { tries: 0 } });
         storage.clearPicked();
         return piece;
     } catch (error) {

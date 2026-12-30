@@ -24,6 +24,7 @@ import androidx.core.content.ContextCompat
  */
 class ReadingService : Service() {
   private lateinit var wakeLock: PowerManager.WakeLock
+  private var lastStart = 0
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -34,11 +35,12 @@ class ReadingService : Service() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    lastStart = startId
     try {
       ServiceCompat.startForeground(this, ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     } catch (_: IllegalStateException) {
       // The user has just left the app, or Android's daily limit is used up.
-      stopSelf()
+      stopSelf(startId)
       return START_NOT_STICKY
     }
     if (isWanted) {
@@ -46,7 +48,7 @@ class ReadingService : Service() {
       stayAwake()
     } else {
       // Android crashes the app if a service is stopped before it has shown its notification, so stop() leaves it to us.
-      stopSelf()
+      stopSelf(startId)
     }
     return START_NOT_STICKY
   }
@@ -54,10 +56,13 @@ class ReadingService : Service() {
   /** Newer versions of Android allow this only for some hours a day. Reading then goes on while the app is open. */
   override fun onTimeout(startId: Int, fgsType: Int) = end()
 
-  /** From here on show() must do nothing, or its notification would stay for ever. */
+  /**
+   * From here on show() must do nothing, or its notification would stay for ever. With the number of the last
+   * start, Android ignores this if another start is on its way. That one then finds out by itself that it isn't wanted.
+   */
   private fun end() {
     running = null
-    stopSelf()
+    stopSelf(lastStart)
   }
 
   override fun onDestroy() {

@@ -145,6 +145,13 @@ describe('library', () => {
     it('ignores quotation marks in favourites and collections too', () => {
         expect(['Fugue', '“Etude”', '(Untitled)', 'Air'].map(title => piece(title)).sort(library.byTitle).map(p => p.title)).toEqual(['Air', '“Etude”', 'Fugue', '(Untitled)']);
     });
+    it.each(['title', 'composer'] as const)('sorts a new scan by %s, although nothing is known about it yet', async by => {
+        // As on the scan screen, where nothing has been typed.
+        const scan = await library.addScan([{ uri: 'data:,photo', turns: 0 }], { title: undefined, composer: undefined, instrument: 'piano', collections: [] });
+        expect(scan.composer).toBe('');
+        expect(scan.automatic).toEqual(['title', 'composer']);
+        expect(sorting.groupPieces([piece('Air'), scan], by).map(group => group.name)).toEqual(['New', by === 'title' ? 'A' : 'No composer']);
+    });
     it('remembers how to sort', async () => {
         expect(storage.readTextNow('sorting')).toBeNull();
         sorting.chooseSorting('composer');
