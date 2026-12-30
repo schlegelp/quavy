@@ -84,24 +84,11 @@
 
 <section class="more" id="highlights">
   <h2>Made for the music stand</h2>
-  <div class="trio">
+  <div class="pair">
     <article data-depth=".05">
       <div class="phone tall"><img src="img/home.webp" width="780" height="1600" alt="The library with six example pieces for piano and guitar" loading="lazy"></div>
       <h3>Your library in your pocket</h3>
       <p>Search, favourites and collections. Six pieces are included, so you can start before you scan anything.</p>
-    </article>
-    <article data-depth="-.05">
-      <div class="phone tall" id="versions">
-        <img data-for="piano" src="img/piano.webp" width="780" height="1600" alt="The Minuet in G major for piano, on two staves" loading="lazy" hidden>
-        <img data-for="guitar" src="img/guitar.webp" width="780" height="1600" alt="The same minuet arranged for guitar, with notes and tablature. Quavy offers melody and bass, a full version or chords to strum" loading="lazy">
-        <img data-for="ukulele" src="img/ukulele.webp" width="780" height="1600" alt="The same minuet for ukulele: chord diagrams and arrows for strumming above the melody" loading="lazy" hidden>
-      </div>
-      <div class="picks scripted" id="picks" role="group" aria-label="Show the minuet for">
-        <button type="button" value="piano" aria-pressed="false">Piano</button><button type="button" value="guitar" aria-pressed="true">Guitar</button><button type="button" value="ukulele" aria-pressed="false">Ukulele</button>
-      </div>
-      <h3>Arrange it for your instrument</h3>
-      <p>Turn piano music into a version for guitar or ukulele, and guitar music into one for ukulele. Show notes, tablature or both, or take just the chords with a strumming pattern.</p>
-      <p>Is a piano piece too hard? Quavy can make it easier, with chords that your hands can reach, fewer notes at once and a calmer accompaniment.</p>
     </article>
     <article data-depth=".07">
       <div class="stand">
@@ -142,6 +129,39 @@
       </div>
       <button class="pause" type="button">Pause movement</button>
     </div>
+  </div>
+</section>
+
+<section class="yours" id="yours">
+  <header><h2>Music that fits you</h2><p>Too hard, or for another instrument? Quavy turns it into a version that you can play.</p></header>
+  <div class="pair">
+    <article>
+      <div class="phone tall">
+        <img data-for="original" src="img/original.webp" width="780" height="1600" alt="The beginning of April by Tchaikovsky as written: the left hand repeats a chord of three notes four or five times in each bar" loading="lazy" hidden>
+        <img data-for="simplified" src="img/simplified.webp" width="780" height="1600" alt="The same bars made easier: the melody is the same, and the left hand plays one long chord in each bar. The choices are an octave, three notes, and main beats" loading="lazy">
+      </div>
+      <div class="words">
+        <h3>Make it easier</h3>
+        <p>Choose how far your hands reach, how many notes they play at once and how busy the accompaniment is. The melody stays, and so does your original.</p>
+        <div class="picks scripted" role="group" aria-label="Show the piece">
+          <button type="button" value="original" aria-pressed="false">Original</button><button type="button" value="simplified" aria-pressed="true">Simplified</button>
+        </div>
+      </div>
+    </article>
+    <article>
+      <div class="phone tall">
+        <img data-for="piano" src="img/piano.webp" width="780" height="1600" alt="The Minuet in G major for piano, on two staves" loading="lazy" hidden>
+        <img data-for="guitar" src="img/guitar.webp" width="780" height="1600" alt="The same minuet arranged for guitar, with notes and tablature. Quavy offers melody and bass, a full version or chords to strum" loading="lazy">
+        <img data-for="ukulele" src="img/ukulele.webp" width="780" height="1600" alt="The same minuet for ukulele: chord diagrams and arrows for strumming above the melody" loading="lazy" hidden>
+      </div>
+      <div class="words">
+        <h3>Arrange it for your instrument</h3>
+        <p>Turn piano music into a version for guitar or ukulele, and guitar music into one for ukulele. Show notes, tablature or both, or take just the chords with a strumming pattern.</p>
+        <div class="picks scripted" role="group" aria-label="Show the minuet for">
+          <button type="button" value="piano" aria-pressed="false">Piano</button><button type="button" value="guitar" aria-pressed="true">Guitar</button><button type="button" value="ukulele" aria-pressed="false">Ukulele</button>
+        </div>
+      </div>
+    </article>
   </div>
 </section>
 

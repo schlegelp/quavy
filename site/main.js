@@ -56,9 +56,9 @@
     /** Shows only what is for this value. */
     const showFor = (parent, value) => parent.querySelectorAll('[data-for]').forEach(el => (el.hidden = el.dataset.for !== value));
 
-    choice($('picks').children, instrument => showFor($('versions'), instrument));
+    for (const picks of document.querySelectorAll('.picks')) choice(picks.children, version => showFor(picks.closest('article'), version));
     // Browsers put off loading hidden pictures until they are shown, which would leave the phone empty for a moment.
-    addEventListener('load', () => $('versions').querySelectorAll('img').forEach(img => (img.loading = 'eager')));
+    addEventListener('load', () => document.querySelectorAll('.yours img').forEach(img => (img.loading = 'eager')));
 
     // ----------------------------------------------------- Music stand
 

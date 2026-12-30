@@ -161,14 +161,17 @@ h1 { font-size: clamp(38px, 6vw, 72px); font-weight: 800; line-height: 1; }
 .hint button { min-height: 44px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
 
 /* App screens */
-.more { background: var(--panel); padding: clamp(64px, 9vw, 120px) var(--gutter) clamp(70px, 10vw, 140px); }
-.more > h2 { max-width: 1240px; margin: 0 auto; }
-.trio { max-width: 1240px; margin: clamp(40px, 6vw, 80px) auto 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); gap: 50px clamp(24px, 5vw, 76px); }
-.trio h3 { margin-top: 30px; }
-.trio p { margin-top: 10px; color: var(--quiet); }
-.trio article:nth-child(2) { margin-top: 70px; }
+.more, .yours { background: var(--panel); padding: clamp(64px, 9vw, 120px) var(--gutter) clamp(70px, 10vw, 140px); }
+.more > h2, .yours header { max-width: 1240px; margin: 0 auto; }
+.yours header p { margin-top: 14px; max-width: 34em; }
+.pair { max-width: 1240px; margin: clamp(40px, 6vw, 80px) auto 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 50px clamp(30px, 6vw, 90px); }
+.more .pair { grid-template-columns: minmax(0, 300px) minmax(0, 460px); justify-content: space-evenly; }
+.pair h3 { margin-top: 30px; }
+.pair p { margin-top: 10px; color: var(--quiet); }
+.yours article { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 clamp(20px, 2.6vw, 36px); align-items: center; }
+.yours h3 { margin-top: 0; }
+.more article:nth-child(2) { margin-top: 70px; }
 
-/* The third column is wider: a music stand is. */
 .stand { position: relative; }
 .stand svg { display: block; width: 100%; height: auto; }
 .stand .phone { position: absolute; left: 7%; width: 86%; bottom: 51.2%; box-shadow: 0 2px 0 1px #4a453d inset, 0 -4px 26px rgba(0, 0, 0, .55); }
@@ -206,14 +209,20 @@ h1 { font-size: clamp(38px, 6vw, 72px); font-weight: 800; line-height: 1; }
 footer { background: var(--fill); color: var(--paper); padding: 56px var(--gutter) 64px; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px clamp(24px, 5vw, 70px); font-size: 15px; overflow-wrap: anywhere; }
 footer .sign { width: 54px; height: 82px; }
 
+@media (max-width: 1100px) {
+  .yours article { grid-template-columns: minmax(0, 340px); justify-content: center; align-content: start; }
+  .yours .phone { max-width: 280px; justify-self: center; } .yours h3 { margin-top: 30px; }
+  /* The buttons right below the picture that they change. */
+  .yours .words { display: contents; } .yours .words h3, .yours .words p { order: 2; } .yours .picks { order: 1; }
+}
 @media (max-width: 820px) {
   .modes, .open, .ways { grid-template-columns: minmax(0, 1fr); }
   .stage { width: 132%; margin-left: -2%; }
   .hero .pause { left: 2%; right: auto; }
   .backdrop .float.a { left: 86%; top: 9%; width: 52px; height: 52px; } .backdrop .float.b { display: none; }
-  .trio { grid-template-columns: minmax(0, 1fr); justify-items: center; }
-  .trio article { max-width: 340px; } .trio article:nth-child(2) { margin-top: 0; }
-  .trio .phone.tall { width: 82%; margin: 0 auto; }
+  .pair, .more .pair { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .pair article { max-width: 340px; } .more article:nth-child(2) { margin-top: 0; }
+  .pair .phone.tall { width: 82%; margin: 0 auto; }
   .open .sign { left: auto; right: -30vw; top: 10vw; bottom: auto; width: 90vw; height: 138vw; }
   /* The three ways side by side, then the score, then what the chosen one does. */
   .rising { --rise: -200px; }
@@ -235,7 +244,7 @@ footer .sign { width: 54px; height: 82px; }
   .size { display: block; margin: 10px 0 0; }
   .steps { grid-template-columns: minmax(0, 1fr); }
   /* Below each other, different speeds would push them over the text. */
-  .trio [data-depth] { translate: none !important; }
+  .more [data-depth] { translate: none !important; }
 }
 @media (max-width: 820px) and (min-height: 481px) {
   .motion .steps { display: block; position: relative; width: 100%; min-height: 150px; }
