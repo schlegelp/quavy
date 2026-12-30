@@ -300,7 +300,10 @@ function findMelody(voices: HandVoice[], state: State): Voice | null {
         return !sounding(events[0]).length && chords.every(e => sounding(e).length > 1) && (tops.size === 1 || !chords.some(isOnBeat));
     };
     const isTune = ({ voice: { events } }: HandVoice) => sounding(events[0]).length === 1 && events.every(e => sounding(e).length <= 1);
-    return (right.length && right.every(isAfterBeat) && highest(voices.filter(v => v.isLeft && isTune(v)))) || highest(right);
+    // The tune can also dip below such chords in the same hand. A single held note is none.
+    const isMoving = ({ voice: { events } }: HandVoice) => new Set(events.flatMap(sounding).map(midiOf)).size > 1;
+    const below = right.some(isAfterBeat) && highest(right.filter(v => isTune(v) && isMoving(v) && !isAfterBeat(v)));
+    return below || (right.length && right.every(isAfterBeat) && highest(voices.filter(v => v.isLeft && isTune(v)))) || highest(right);
 }
 
 /** What the two hands play in a bar. */

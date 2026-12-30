@@ -72,6 +72,14 @@ describe('making a piano piece easier', () => {
         expect(lower).toHaveLength(8);
         expect(upper).toEqual(['1:72+67', '4:72+67']);
     });
+    it('finds a tune that dips below repeated chords in the same hand', () => {
+        const chords = play('G4 C5', 2, 1).repeat(3).replace(/<voice>1/g, '<voice>3');
+        const pause = '<note><rest/><duration>2</duration><voice>3</voice><type>quarter</type><staff>1</staff></note>';
+        const low = play('G3', 4, 1) + play('A3', 2, 1) + play('C4', 2, 1);
+        const [melody, , accompaniment] = eased([bar(low, play('C3', 8, 2)) + back + pause + chords], { rhythm: 'main' });
+        expect(melody).toEqual(['0:55', '4:57', '6:60']);
+        expect(accompaniment).toEqual(['2:67+72', '4:72+67']);
+    });
     it('does not take a passing note for the bass, and keeps notes that belong together', () => {
         const passing = ['E3', 'D3', 'E3', 'G3'].map(n => play(n, 1, 2)).join('');
         expect(eased([bar(tune, passing + play('A3 D4 E4', 2, 2) + play('A3 D4 E4', 2, 2))], { rhythm: 'main' })[1]).toEqual(['0:55+52', '4:64+62+57']);
