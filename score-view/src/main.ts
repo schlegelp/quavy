@@ -13,6 +13,12 @@ async function receive(message: ToView) {
         } else if (message?.type === 'ease') {
             document.body.className = 'player preview';
             (await import('./player')).openEased(message);
+        } else if (message?.type === 'print') {
+            const { layOut } = await import('./print');
+            await layOut(message).then(
+                html => send({ type: 'printable', html }),
+                error => send({ type: 'failed', problem: error instanceof Error ? error.message : String(error) })
+            );
         } else if (message?.type === 'thumbnail') {
             const { drawThumbnail } = await import('./thumbnail');
             await (await import('./player')).whenQuiet();

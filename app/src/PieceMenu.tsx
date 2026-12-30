@@ -2,7 +2,8 @@ import type { Instrument, StringInstrument } from '@quavy/score-view/messages';
 import { router } from 'expo-router';
 import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { deletePiece, sharePiece } from './actions';
+import { androidEngine } from '../modules/quavy-engine';
+import { deletePiece, printPiece, sharePiece } from './actions';
 import { instrumentNames } from './InstrumentField';
 import type { Piece } from './library';
 import { type Choice, MenuCard, useMenuHeight } from './MenuCard';
@@ -28,6 +29,8 @@ export function PieceMenu({ piece, y, onClose }: OpenMenu & { onClose(): void })
     // There is nothing to share or arrange before the music has been read.
     if (!unread) {
         choices.push({ label: 'Share', onPress: () => void sharePiece(piece) });
+        // Only Android's print window is connected so far.
+        if (androidEngine) choices.push({ label: 'Print or save as PDF', onPress: () => void printPiece(piece) });
         if (instrument === 'piano') choices.push({ label: 'Make it easier', onPress: () => router.push({ pathname: '/easier/[id]', params: { id } }) });
         for (const other of versionsFor[instrument]) {
             choices.push({ label: `Arrange for ${instrumentNames[other].toLowerCase()}`, onPress: () => router.push({ pathname: '/arrangement/[id]', params: { id, instrument: other } }) });

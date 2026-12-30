@@ -109,6 +109,11 @@ class EngineModule : Module() {
       }
     }
 
+    AsyncFunction("print") { html: String, name: String, promise: Promise ->
+      val activity = appContext.throwingActivity
+      activity.runOnUiThread { Print.show(activity, html, name, promise) }
+    }
+
     Function("share") { uri: String, type: String -> share(uri, type) }
 
     AsyncFunction("asJpeg") Coroutine { uri: String ->

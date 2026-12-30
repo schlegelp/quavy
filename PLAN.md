@@ -552,6 +552,16 @@ In rough order of priority:
 4. **Lyrics.** Built, see [above](#lyrics-status-on-26-december-2026). Not tested yet with a separate staff for the voice, or with a photo in another language.
 5. **Following other instruments** by microphone. The first version is for piano.
 
+### Printing: status on 30 December 2026
+
+"Print or save as PDF" in the menu of a piece opens Android's own print window, where the user chooses a printer or a PDF, and the size of the paper.
+
+- **Layout:** alphaTab draws the score for the width of A4 ([print.ts](score-view/src/print.ts)). Each line is a picture that must not be cut and becomes as wide as the paper. The browser part of Android divides them into pages and numbers these. Repeats stay as signs. alphaTab's note is on the first line.
+- **Guitar and ukulele:** the user first chooses notes, tablature or both, or for a piece to strum, whether the melody is there too.
+- **Scans:** if there are uncertain notes, the app offers a look at them first.
+- **Tested:** in the emulator, up to a saved PDF. In a browser on a computer with A4, A5 and Letter. Not yet with a real printer.
+- **Not covered:** iPhones, which have no such entry in the menu, and a choice of note size.
+
 ### Ideas from 30 December 2026
 
 Not decided yet, apart from the score previews, which are built. The speed trainer and hearing one hand are good next steps, because the practice coach would build on them.

@@ -6,7 +6,7 @@ import { readBar } from './bar';
 import { isEvenlyShort, playedLength } from './check';
 import { showLyrics, versesShown } from './lyrics';
 import { halvesFor, parseScore, readFitted, shortBars } from './score';
-import { barLengthIn, removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart } from './signs';
+import { barLengthIn, removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, statesIn, wordsFor } from './signs';
 import { suggestTempo } from './tempo';
 import { all, child } from './xml';
 
@@ -205,6 +205,27 @@ export function barNumbers(bars: Element[][], isOutdated = false): number[] {
     return isUpbeat && numbers[0] === 1 ? numbers.map(n => Math.max(0, n - 1)) : numbers;
 }
 
+/** Bars that are short on purpose, such as an upbeat. Without a mark, alphaTab would fill them up with silence. */
+function shortIn(bars: Element[][], states: State[]): Set<number> {
+    const mayBe = shortBars(bars);
+    return new Set(bars[0].flatMap((_, i) => (mayBe.has(i) && isShort(bars, i, states[i], () => halvesFor(i, mayBe)) ? [i] : [])));
+}
+
+/** For printing: the bars stay as they are written, with their repeat signs. "mark" is as below. */
+export function forPaper(source: string, mark?: string): string {
+    const { doc, parts, bars } = parseScore(source);
+    const numbers = barNumbers(bars);
+    const short = shortIn(bars, statesIn(bars[0]));
+    for (const measures of bars) {
+        for (const [i, measure] of measures.entries()) {
+            measure.setAttribute('number', String(numbers[i]));
+            if (short.has(i)) measure.setAttribute('implicit', 'yes');
+        }
+    }
+    if (mark) bars[0][0].prepend(wordsFor(parts[0], mark));
+    return new XMLSerializer().serializeToString(doc);
+}
+
 /** "mark" is the speed mark printed on the page, for scans. */
 export function unfold(source: string, mark?: string, withRepeats = true): Unfolded {
     const { doc, parts, bars } = parseScore(source);
@@ -218,9 +239,7 @@ export function unfold(source: string, mark?: string, withRepeats = true): Unfol
         for (const measure of measures) before.push(stateAfter(before.at(-1)!, measure));
         return before;
     });
-    // Without a mark, alphaTab would fill them up with silence.
-    const mayBe = shortBars(bars);
-    const short = new Set(bars[0].flatMap((_, i) => (mayBe.has(i) && isShort(bars, i, states[0][i], () => halvesFor(i, mayBe)) ? [i] : [])));
+    const short = shortIn(bars, states[0]);
 
     for (const [p, part] of parts.entries()) {
         const before = states[p];

@@ -7,12 +7,13 @@ const openFiles = vi.fn();
 const removePicked = vi.fn();
 const ask = vi.fn();
 const shareFile = vi.fn();
+const readScore = vi.fn();
 
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: async () => ({ canceled: false, assets: picked }) }));
 vi.mock('expo-router', () => ({ router: { push } }));
 vi.mock('../modules/quavy-engine', () => ({ engine: {} }));
-vi.mock('../src/dialogs', () => ({ tell, ask }));
-vi.mock('../src/library', () => ({ fileNameFor: (title: string) => title, readScoreFile: async () => 'score' }));
+vi.mock('../src/dialogs', () => ({ tell, ask, messageOf: String }));
+vi.mock('../src/library', () => ({ fileNameFor: (title: string) => title, readScoreFile: async () => 'score', readScore: (id: string) => readScore(id) }));
 vi.mock('../src/reader', () => ({}));
 vi.mock('../src/received', () => ({ openFiles }));
 
@@ -81,4 +82,21 @@ it('scans even if the phone is too full to remember the reminder', async () => {
     const { startScan } = await import('../src/actions');
     await startScan();
     expect(push).toHaveBeenCalledWith('/scan');
+});
+
+it('offers a look at uncertain notes before printing', async () => {
+    const { printPiece } = await import('../src/actions');
+    const piece = { id: 'a1' } as Parameters<typeof printPiece>[0];
+    readScore.mockResolvedValue('<part id="P1"><measure/></part>');
+    await printPiece(piece);
+    expect(ask).not.toHaveBeenCalled();
+    expect(push.mock.lastCall![0]).toEqual({ pathname: '/print/[id]', params: { id: 'a1' } });
+    readScore.mockResolvedValue('<part id="P1"><measure/><measure><!-- uncertain --></measure></part>');
+    ask.mockResolvedValue(false);
+    await printPiece(piece);
+    expect(ask.mock.lastCall![1]).toContain('one note');
+    expect(push.mock.lastCall![0]).toEqual({ pathname: '/correct/[id]', params: { id: 'a1', bar: '1' } });
+    ask.mockResolvedValue(true);
+    await printPiece(piece);
+    expect(push.mock.lastCall![0].pathname).toBe('/print/[id]');
 });

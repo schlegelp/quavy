@@ -133,6 +133,8 @@ export type ToView =
     | { type: 'arrange'; xml: string; mark?: string; from: Instrument; instrument: StringInstrument; version: Version; semitones: number | null; strumming?: Strumming; settings: PlaySettings; playsRepeats: boolean; look: LookState }
     /** Makes a piano piece easier and shows the result, with fewer controls. */
     | { type: 'ease'; xml: string; mark?: string; easing: Easing; settings: PlaySettings; playsRepeats: boolean; look: LookState }
+    /** Asks for the piece as pages to print, with the staves and the lyrics in "settings". In a piece to strum, "melody" says whether the melody is there too. Nothing changes on the screen. */
+    | { type: 'print'; xml: string; mark?: string; title: string; composer: string; instrument: Instrument; settings: PlaySettings }
     /** Asks for a small picture of how a piece begins, for the library. This can be any piece, and nothing changes on the screen. */
     | { type: 'thumbnail'; id: string; xml: string; instrument: Instrument }
     /** The answer to a tap on the star: whether the piece is a favourite now. */
@@ -161,9 +163,11 @@ export type FromView =
     | ({ type: 'arranged'; asked: { version: Version; semitones: number | null } } & Arrangement)
     /** The answer to "ease". */
     | ({ type: 'eased'; asked: Easing } & Eased)
+    /** The answer to "print": a page of HTML, which the phone divides into sheets. */
+    | { type: 'printable'; html: string }
     /** The answer to "thumbnail": a data URL, in black on nothing. Empty if there are no notes, and null if it did not work. */
     | { type: 'thumbnail'; id: string; picture: string | null }
-    /** Why a piece could not be arranged or made easier. */
+    /** Why a piece could not be arranged, made easier or printed. */
     | { type: 'failed'; problem: string }
     /** The user opened or closed the buttons for changing chords, which need a lot of room. */
     | { type: 'chording'; isOpen: boolean }

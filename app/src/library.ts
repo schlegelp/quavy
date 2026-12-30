@@ -389,8 +389,10 @@ export function piecesWithCards(): Piece[] {
     return [...new Set([all, ...instruments.map(i => all.filter(p => p.instrument === i))].flatMap(recentlyPlayed))];
 }
 
-/** A file name that every system accepts. */
-export function fileNameFor(title: string): string {
+/** A name for a file that every system accepts, without its ending. */
+export function safeName(title: string): string {
     const safe = title.replace(/[\u0000-\u001f\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 80).trim();
-    return `${safe || 'Score'}.mxl`;
+    return safe || 'Score';
 }
+
+export const fileNameFor = (title: string) => `${safeName(title)}.mxl`;

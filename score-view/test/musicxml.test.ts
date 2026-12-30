@@ -1,6 +1,6 @@
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { readHeader, readInstrument, readMusicXml, checkPages, writeMxl } from '../src/musicxml';
+import { readHeader, readInstrument, readMusicXml, checkPages, uncertainNotes, writeMxl } from '../src/musicxml';
 
 const score = (head: string) => `<?xml version="1.0"?><score-partwise>${head}<part id="P1"><measure number="1"/></part></score-partwise>`;
 
@@ -80,4 +80,13 @@ describe('pages that were hard to read', () => {
     it('are counted from 1, also without a page number', () => {
         expect(checkPages(page(null, 20, 20) + page(2, 20, 0), 2)).toEqual({ unclear: [1], empty: [] });
     });
+});
+
+it('finds the uncertain notes of a scan, and the first bar with one', () => {
+    const bars = ['<note/>', '<note/>', '<note><!-- uncertain --></note>', '<note><!-- uncertain --></note><note><!-- uncertain --></note>'];
+    const part = (name: string, bars: string[]) => `<part id="${name}">${bars.map((b, i) => `<measure number="${i + 1}">${b}</measure>`).join('')}</part>`;
+    const score = (...parts: string[]) => `<score-partwise><part-list/>${parts.join('')}</score-partwise>`;
+    expect(uncertainNotes(score(part('P1', bars)))).toEqual({ count: 3, bar: 2 });
+    expect(uncertainNotes(score(part('P1', ['', '', '', '']), part('P2', ['', bars[2]])))).toEqual({ count: 1, bar: 1 });
+    expect(uncertainNotes(score(part('P1', ['', ''])))).toMatchObject({ count: 0 });
 });

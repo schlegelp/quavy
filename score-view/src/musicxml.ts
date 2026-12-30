@@ -57,6 +57,13 @@ export const UNCERTAIN = ' uncertain ';
 const UNCLEAR = 0.05;
 const LEAST = 8;
 
+/** How many notes the reader was not sure about, and the first bar that has one, counted from 0. */
+export function uncertainNotes(xml: string): { count: number; bar: number } {
+    const pieces = xml.split(`<!--${UNCERTAIN}-->`);
+    const [, before] = /^[\s\S]*<part\s([\s\S]*)$/.exec(pieces[0]) ?? ['', ''];
+    return { count: pieces.length - 1, bar: Math.max(0, before.split(/<measure\b/).length - 2) };
+}
+
 /** Which of so many pages of a scan were hard to read, and which have no notes, such as covers. Counted from 1. */
 export function checkPages(xml: string, count: number): { unclear: number[]; empty: number[] } {
     const pages = Array.from({ length: count }, () => ({ notes: 0, uncertain: 0 }));
