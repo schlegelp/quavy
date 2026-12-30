@@ -2,13 +2,13 @@
  * Writes out repeats: a piece marked "play bars 1-8 twice" becomes 16 bars.
  * The view then only ever moves forwards.
  */
-import { readBar } from './bar';
+import { readBar, staffOf } from './bar';
 import { isEvenlyShort, playedLength } from './check';
-import { showLyrics, versesShown } from './lyrics';
+import { showLyrics, versesIn, versesShown } from './lyrics';
 import { halvesFor, parseScore, readFitted, shortBars } from './score';
-import { barLengthIn, removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, statesIn, wordsFor } from './signs';
+import { barLengthIn, barlineOf, removeFromBarline, repeatsOf, restore, type State, stateAfter, stateAtStart, statesIn, wordsFor } from './signs';
 import { suggestTempo } from './tempo';
-import { all, child } from './xml';
+import { all, child, children, make } from './xml';
 
 interface BarInfo {
     forward: boolean;
@@ -23,28 +23,45 @@ interface BarInfo {
     jump: 'capo' | 'segno' | null;
 }
 
+/** Such as "1." and "2." above the last bars before a repeat sign and those after it. */
+interface Ending {
+    start: Element;
+    from: number;
+    /** The last bar. If its end is not marked, it goes up to its repeat sign, or else is one bar long. */
+    to: number;
+    isMarked: boolean;
+}
+
+function findEndings(parts: Element[][]): Ending[] {
+    const bars = parts[0].map((_, i) => parts.map(measures => measures[i]));
+    const endingsIn = bars.map(bar => bar.flatMap(m => all(m, 'ending')));
+    const isStart = (e: Element) => e.getAttribute('type') === 'start';
+    return endingsIn.flatMap((endings, from) => {
+        const start = endings.find(isStart);
+        if (!start) return [];
+        const next = endingsIn.findIndex((e, i) => i > from && e.some(isStart));
+        const within = bars.map((_, i) => i).slice(from, next < 0 ? undefined : next);
+        const marked = within.find(i => endingsIn[i].some(e => !isStart(e)));
+        return [{ start, from, to: marked ?? within.find(i => bars[i].some(m => repeatsOf(m, 'backward').length)) ?? from, isMarked: marked !== undefined }];
+    });
+}
+
 /** Reads the repeat signs of all parts together, because some may be written in one part only. */
 function readBars(parts: Element[][]): BarInfo[] {
     const bars = parts[0].map((_, i) => parts.map(measures => measures[i]));
-    const endingsIn = bars.map(bar => bar.flatMap(m => all(m, 'ending')));
     const repeatsIn = (i: number, direction: 'forward' | 'backward') => bars[i].flatMap(m => repeatsOf(m, direction));
-    const isStart = (e: Element) => e.getAttribute('type') === 'start';
-    /** The last bar of an ending. If its end is not marked, it goes up to its repeat sign, or else is one bar long. */
-    const endOf = (from: number) => {
-        const next = endingsIn.findIndex((e, i) => i > from && e.some(isStart));
-        const within = bars.map((_, i) => i).slice(from, next < 0 ? undefined : next);
-        return within.find(i => endingsIn[i].some(e => !isStart(e))) ?? within.find(i => repeatsIn(i, 'backward').length) ?? from;
-    };
+    const endings = findEndings(parts);
     let passes: number[] | null = null;
     let last = -1;
     const infos = bars.map((bar, i) => {
         const [back] = repeatsIn(i, 'backward');
-        const start = endingsIn[i].find(isStart);
-        if (start) {
+        const ending = endings.find(e => e.from === i);
+        if (ending) {
+            const { start } = ending;
             const numbers = (start.getAttribute('number') ?? '1').split(/[\s,]+/).filter(Boolean).map(Number);
             // An ending without a number is always played.
             passes = numbers.length ? numbers : null;
-            last = endOf(i);
+            last = ending.to;
         }
         const sounds = bar.flatMap(m => all(m, 'sound'));
         const has = (name: string) => sounds.some(s => s.hasAttribute(name));
@@ -152,11 +169,27 @@ export function playingOrder(bars: BarInfo[], withRepeats = true): number[] {
     return order;
 }
 
+const jumps = ['dacapo', 'dalsegno', 'segno', 'coda', 'tocoda', 'fine'];
+
+function removeJumps(sound: Element) {
+    for (const name of jumps) sound.removeAttribute(name);
+}
+
+/** Leaves only the words of a jump, if it has any. */
+function writeOutJump(sound: Element) {
+    const direction = sound.closest('direction');
+    if (!direction || !all(direction, 'words').length) return;
+    removeJumps(sound);
+    // It mostly stands after the last note, where alphaTab would lose it.
+    const isAfter = (a: Element, b: Element) => !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const notes = children(direction.parentElement!, 'note').filter(n => staffOf(n) === staffOf(direction));
+    if (notes.some(n => isAfter(n, direction))) return;
+    notes.findLast(n => !child(n, 'chord'))?.before(direction);
+}
+
 function removeRepeatSigns(measure: Element) {
     for (const el of [...all(measure, 'repeat'), ...all(measure, 'ending')]) removeFromBarline(el);
-    for (const sound of all(measure, 'sound')) {
-        for (const name of ['dacapo', 'dalsegno', 'segno', 'coda', 'tocoda', 'fine']) sound.removeAttribute(name);
-    }
+    for (const sound of all(measure, 'sound')) removeJumps(sound);
     for (const name of ['segno', 'coda']) {
         for (const el of all(measure, name)) {
             const type = el.parentElement!;
@@ -216,8 +249,24 @@ export function forPaper(source: string, mark?: string): string {
     const { doc, parts, bars } = parseScore(source);
     const numbers = barNumbers(bars);
     const short = shortIn(bars, statesIn(bars[0]));
+    // alphaTab draws an ending up to the end of the piece if its own end is missing.
+    for (const { start, to, isMarked } of findEndings(bars)) {
+        if (isMarked) continue;
+        const measures = bars.find(part => part.some(m => m.contains(start)))!;
+        const barline = barlineOf(measures[to], 'right');
+        const stop = make(barline, 'ending');
+        stop.setAttribute('number', start.getAttribute('number') ?? '');
+        stop.setAttribute('type', 'stop');
+        barline.insertBefore(stop, child(barline, 'repeat'));
+    }
     for (const measures of bars) {
+        const verses = versesIn(measures);
         for (const [i, measure] of measures.entries()) {
+            // It would call an ending without a number the first one.
+            for (const ending of all(measure, 'ending')) if (!ending.getAttribute('number')?.trim()) ending.remove();
+            // It would write "D.C." instead of the words "D.C. al Fine".
+            for (const sound of all(measure, 'sound')) if (jumps.some(name => sound.hasAttribute(name))) writeOutJump(sound);
+            showLyrics(measure, verses);
             measure.setAttribute('number', String(numbers[i]));
             if (short.has(i)) measure.setAttribute('implicit', 'yes');
         }

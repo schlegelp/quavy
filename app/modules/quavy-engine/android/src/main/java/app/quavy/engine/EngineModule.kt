@@ -114,6 +114,11 @@ class EngineModule : Module() {
       activity.runOnUiThread { Print.show(activity, html, name, promise) }
     }
 
+    Function("cancelPrint") {
+      appContext.currentActivity?.runOnUiThread { Print.cancel() }
+      Unit
+    }
+
     Function("share") { uri: String, type: String -> share(uri, type) }
 
     AsyncFunction("asJpeg") Coroutine { uri: String ->

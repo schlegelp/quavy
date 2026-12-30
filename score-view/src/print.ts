@@ -69,7 +69,10 @@ body { margin: 0; color: #000; font-family: sans-serif; }
 h1 { margin: 0; font-size: 20pt; line-height: 1.2; text-align: center; text-wrap: balance; }
 p { margin: 4pt 0 0; font-size: 11pt; text-align: right; }
 main { margin-top: 14pt; }
-svg { display: block; width: 100%; height: auto; overflow: visible; break-inside: avoid; }
+svg { display: block; width: 100%; height: auto; max-height: 96vh; overflow: visible; break-inside: avoid; }
+/* Next to the title. */
+svg:first-child { max-height: calc(96vh - 32mm); }
+h1, p { break-after: avoid; }
 text { dominant-baseline: alphabetic; }
 .at { font: normal 36px/1 alphaTab; }
 </style></head><body><h1>${escape(title)}</h1>${composer && `<p>${escape(composer)}</p>`}<main>${lines.map(stretch).join('\n')}</main></body></html>`;

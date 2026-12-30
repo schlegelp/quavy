@@ -8,12 +8,13 @@ const removePicked = vi.fn();
 const ask = vi.fn();
 const shareFile = vi.fn();
 const readScore = vi.fn();
+const keep = vi.fn();
 
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: async () => ({ canceled: false, assets: picked }) }));
 vi.mock('expo-router', () => ({ router: { push } }));
 vi.mock('../modules/quavy-engine', () => ({ engine: {} }));
 vi.mock('../src/dialogs', () => ({ tell, ask, messageOf: String }));
-vi.mock('../src/library', () => ({ fileNameFor: (title: string) => title, readScoreFile: async () => 'score', readScore: (id: string) => readScore(id) }));
+vi.mock('../src/library', () => ({ fileNameFor: (title: string) => title, readScoreFile: async () => 'score', readScore: (id: string) => readScore(id), keep }));
 vi.mock('../src/reader', () => ({}));
 vi.mock('../src/received', () => ({ openFiles }));
 
@@ -95,6 +96,7 @@ it('offers a look at uncertain notes before printing', async () => {
     ask.mockResolvedValue(false);
     await printPiece(piece);
     expect(ask.mock.lastCall![1]).toContain('one note');
+    expect(keep).toHaveBeenCalledWith('a1');
     expect(push.mock.lastCall![0]).toEqual({ pathname: '/correct/[id]', params: { id: 'a1', bar: '1' } });
     ask.mockResolvedValue(true);
     await printPiece(piece);

@@ -91,8 +91,10 @@ declare class IphoneEngineModule extends EngineModule {
 declare class AndroidEngineModule extends EngineModule {
     /** Opens Android's share menu for a file, given by its "content" address. */
     share(contentUri: string, mimeType: string): void;
-    /** Opens Android's print window for a page of HTML. The name is also suggested for a PDF. */
-    print(html: string, name: string): Promise<void>;
+    /** Opens Android's print window for a page of HTML. The name is also suggested for a PDF. False if it was cancelled before. */
+    print(html: string, name: string): Promise<boolean>;
+    /** Does nothing once the window is open. */
+    cancelPrint(): void;
     /** Asks the user where to put a new zip file. Null if the user has changed their mind. The answer may never come if another app is opened meanwhile. */
     askWhereToSave(name: string): Promise<string | null>;
     /**

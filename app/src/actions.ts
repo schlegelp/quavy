@@ -1,9 +1,9 @@
-import { uncertainNotes } from '@quavy/score-view/musicxml';
+import { hasStrumming, uncertainNotes } from '@quavy/score-view/musicxml';
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { engine } from '../modules/quavy-engine';
 import { ask, attempt, messageOf, tell } from './dialogs';
-import { addScore, fileNameFor, type Piece, readScore, readScoreFile, removePiece } from './library';
+import { addScore, fileNameFor, keep, type Piece, readScore, readScoreFile, removePiece } from './library';
 import { isPdf } from './pdf';
 import { stopReading } from './reader';
 import { openFiles } from './received';
@@ -60,10 +60,15 @@ export async function sharePiece(piece: Piece): Promise<void> {
 /** Opens the print window, but offers a look at uncertain notes first. */
 export async function printPiece({ id }: Piece): Promise<void> {
     try {
-        const { count, bar } = uncertainNotes(await readScore(id));
+        const xml = await readScore(id);
+        // Chords to strum are written again with each change, so corrections would not stay.
+        const { count, bar } = hasStrumming(xml) ? { count: 0, bar: 0 } : uncertainNotes(xml);
         const notes = count === 1 ? 'one note' : `${count} notes`;
         if (!count || (await ask('Print with uncertain notes?', `Quavy was not sure about ${notes} when it read this piece.`, 'Print', { cancel: 'Check first' }))) router.push({ pathname: '/print/[id]', params: { id } });
-        else router.push({ pathname: '/correct/[id]', params: { id, bar: String(bar) } });
+        else {
+            keep(id);
+            router.push({ pathname: '/correct/[id]', params: { id, bar: String(bar) } });
+        }
     } catch (error) {
         await tell('Could not print', messageOf(error));
     }
