@@ -6,7 +6,7 @@
 import { alterOf, barLength, beamAgain, canBeWritten, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, keepNotes, lineOf, meanPitch, midiOf, type Place, put, readBar, remove, removeNotation, setLength, setPitch, silence, sounding, stavesIn, unitsOf, type Voice, writeBar } from './bar';
 import { chordsOf, moveChord } from './chords';
 import { findPositions, handFor, LAST_FRET, type Times } from './fingering';
-import { findMode, keyName, type Mode, moveChordName, moveKey, soundAsWritten, transpose } from './keys';
+import { findMode, keyAfter, type Mode, moveChordName, moveKey, soundAsWritten, transpose } from './keys';
 import { linesIn, tidyCurves } from './lines';
 import { type Arrangement, hasStrings, type Instrument, type Key, type StringInstrument, type Strumming, type Version } from './messages';
 import { parseScore, type Score, writeScore } from './score';
@@ -635,7 +635,7 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     }
     const music = { bars: bars.map(readNotes), wasForStrings };
 
-    const keys: Key[] = (strummed ? keysToStrum(strummed, instrument, strumming ? semitones : null) : keysToPick(music, fifths, mode, target)).map(semitones => ({ semitones, name: keyName(moveKey(fifths, semitones), mode), fifths: moveKey(fifths, semitones) }));
+    const keys: Key[] = (strummed ? keysToStrum(strummed, instrument, strumming ? semitones : null) : keysToPick(music, fifths, mode, target)).map(semitones => keyAfter(fifths, semitones, mode));
     const chosenKey = keys.find(k => semitones !== null && (k.semitones - semitones) % 12 === 0) ?? keys.at(-1)!;
 
     const pitches = strummed ? moveAll(music, chosenKey.semitones) : choose(music, chosenKey.semitones, target).pitches;

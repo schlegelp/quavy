@@ -1,7 +1,8 @@
 /** Moves music to another key, and gives keys their names. */
-import { alterOf, isRest, lineOf, midiOf, midiOfLine, remove, setPitch, steps } from './bar';
+import { alterOf, isRest, lineOf, midiOfLine, remove, setPitch, steps } from './bar';
+import { isInKey } from './chords';
 import type { Key } from './messages';
-import { fifthsIn, semitonesIn, statesIn } from './signs';
+import { semitonesIn } from './signs';
 import { all, child, children, make, textOf } from './xml';
 
 /** Null if there is no telling. */
@@ -10,11 +11,17 @@ export type Mode = 'major' | 'minor' | null;
 /** With as few sharps or flats as possible. */
 export const moveKey = (fifths: number, semitones: number) => (semitones % 12 ? ((((fifths + 7 * semitones + 5) % 12) + 12) % 12) - 5 : fifths);
 
-export function keyName(fifths: number, mode: Mode): string {
+function keyName(fifths: number, mode: Mode): string {
     const tonic = (f: number) => `${'FCGDAEB'[(f + 1 + 14) % 7]}${f > 5 ? '♯' : f < -1 ? '♭' : ''}`;
     const major = `${tonic(fifths)} major`;
     const minor = `${tonic(fifths + 3)} minor`;
     return mode === null ? `${major} / ${minor}` : mode === 'minor' ? minor : major;
+}
+
+/** The key of a piece after it has moved. */
+export function keyAfter(was: number, semitones: number, mode: Mode): Key {
+    const fifths = moveKey(was, semitones);
+    return { semitones, name: keyName(fifths, mode), fifths };
 }
 
 /** "last" has the pitches of the last bar with notes, and "fifths" its key. */
@@ -51,7 +58,7 @@ export function moveChordName(harmony: Element, fifths: number, semitones: numbe
 }
 
 /** Moves the bars of a part, with their keys and chord names. With "transposed", the distance changes wherever the file says that the notes sound elsewhere than written. */
-function move(measures: Element[], semitones: number, transposed: boolean, onNote?: (note: Element) => void) {
+function move(measures: Element[], semitones: number, transposed: boolean) {
     /** As written. */
     let fifths = 0;
     for (const el of measures.flatMap(m => [...m.getElementsByTagName('*')])) {
@@ -62,10 +69,11 @@ function move(measures: Element[], semitones: number, transposed: boolean, onNot
         } else if (el.tagName === 'fifths') {
             fifths = Number(el.textContent) || 0;
             el.textContent = String(moveKey(fifths, semitones));
+            // It names the signs of the key before, which has moved too.
+            if (semitones) remove(el.parentElement!, 'cancel');
         } else if (el.tagName === 'note' && semitones && !isRest(el)) {
             const { line, alter } = transpose(lineOf(el)!, alterOf(el), fifths, semitones);
             setPitch(el, line, alter);
-            onNote?.(el);
         } else if (el.tagName === 'harmony' && semitones) moveChordName(el, fifths, semitones);
     }
 }
@@ -77,12 +85,12 @@ export const soundAsWritten = (measures: Element[], shift: number) => move(measu
 export function moveScore(bars: Element[][], semitones: number) {
     if (!semitones) return;
     for (const measures of bars) {
-        for (const key of measures.flatMap(m => all(m, 'key'))) remove(key, 'cancel');
-        move(measures, semitones, false, note => {
-            // The signs follow from the pitches. Stems can point the other way now, and fingers fall on other keys.
+        move(measures, semitones, false);
+        // The signs follow from the pitches. Stems can point the other way now, and fingers fall on other keys.
+        for (const note of measures.flatMap(m => all(m, 'note')).filter(n => !isRest(n))) {
             remove(note, 'accidental', 'stem');
             for (const el of all(note, 'fingering')) el.remove();
-        });
+        }
     }
 }
 
@@ -92,12 +100,10 @@ const MOST_KEYS = 2;
 const WORTH_IT = 0.03;
 /** The lowest and the highest key of a piano. */
 const PIANO = [21, 108];
-const isBlack = (pitch: number) => [1, 3, 6, 8, 10].includes(((pitch % 12) + 12) % 12);
+const isBlack = (pitch: number) => !isInKey(pitch, 0);
 
-/** Keys with clearly fewer sharps or flats, the easiest first, and at the end the original. "measures" is the part of the piano, and "notes" are all that have to stay on its keys. */
-export function easierKeys(measures: Element[], notes: Element[], mode: Mode): Key[] {
-    const fifths = statesIn(measures).map(fifthsIn);
-    const pitches = notes.map(n => midiOf(n)!);
+/** Keys with clearly fewer sharps or flats, the easiest first, and at the end the original. "fifths" has the key of each bar, and "pitches" are all that have to stay on the piano. */
+export function easierKeys(fifths: number[], pitches: number[], mode: Mode): Key[] {
     const [low, high] = [Math.min(...pitches), Math.max(...pitches)];
     const all = Array.from({ length: 12 }, (_, i) => i - 5).map(semitones => ({
         semitones,
@@ -111,5 +117,5 @@ export function easierKeys(measures: Element[], notes: Element[], mode: Mode): K
         .filter(k => k.signs <= original.signs - 1 && k.black <= original.black - WORTH_IT && low + k.semitones >= PIANO[0] && high + k.semitones <= PIANO[1])
         .sort((a, b) => effort(a) - effort(b))
         .slice(0, MOST_KEYS);
-    return [...easier, original].map(({ semitones }) => ({ semitones, name: keyName(moveKey(fifths[0], semitones), mode), fifths: moveKey(fifths[0], semitones) }));
+    return [...easier, original].map(k => keyAfter(fifths[0], k.semitones, mode));
 }

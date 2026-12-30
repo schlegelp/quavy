@@ -4,7 +4,7 @@
  * whole piece can also move to a key with fewer sharps and flats. Everything else in the
  * file is left alone.
  */
-import { alterOf, type Bar, barLength, beamAgain, canBeWritten, closestLength, type Event, firstStaff, handOver, hasTie, isRest, keepNotes, lengthOf, lineOf, meanPitch, midiOf, type Place, put, readBar, setLength, setPitch, silence, sounding, staffOf, stavesIn, type Voice, writeBar } from './bar';
+import { alterOf, type Bar, barLength, beamAgain, canBeWritten, closestLength, type Event, firstStaff, handOver, hasTie, keepNotes, lengthOf, lineOf, meanPitch, midiOf, type Place, put, readBar, setLength, setPitch, silence, sounding, staffOf, stavesIn, type Voice, writeBar } from './bar';
 import { SLACK } from './check';
 import { easierKeys, findMode, moveScore } from './keys';
 import { linesIn, tidyCurves, tidyTies, tiesIn } from './lines';
@@ -467,12 +467,11 @@ function dropSilentVoices(voices: Voice[]) {
 /** All that has to stay on the piano, and the key at its end. */
 function keysFor({ bars }: Score, players: Player[]): Key[] {
     const staves = players.flatMap(stavesOf);
-    const notesIn = (bar: number) => staves.flatMap(s => children(s.measures[bar], 'note').filter(n => isIn(s, n) && !isRest(n)));
-    const notes = bars[0].map((_, bar) => notesIn(bar));
+    const pitches = bars[0].map((_, bar) => staves.flatMap(s => children(s.measures[bar], 'note').flatMap(n => (isIn(s, n) ? (midiOf(n) ?? []) : []))));
     const { measures } = players[0].right;
-    const last = notes.findLastIndex(n => n.length);
-    const mode = findMode(measures[0], notes[last].map(n => midiOf(n)!), fifthsIn(statesIn(measures)[last]));
-    return easierKeys(measures, notes.flat(), mode);
+    const fifths = statesIn(measures).map(fifthsIn);
+    const last = pitches.findLastIndex(p => p.length);
+    return easierKeys(fifths, pitches.flat(), findMode(measures[0], pitches[last], fifths[last]));
 }
 
 export function ease(source: string, { reach, notes, rhythm, semitones }: Easing, mark = ''): Eased {

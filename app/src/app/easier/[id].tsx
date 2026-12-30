@@ -38,6 +38,11 @@ function keyLabel(keys: Key[] = [], semitones: number): string {
     return `Key: ${signsIn(key.fifths)}${distance}`;
 }
 
+function summary({ changed, bars }: { changed: number; bars: number }, semitones: number): string {
+    if (changed) return `${semitones ? 'Also changes' : 'Changes'} ${changed} of ${bars} bars.`;
+    return semitones ? 'Apart from the key, the piece stays as it is.' : 'With these choices, the piece stays as it is.';
+}
+
 /** Turns a piano piece into an easier one. The player shows how it will be, and the original stays as it is. */
 export default function EasierScreen() {
     const texts = useTexts();
@@ -73,9 +78,7 @@ export default function EasierScreen() {
                         chosen={easing.semitones}
                         onChoose={semitones => change({ semitones })}
                     />
-                    <Text style={texts.quiet}>
-                        {!isReady ? '…' : eased.changed ? `${easing.semitones ? 'Also changes' : 'Changes'} ${eased.changed} of ${eased.bars} bars.` : easing.semitones ? 'Apart from the key, the piece stays as it is.' : 'With these choices, the piece stays as it is.'}
-                    </Text>
+                    <Text style={texts.quiet}>{isReady ? summary(eased, easing.semitones) : '…'}</Text>
                 </>
             }
         >
