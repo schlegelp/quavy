@@ -121,7 +121,8 @@ export interface Eased {
 export const THUMBNAIL = { drawing: 1, width: 154, height: 52, above: 16, space: 5 };
 
 /** What shows the place in the music: a line, notes that light up, or a ball that bounces from note to note. */
-export type Marker = 'line' | 'notes' | 'ball';
+export const markers = ['line', 'notes', 'ball'] as const;
+export type Marker = (typeof markers)[number];
 
 /** What the user has chosen, and what this means now. */
 export interface LookState {

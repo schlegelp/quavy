@@ -1,6 +1,6 @@
 /** Colours, and styles that many screens share. */
 import { type Colours, type Look, type LookChoice, looks } from '@quavy/score-view/looks';
-import type { LookState, Marker } from '@quavy/score-view/messages';
+import { type LookState, type Marker, markers } from '@quavy/score-view/messages';
 import { useMemo } from 'react';
 import { Appearance, StyleSheet, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,9 +27,8 @@ export function chooseLook(look: LookChoice) {
 }
 
 const markerFile = 'marker';
-const markers: readonly string[] = ['line', 'notes', 'ball'] satisfies Marker[];
 const savedMarker = storage.readTextNow(markerFile);
-const marker = createStore(savedMarker && markers.includes(savedMarker) ? (savedMarker as Marker) : 'line');
+const marker = createStore<Marker>(markers.find(m => m === savedMarker) ?? 'line');
 
 export function chooseMarker(chosen: Marker) {
     storage.write(markerFile, chosen);

@@ -36,10 +36,15 @@ export function pieceOf(score: alphaTab.model.Score, order: number[], tempo: num
         const ending = order.lastIndexOf(order[i + 1], i) + next - order.lastIndexOf(order[i + 1], next - 1);
         for (const from of new Set([ending, i + 1])) skips.push({ from: bars[from], to: bars[next] });
     }
-    // The chosen tempo is for the start; later changes in the score are in proportion.
+    const tempos = temposOf(score, tempo);
+    return { notes, bars, skips, end, tempos, ...(isStrummed && { strummed: chordsIn(score, staves[0]) }) };
+}
+
+/** How fast the piece goes from which time on. The chosen tempo is for the start, and later changes in the score are in proportion. */
+export function temposOf(score: alphaTab.model.Score, tempo: number): Piece['tempos'] {
     const tempos = score.masterBars.flatMap(b => b.tempoAutomations.map(t => ({ from: b.start + t.ratioPosition * b.calculateDuration(), tempo: (t.value / score.tempo) * tempo })));
     if (!tempos.length || tempos[0].from > 0) tempos.unshift({ from: 0, tempo });
-    return { notes, bars, skips, end, tempos, ...(isStrummed && { strummed: chordsIn(score, staves[0]) }) };
+    return tempos;
 }
 
 export function endOf(score: alphaTab.model.Score): number {

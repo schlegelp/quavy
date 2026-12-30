@@ -1,7 +1,7 @@
 import type * as alphaTab from '@coderline/alphatab';
 
 /** Where a moment in the music sits on the page. */
-interface Point {
+export interface Point {
     tick: number;
     x: number;
     line: number;
@@ -14,6 +14,17 @@ interface Line {
     top: number;
     height: number;
     right: number;
+}
+
+/** The last one that is not after this time, or -1. */
+export function lastBefore(all: { tick: number }[], tick: number): number {
+    let [low, high] = [-1, all.length - 1];
+    while (low < high) {
+        const middle = (low + high + 1) >> 1;
+        if (all[middle].tick <= tick) low = middle;
+        else high = middle - 1;
+    }
+    return low;
 }
 
 /** Links playing time (in ticks, 960 per quarter note) to places in the drawn score. */
@@ -61,13 +72,7 @@ export class Timeline {
         const { points, lines } = this;
         if (!points.length) return { tick, x: 0, line: 0, top: 0 };
         if (tick <= points[0].tick) return points[0];
-        let low = 0;
-        let high = points.length - 1;
-        while (low < high) {
-            const middle = (low + high + 1) >> 1;
-            if (points[middle].tick <= tick) low = middle;
-            else high = middle - 1;
-        }
+        const low = lastBefore(points, tick);
         const from = points[low];
         const next = points[low + 1];
         const toTick = next?.tick ?? this.endTick;

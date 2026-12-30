@@ -1,11 +1,14 @@
 /** Two ways to show the place in the music besides a line: notes that light up, and a ball that bounces from note to note. */
 import type * as alphaTab from '@coderline/alphatab';
-import type { Timeline } from './timeline';
+import { QUARTER } from './bar';
+import { temposOf } from './piece';
+import { beatsOf } from './signs';
+import { lastBefore, type Point, type Timeline } from './timeline';
 
 // ------------------------------------------------------- Notes that light up
 
 /** What sounds from one moment to the next. The names are those of the groups in alphaTab's drawing. */
-export interface Moment {
+interface Moment {
     tick: number;
     names: string[];
 }
@@ -32,55 +35,42 @@ export function momentsOf(score: alphaTab.model.Score): Moment[] {
         });
 }
 
-/** The last one that is not after this time, or -1. */
-export function lastBefore(all: { tick: number }[], tick: number): number {
-    let [low, high] = [-1, all.length - 1];
-    while (low < high) {
-        const middle = (low + high + 1) >> 1;
-        if (all[middle].tick <= tick) low = middle;
-        else high = middle - 1;
-    }
-    return low;
-}
-
 export class Lights {
     private shown = -1;
-    private lit: Element[] = [];
+    private readonly elements = new Map<string, Element[]>();
 
-    constructor(private readonly surface: Element, private readonly moments: Moment[]) {}
+    /** Finds all groups at once, because looking for them while the music plays would take too long. */
+    constructor(surface: Element, private readonly moments: Moment[]) {
+        for (const el of surface.querySelectorAll('g[class]')) for (const name of el.classList) this.elements.set(name, [...(this.elements.get(name) ?? []), el]);
+    }
 
     show(tick: number) {
-        const now = lastBefore(this.moments, tick);
-        if (now === this.shown) return;
-        this.clear();
-        this.shown = now;
-        this.lit = (this.moments[now]?.names ?? []).flatMap(name => [...this.surface.getElementsByClassName(name)]);
-        for (const el of this.lit) el.classList.add('lit');
+        this.change(lastBefore(this.moments, tick));
     }
 
     clear() {
-        for (const el of this.lit) el.classList.remove('lit');
-        this.lit = [];
-        this.shown = -1;
+        this.change(-1);
+    }
+
+    private change(now: number) {
+        if (now === this.shown) return;
+        const [before, after] = [this.shown, now].map(i => this.moments[i]?.names ?? []);
+        for (const name of before) if (!after.includes(name)) this.light(name, false);
+        for (const name of after) if (!before.includes(name)) this.light(name, true);
+        this.shown = now;
+    }
+
+    private light(name: string, isLit: boolean) {
+        for (const el of this.elements.get(name) ?? []) el.classList.toggle('lit', isLit);
     }
 }
 
 // -------------------------------------------------------- A ball that bounces
 
-/** Where the ball touches down. */
-export interface Landing {
-    tick: number;
-    x: number;
-    /** The top of the note there. */
-    y: number;
-    line: number;
-}
-
 /** Such as each quarter in 4/4, and each dotted quarter in 6/8. In ticks. */
 export function pulsesOf(bars: Pick<alphaTab.model.MasterBar, 'start' | 'timeSignatureNumerator' | 'timeSignatureDenominator' | 'calculateDuration'>[]): number[] {
     return bars.flatMap(bar => {
-        const { timeSignatureNumerator: beats, timeSignatureDenominator: type } = bar;
-        const length = (3840 / type) * (type >= 8 && beats % 3 === 0 ? 3 : 1);
+        const length = (beatsOf({ beats: bar.timeSignatureNumerator, beatType: bar.timeSignatureDenominator }).beat * 960) / QUARTER;
         return Array.from({ length: Math.ceil(bar.calculateDuration() / length) }, (_, i) => bar.start + i * length);
     });
 }
@@ -91,32 +81,26 @@ export interface Speed {
     perMs: number;
 }
 
-/** "factor" is how much faster the user plays it than written. */
-export function speedsOf(score: alphaTab.model.Score, factor: number): Speed[] {
-    const perMs = (tempo: number) => (tempo * factor * 960) / 60000;
-    const changes = score.masterBars.flatMap(bar => bar.tempoAutomations.map(a => ({ tick: bar.start + a.ratioPosition * bar.calculateDuration(), perMs: perMs(a.value) })));
-    return [{ tick: 0, perMs: perMs(score.tempo) }, ...changes];
-}
+export const speedsOf = (score: alphaTab.model.Score, tempo: number): Speed[] => temposOf(score, tempo).map(({ from, tempo }) => ({ tick: from, perMs: (tempo * 960) / 60000 }));
 
-export const speedAt = (speeds: Speed[], tick: number) => speeds[Math.max(0, lastBefore(speeds, tick))].perMs;
+const speedAt = (speeds: Speed[], tick: number) => speeds[Math.max(0, lastBefore(speeds, tick))].perMs;
 
 /** In milliseconds. Shorter hops would only be a flicker. */
 const SHORTEST_HOP = 125;
 
 /** The ball lands on each beat, and on every note in between unless they are too fast. */
-export function landingsOf(timeline: Timeline, pulses: number[], speeds: Speed[]): Landing[] {
-    const beats = new Set(pulses);
+export function landingsOf(timeline: Timeline, pulses: number[], speeds: Speed[]): Point[] {
     const ticks = [...new Set([...timeline.points.map(p => p.tick), ...pulses.filter(p => p >= (timeline.points[0]?.tick ?? Infinity))])].sort((a, b) => a - b);
-    const landings: Landing[] = [];
+    const landings: Point[] = [];
     let next = 0;
     for (const tick of ticks) {
         while (next < pulses.length && pulses[next] <= tick) next++;
         const last = landings.at(-1)?.tick ?? -Infinity;
         // Triplets can be off by a tick.
         const least = SHORTEST_HOP * speedAt(speeds, tick) - 2;
-        if (!beats.has(tick) && (tick - last < least || (pulses[next] ?? Infinity) - tick < least)) continue;
-        const { x, line, top } = timeline.at(tick);
-        landings.push({ tick, x, y: top, line });
+        const isBeat = pulses[next - 1] === tick;
+        if (!isBeat && (tick - last < least || (pulses[next] ?? Infinity) - tick < least)) continue;
+        landings.push(timeline.at(tick));
     }
     return landings;
 }
@@ -125,7 +109,7 @@ export function landingsOf(timeline: Timeline, pulses: number[], speeds: Speed[]
 const REST = { before: 12, after: 45 };
 
 /** Where the ball is on the way from one landing to the next. "share" is how much of the hop is over, and "time" how long it takes, in milliseconds. */
-export function ballAt(landings: Landing[], tick: number, timeline: Timeline, speeds: Speed[]): { x: number; y: number; line: number; share: number; time: number } | null {
+export function ballAt(landings: Point[], tick: number, timeline: Timeline, speeds: Speed[]): { x: number; y: number; line: number; share: number; time: number } | null {
     const i = Math.max(0, lastBefore(landings, tick));
     const from = landings[i];
     if (!from) return null;
@@ -140,8 +124,8 @@ export function ballAt(landings: Landing[], tick: number, timeline: Timeline, sp
     const isSame = !!to && to.line === from.line;
     // Notes that it leaves out are not evenly spaced on the paper, and it passes each at its time.
     const { x } = share < 1 || !to ? timeline.at(from.tick + share * whole * perMs) : { x: isSame ? to.x : timeline.lines[from.line].right };
-    const toY = isSame ? to.y : from.y;
-    return { x, y: from.y + (toY - from.y) * share, line: from.line, share, time };
+    const toTop = isSame ? to.top : from.top;
+    return { x, y: from.top + (toTop - from.top) * share, line: from.line, share, time };
 }
 
 /** How high a hop is, in pixels. As with a real ball, a short one is low. */

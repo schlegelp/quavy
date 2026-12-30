@@ -58,7 +58,7 @@ describe('the ball', () => {
     it('knows how fast a piece is, also after a change', () => {
         const words = '<direction><sound tempo="120"/></direction>';
         const whole = bar(play('E5', 8, 1), play('C3', 8, 2));
-        const speeds = speedsOf(load(piano([`<direction><sound tempo="60"/></direction>${whole}`, words + whole])), 0.5);
+        const speeds = speedsOf(load(piano([`<direction><sound tempo="60"/></direction>${whole}`, words + whole])), 30);
         expect(speeds.at(-1)).toEqual(speed(60, 3840));
         expect(speeds[0]).toEqual(speed(30));
     });

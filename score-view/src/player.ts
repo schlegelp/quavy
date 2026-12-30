@@ -16,8 +16,8 @@ import { timeOf } from './signs';
 import { delayOf, makeSounds, volumeFor } from './sounds';
 import { loadFor, setInstrument, setStringSound } from './strings';
 import { openStrummed, strumAgain } from './strum';
-import { ballAt, hopHeight, type Landing, landingsOf, Lights, momentsOf, pulsesOf, type Speed, speedsOf } from './markers';
-import { Timeline } from './timeline';
+import { ballAt, hopHeight, landingsOf, Lights, momentsOf, pulsesOf, type Speed, speedsOf } from './markers';
+import { type Point, Timeline } from './timeline';
 import { unfold } from './unfold';
 
 const stage = $('stage');
@@ -106,8 +106,8 @@ function currentTick(now: number): number {
     const following = !!state.listener;
     // While following, results come about 30 times per second. Without them, wait.
     const since = following ? Math.min(300, now - clock.at) : now - clock.at;
-    const heard = clock.tick + (since - (following ? 0 : clock.delay)) * clock.perMs;
-    const isSilent = clock.running && !following && heard <= clock.from;
+    const heard = clock.tick + (since - clock.delay) * clock.perMs;
+    const isSilent = clock.running && heard <= clock.from;
     const target = isSilent ? clock.from : clock.running ? heard : clock.tick;
     const difference = target - clock.shown;
     const far = Math.abs(difference) > 960;
@@ -164,7 +164,7 @@ function drawFrame(now: number) {
         // The controls have changed their height. Without them, while playing, the heading only changes if it has to.
         const room = roomAtFirst(timeline);
         if (room !== headingPlace.room && (!isShownPlaying() || (!headingPlace.isBeside && room < headingPlace.height))) fitHeading(timeline);
-        if (state.layout === 'ribbon') drawRibbon(timeline, tick);
+        if (state.layout === 'ribbon') drawRibbon(timeline, tick, now - lastFrame);
         else drawLines(timeline, tick, now - lastFrame);
         progress.style.transform = `scaleX(${Math.min(1, tick / timeline.endTick)})`;
     }
@@ -219,7 +219,7 @@ const isShownPlaying = () => document.body.classList.contains('playing');
 /** The height above the controls. */
 const freeHeight = () => (controls.offsetHeight ? controls.offsetTop - stage.offsetTop : stage.clientHeight);
 
-function drawRibbon(timeline: Timeline, tick: number) {
+function drawRibbon(timeline: Timeline, tick: number, passed: number) {
     const line = timeline.lines[0];
     if (!line) return;
     const width = stage.clientWidth;
@@ -227,7 +227,7 @@ function drawRibbon(timeline: Timeline, tick: number) {
     const top = aboveFirst(freeHeight() - line.height) - line.top;
     const offset = width * MARKER - timeline.smoothX(tick, state.barTicks / 2);
     scoreEl.style.transform = `translate3d(${offset}px, ${top}px, 0)`;
-    placeMarker(timeline, tick, offset, () => top);
+    placeMarker(timeline, tick, passed, offset, () => top);
     const { height, x, isBeside } = headingPlace;
     placeHeading(offset + x, top + line.top + (isBeside ? (line.height - height) / 2 : -height));
     // Hide what is far off screen: very wide drawings are slow on phones.
@@ -275,6 +275,8 @@ function drawLines(timeline: Timeline, tick: number, passed: number) {
         const room = slot - timeline.lines[line].height;
         return (top === null ? slotOf(line, slots) : line - top) * slot + (line ? Math.max(0, room / 2) : aboveFirst(room));
     };
+    /** How far the drawing of a line is moved. */
+    const shiftOf = (line: number) => topOf(line) - timeline.lines[line].top;
     const bottom = topOf(position.line) + timeline.lines[position.line].height;
     const isCovered = bottom > freeHeight() && !isShownPlaying();
     if (top === null && isCovered) state.firstLine = position.line;
@@ -288,24 +290,23 @@ function drawLines(timeline: Timeline, tick: number, passed: number) {
         setStyle(tile.el, 'display', visible ? '' : 'none');
         if (!visible) continue;
         // Use a transform: alphaTab owns "top", and we read it again after redraws.
-        const shift = topOf(tile.line) - timeline.lines[tile.line].top;
-        setStyle(tile.el, 'transform', `translateY(${shift}px)`);
+        setStyle(tile.el, 'transform', `translateY(${shiftOf(tile.line)}px)`);
         setStyle(tile.el, 'opacity', tile.line === position.line ? '1' : '0.6');
     }
-    placeMarker(timeline, tick, 0, line => topOf(line) - timeline.lines[line].top);
+    placeMarker(timeline, tick, passed, 0, shiftOf);
 }
 
 /** For the chosen marker. Made when it is first needed, and again after each drawing of the score. */
 let lights: Lights | null = null;
-let landings: { tempo: number; speeds: Speed[]; all: Landing[] } | null = null;
+let landings: { tempo: number; speeds: Speed[]; all: Point[] } | null = null;
 /** How much the ball bounces. While nothing plays, it rests on its note. */
 let bounce = 0;
 
 /** "x" and "yOf" say how far the drawing of a line is moved. */
-function placeMarker(timeline: Timeline, tick: number, x: number, yOf: (line: number) => number) {
+function placeMarker(timeline: Timeline, tick: number, passed: number, x: number, yOf: (line: number) => number) {
     const { marker } = opened.score.look;
-    cursor.hidden = marker !== 'line';
-    ball.hidden = marker !== 'ball';
+    if (cursor.hidden !== (marker !== 'line')) cursor.hidden = !cursor.hidden;
+    if (ball.hidden !== (marker !== 'ball')) ball.hidden = !ball.hidden;
     if (marker === 'notes') (lights ??= new Lights(scoreEl, momentsOf(api.score!))).show(tick);
     else lights?.clear();
     if (marker === 'line') {
@@ -313,23 +314,24 @@ function placeMarker(timeline: Timeline, tick: number, x: number, yOf: (line: nu
         const line = timeline.lines[at.line];
         placeCursor(x + at.x, yOf(at.line) + line.top, line.height);
     }
-    if (marker === 'ball') placeBall(timeline, tick, x, yOf);
+    if (marker === 'ball') placeBall(timeline, tick, passed, x, yOf);
 }
 
-function placeBall(timeline: Timeline, tick: number, x: number, yOf: (line: number) => number) {
+function placeBall(timeline: Timeline, tick: number, passed: number, x: number, yOf: (line: number) => number) {
     if (landings?.tempo !== tempo()) {
-        const speeds = speedsOf(api.score!, tempo() / state.baseTempo);
+        const speeds = speedsOf(api.score!, tempo());
         landings = { tempo: tempo(), speeds, all: landingsOf(timeline, pulsesOf(api.score!.masterBars), speeds) };
     }
     const at = ballAt(landings.all, tick, timeline, landings.speeds);
     if (!at) return;
-    const isMoving = clock.running || !!state.listener;
-    bounce += ((isMoving ? 1 : 0) - bounce) * 0.2;
+    const wanted = clock.running || state.listener ? 1 : 0;
+    // Within about a tenth of a second.
+    bounce = Math.abs(wanted - bounce) < 0.001 ? wanted : wanted + (bounce - wanted) * 0.8 ** (passed / 17);
     const height = bounce * hopHeight(at.time) * 4 * at.share * (1 - at.share);
-    ball.style.transform = `translate3d(${x + at.x}px, ${yOf(at.line) + at.y - 1 - height}px, 0)`;
+    setStyle(ball, 'transform', `translate3d(${x + at.x}px, ${yOf(at.line) + at.y - 1 - height}px, 0)`);
     // Pressed flat for a moment at both ends of a hop.
     const flat = bounce * Math.max(0, 1 - Math.min(at.share, 1 - at.share) * 8) * 0.35;
-    (ball.firstElementChild as HTMLElement).style.transform = `scale(${1 + flat * 0.7}, ${1 - flat})`;
+    setStyle(ball.firstElementChild as HTMLElement, 'transform', `scale(${1 + flat * 0.7}, ${1 - flat})`);
 }
 
 function placeCursor(x: number, y: number, height: number) {
@@ -691,7 +693,7 @@ function follow() {
     const onHeard = ({ tick, ticksPerSecond, certainty }: Heard) => {
         if (state.moved) return;
         if (practice && endRound(tick)) return;
-        Object.assign(clock, { tick, at: performance.now(), perMs: ticksPerSecond / 1000, running: true });
+        Object.assign(clock, { tick, at: performance.now(), perMs: ticksPerSecond / 1000, running: true, from: -Infinity, delay: 0 });
         // Chords may begin only after an upbeat, where the marker waits.
         begun ||= ticksPerSecond > 0 && tick > from + 60;
         showStatus(practice ? 'Waiting for you' : begun ? 'Listening' : state.strumming ? 'Start strumming, best without singing' : 'Listening: start playing', certainty < 0.3);
