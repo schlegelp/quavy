@@ -160,7 +160,7 @@ function putAt(tick: number) {
 let lastFrame = 0;
 /** What the finger came down on while the controls were still gliding. */
 let touched: HTMLElement | null = null;
-/** That button has done its work, so a click of the same finger means nothing. */
+/** The button under the finger has done its work, after a glide or a long press, so a click of the same finger means nothing. */
 let isAnswered = false;
 let api: alphaTab.AlphaTabApi;
 /** Where to begin once the player has loaded the notes, or null if it has. */
@@ -186,7 +186,7 @@ function drawFrame(now: number) {
     drag.step(now - lastFrame);
     pull.step(now - lastFrame);
     takeReports(now);
-    setStyle(notice, 'bottom', `${document.body.clientHeight - stage.offsetTop - freeHeight() + 8}px`);
+    setStyle(notice, 'transform', `translateY(calc(-100% + ${stage.offsetTop + freeHeight() - 8}px))`);
     const timeline = state.timeline;
     if (timeline) {
         const tick = currentTick(now);
@@ -369,7 +369,7 @@ function placeCursor(x: number, y: number, height: number) {
     setStyle(cursor, 'height', `${height}px`);
 }
 
-function setStyle(el: HTMLElement, name: 'display' | 'transform' | 'opacity' | 'height' | 'bottom', value: string) {
+function setStyle(el: HTMLElement, name: 'display' | 'transform' | 'opacity' | 'height', value: string) {
     if (el.style[name] !== value) el.style[name] = value;
 }
 
@@ -1070,9 +1070,9 @@ followButton.addEventListener('pointerdown', e => {
         if (!pull.isTap()) return;
         // Letting go must not start it.
         isAnswered = true;
-        const waits = !state.settings.waits;
-        $('waits').querySelector<HTMLElement>(`[data-value=${waits ? 'wait' : 'follow'}]`)!.click();
-        showStatus(waits ? 'Now it waits for the right notes' : 'Now it moves along as you play', false, 3);
+        // The one of the two that is not chosen.
+        $('waits').querySelector<HTMLElement>('[aria-checked=false]')!.click();
+        showStatus(state.settings.waits ? 'Now it waits for the right notes' : 'Now it moves along as you play', false, 3);
     }, LONG);
 });
 for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) followButton.addEventListener(type, () => clearTimeout(pressTimer));
@@ -1131,10 +1131,10 @@ function beginPull(): Track | null {
     const onMove = (height: number) => {
         // The rest is still below the screen.
         controls.style.bottom = `${height - full}px`;
-        options.style.opacity = String(Math.max(0, Math.min(1, (height - low) / FADE)));
+        options.style.opacity = String((height - low) / FADE);
         const shown = Math.min(1, (height - notch) / FADE);
         controls.style.setProperty('--shown', String(shown));
-        controls.style.clipPath = shown < 1 ? `inset(0 calc((50% - 44px) * ${1 - shown}) round 12px 12px 0 0)` : '';
+        controls.style.clipPath = shown < 1 ? `inset(0 calc((50% - var(--half)) * ${1 - shown}) round 12px 12px 0 0)` : '';
     };
     const from = wasFolded ? notch : wasOpen ? full : low;
     onMove(from);

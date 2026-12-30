@@ -45,7 +45,7 @@ body {
 }
 /* At the bottom, above the controls. At the top it would cover the title and the note about alphaTab, which has to stay visible. */
 #notice {
-  position: absolute; z-index: 1; right: calc(8px + env(safe-area-inset-right)); max-width: calc(100% - 16px);
+  position: absolute; z-index: 1; top: 0; right: calc(8px + env(safe-area-inset-right)); max-width: calc(100% - 16px);
   display: flex; align-items: center; gap: 6px; font-size: 13px; pointer-events: none;
 }
 #listening { margin: 0; padding: 4px 10px; border-radius: 14px; background: var(--panel); }
@@ -60,19 +60,20 @@ body {
 #progress div { height: 100%; background: var(--accent); transform-origin: 0 0; transform: scaleX(0); }
 /* The controls of the player */
 #bar {
+  /* Of the width of the notch. */
+  --half: 44px;
   position: absolute; z-index: 3; left: 0; right: 0; bottom: 0;
   padding: 6px calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   display: grid; gap: 4px; background: var(--panel); border-radius: 18px 18px 0 0; box-shadow: 0 -1px 12px rgba(60, 45, 10, .14);
   touch-action: none;
 }
 /* A finger pulls up the settings here, or anywhere else on the controls. Down, it folds the controls away, as does a tap. */
-#bar #grip { position: absolute; z-index: 1; top: 0; left: calc(50% - 44px); width: 88px; min-height: 0; height: 16px; }
-#bar #grip:active { background: none; }
+#bar #grip { position: absolute; z-index: 1; top: 0; left: calc(50% - var(--half)); width: calc(2 * var(--half)); min-height: 0; height: 16px; background: none; }
 #grip::before { content: ''; position: absolute; top: 5px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 2px; background: var(--faint); opacity: .6; }
 /* They fade while a finger folds them away. */
 #bar > :not(#grip, #options) { opacity: var(--shown, 1); }
 /* Folded away, only a notch is left, above the line that shows the progress. */
-.folded #bar { display: block; left: calc(50% - 44px); right: auto; bottom: calc(3px + env(safe-area-inset-bottom)); width: 88px; height: 22px; padding: 0; border-radius: 12px 12px 0 0; }
+.folded #bar { left: calc(50% - var(--half)); right: auto; bottom: calc(3px + env(safe-area-inset-bottom)); width: calc(2 * var(--half)); height: 22px; padding: 0; border-radius: 12px 12px 0 0; }
 .folded #bar > :not(#grip) { display: none; }
 .folded #bar #grip { left: 0; height: 100%; }
 .folded #grip::before { top: 9px; opacity: 1; }
@@ -144,7 +145,7 @@ body {
 #chords .ends { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 #bar #chords .ends button { background: var(--card); }
 #bar #chords #chord-done { background: var(--fill); color: var(--onFill); }
-.chording :is(.transport, .actions), .chording #grip { display: none; }
+.chording :is(.transport, .actions, #grip) { display: none; }
 body.playing #bar { display: none; }
 /* Before an arrangement is kept: only what is needed to listen to it. */
 .preview :is(#close, #favourite, #follow, #loop, #correct), .preview .option:not(#strings-option, #play-option), .preview:not(.strummed) #play-option, .preview .chips label:not(#melody-option) { display: none; }
