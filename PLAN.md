@@ -586,7 +586,7 @@ Not decided yet, apart from the score previews, which are built. The speed train
 **Beauty**
 
 - **Score previews:** built on 30 December 2026. Cards under "Recently played" show how a piece begins: the melody for piano, tablature for guitar and ukulele, and the first chords of a piece to strum. The drawing is our own ([thumbnail.ts](score-view/src/thumbnail.ts)), because alphaTab's needs its note next to it. The normal list has none, where they would be too small and too busy.
-- **Notes light up** as they sound, or a **ball** bounces from note to note: both built on 30 December 2026 as a choice in the player ("Marker": line, notes or ball, for all pieces). The ball lands on each beat, and on notes in between if a hop takes at least an eighth of a second. It arrives a little early, because it seemed to be late in fast music.
+- **Notes light up** as they sound, or a **ball** bounces from note to note: both built on 30 December 2026 as a choice in the player ("Marker": line, notes or ball, for all pieces). The ball lands on each beat, and on notes in between if a hop takes at least an eighth of a second. All markers wait for the delay of the phone's sound, which the browser reports. alphaTab leaves it out, so that they were ahead of what one hears, above all with wireless headphones.
 - **A quiet ending:** after the last bar, how long the user has played, and "Again" or "Next piece".
 - **Practice calendar:** the days with music, kept on the phone, without streaks or reminders.
 

@@ -121,8 +121,8 @@ export function landingsOf(timeline: Timeline, pulses: number[], speeds: Speed[]
     return landings;
 }
 
-/** The ball is a little early, in milliseconds, and waits on the note until it sounds. Otherwise it would always seem to be late. */
-const EARLY = 45;
+/** How long the ball stays on a note, in milliseconds: hardly before it sounds, and then for a moment. */
+const REST = { before: 12, after: 45 };
 
 /** Where the ball is on the way from one landing to the next. "share" is how much of the hop is over, and "time" how long it takes, in milliseconds. */
 export function ballAt(landings: Landing[], tick: number, timeline: Timeline, speeds: Speed[]): { x: number; y: number; line: number; share: number; time: number } | null {
@@ -132,13 +132,16 @@ export function ballAt(landings: Landing[], tick: number, timeline: Timeline, sp
     const to = landings[i + 1];
     const perMs = speedAt(speeds, from.tick);
     const whole = ((to?.tick ?? timeline.endTick) - from.tick) / perMs;
-    const time = Math.max(whole - EARLY, whole * 0.7);
-    const share = time > 0 ? Math.max(0, Math.min(1, (tick - from.tick) / perMs / time)) : 0;
+    // Not too long for a short hop.
+    const part = Math.min(1, (whole * 0.35) / (REST.before + REST.after));
+    const time = whole - (REST.before + REST.after) * part;
+    const share = time > 0 ? Math.max(0, Math.min(1, ((tick - from.tick) / perMs - REST.after * part) / time)) : 0;
     // It leaves the line at its end, and comes down on the next one.
     const isSame = !!to && to.line === from.line;
-    const toX = isSame ? to.x : timeline.lines[from.line].right;
+    // Notes that it leaves out are not evenly spaced on the paper, and it passes each at its time.
+    const { x } = share < 1 || !to ? timeline.at(from.tick + share * whole * perMs) : { x: isSame ? to.x : timeline.lines[from.line].right };
     const toY = isSame ? to.y : from.y;
-    return { x: from.x + (toX - from.x) * share, y: from.y + (toY - from.y) * share, line: from.line, share, time };
+    return { x, y: from.y + (toY - from.y) * share, line: from.line, share, time };
 }
 
 /** How high a hop is, in pixels. As with a real ball, a short one is low. */

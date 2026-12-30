@@ -125,3 +125,13 @@ function forceOf(dynamics: alphaTab.model.DynamicValue): number {
     // Such as sf, which is about as loud.
     return FORTE;
 }
+
+/** Some phones report nonsense while they change to other headphones. */
+const LONGEST_DELAY = 600;
+
+/** How long the sound takes from the player to the ear, in milliseconds. alphaTab does not count this, and with wireless headphones it can be a quarter of a second. */
+export function delayOf({ player }: alphaTab.AlphaTabApi): number {
+    const context = (player?.output as unknown as { context?: AudioContext | null } | undefined)?.context;
+    const seconds = context?.outputLatency || context?.baseLatency || 0;
+    return Math.max(0, Math.min(LONGEST_DELAY, seconds * 1000));
+}

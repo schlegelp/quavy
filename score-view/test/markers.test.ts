@@ -67,12 +67,12 @@ describe('the ball', () => {
         const speeds = [speed(60)];
         const landings = landingsOf(timeline, quarters, speeds);
         const at = (tick: number) => ballAt(landings, tick, timeline, speeds)!;
-        expect(at(480 * 0.955)).toMatchObject({ y: 20, line: 0, time: 955 });
-        expect(at(480 * 0.955).x).toBeCloseTo(48);
-        // On the note a little before it sounds.
-        expect(at(950)).toMatchObject({ x: 96, share: 1 });
+        // On the note when it sounds, and for a moment after it.
+        for (const tick of [0, 40]) expect(at(tick)).toMatchObject({ x: 0, y: 20, line: 0, share: 0 });
+        expect(at(500).x).toBeCloseTo(48, -1);
+        expect(at(955)).toMatchObject({ x: 96, share: 1 });
         expect(at(960)).toMatchObject({ x: 96, share: 0 });
-        expect(at(1910)).toMatchObject({ x: 400, line: 0, share: 1 });
+        expect(at(1915)).toMatchObject({ x: 400, line: 0, share: 1 });
         expect(at(1920)).toMatchObject({ x: 0, y: 120, line: 1, share: 0 });
         expect(ballAt([], 0, timeline, speeds)).toBeNull();
     });

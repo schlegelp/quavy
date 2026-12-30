@@ -13,7 +13,7 @@ import { $, audioSession, closest, send, sendFailure } from './page';
 import { type Arrangement, defaultSettings, type Eased, type Hand, hasStrings, type Instrument, type LookState, type Marker, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { hasStrumming } from './musicxml';
 import { timeOf } from './signs';
-import { makeSounds, volumeFor } from './sounds';
+import { delayOf, makeSounds, volumeFor } from './sounds';
 import { loadFor, setInstrument, setStringSound } from './strings';
 import { openStrummed, strumAgain } from './strum';
 import { ballAt, hopHeight, type Landing, landingsOf, Lights, momentsOf, pulsesOf, type Speed, speedsOf } from './markers';
@@ -99,19 +99,22 @@ settings.core.includeNoteBounds = true;
 
 // The player reports its position only a few times per second. In between we
 // work it out from the tempo, and we ease out small differences.
-const clock = { tick: 0, at: 0, perMs: 0, running: false, shown: 0 };
+// "from" is where the sound last started, and "delay" how many milliseconds it takes from the player to the ear.
+const clock = { tick: 0, at: 0, perMs: 0, running: false, shown: 0, from: 0, delay: 0 };
 
 function currentTick(now: number): number {
     const following = !!state.listener;
     // While following, results come about 30 times per second. Without them, wait.
     const since = following ? Math.min(300, now - clock.at) : now - clock.at;
-    const target = clock.running ? clock.tick + since * clock.perMs : clock.tick;
+    const heard = clock.tick + (since - (following ? 0 : clock.delay)) * clock.perMs;
+    const isSilent = clock.running && !following && heard <= clock.from;
+    const target = isSilent ? clock.from : clock.running ? heard : clock.tick;
     const difference = target - clock.shown;
     const far = Math.abs(difference) > 960;
     // The player went to another place, or on to the next notes to wait for: glide there, so that the eye can follow.
     if (following && (far || difference < -240 || state.listener!.waits)) clock.shown += difference * Math.min(1, (now - lastFrame) / 120);
     // Large differences are real jumps (restart, new piece); small ones are drift.
-    else if (far || !clock.running) clock.shown = target;
+    else if (far || !clock.running || isSilent) clock.shown = target;
     else {
         const step = Math.min(50, now - lastFrame) * clock.perMs;
         clock.shown += Math.max(0, step + (difference - step) * 0.1);
@@ -922,9 +925,13 @@ api.midiLoaded.on(() => {
 api.playerPositionChanged.on(e => {
     // Stopping the old score is reported late, when the new one already has its place.
     if (state.listener || state.moved || startAt !== null) return;
+    // It begins, or goes back to the start of a loop.
+    if (!clock.running) clock.from = Math.min(clock.tick, e.currentTick);
+    else if (e.currentTick < clock.tick) clock.from = e.currentTick;
     clock.tick = e.currentTick;
     clock.at = performance.now();
     clock.perMs = (e.modifiedTempo * 960) / 60000;
+    clock.delay = delayOf(api);
     showPlace(barAt(e.currentTick));
     // During the count-in the player runs but the position stands still, so the
     // clock starts on the first position after it.
