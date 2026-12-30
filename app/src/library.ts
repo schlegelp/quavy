@@ -4,7 +4,7 @@
  * been read. All details are kept in memory, which is fast enough for a
  * personal library, so there is no database to keep in step with the folders.
  */
-import { type Instrument, type PlaySettings } from '@quavy/score-view/messages';
+import { type Instrument, type PlaySettings, THUMBNAIL } from '@quavy/score-view/messages';
 import { checkPages, readHeader, readInstrument, readMusicXml, writeMxl } from '@quavy/score-view/musicxml';
 import type { Photo, Reading } from '../modules/quavy-engine';
 import type { Names } from './heading';
@@ -49,8 +49,13 @@ export interface Details {
     };
     /** For a scan that was made again with other photos: the piece that it takes the place of once it has been read. See keep(). */
     replaces?: string;
-    /** How the piece begins, as a small picture for its card: a data URL, see THUMBNAIL. Empty if there is nothing to draw, and missing until it has been drawn. */
-    thumbnail?: string;
+    /** How the piece begins, as a small picture for its card. Missing until it has been drawn. */
+    thumbnail?: {
+        /** A data URL, or empty if there are no notes. */
+        picture: string;
+        /** From THUMBNAIL. */
+        drawing: number;
+    };
     /** True once the user has corrected the score. The first version is then kept next to it. */
     corrected?: boolean;
 }
@@ -103,7 +108,7 @@ function writeScore(id: string, mxl: Uint8Array) {
 }
 
 /** Not with changePiece(), because the user has not done anything with this piece. */
-function setThumbnail(id: string, thumbnail: string | undefined) {
+function setThumbnail(id: string, thumbnail: Details['thumbnail']) {
     const piece = findPiece(id)!;
     changeUntilClosed(id, { thumbnail });
     save({ ...piece, thumbnail });
@@ -123,6 +128,7 @@ async function readPiece(id: string): Promise<Piece | null> {
         const data = await storage.read(`${folder(id)}/details.json`);
         // Before there were collections, pieces had tags.
         const { tags = [], ...details } = data ? JSON.parse(text(data)) : {};
+        if (details.thumbnail?.drawing !== THUMBNAIL.drawing) delete details.thumbnail;
         if (typeof details.title === 'string') return { composer: '', instrument: 'piano', collections: tags, added: '', ...details, id };
     } catch {
         // Fall through: the score itself still has the title and composer.
@@ -322,9 +328,9 @@ export const saveScore = (id: string, xml: string) =>
     });
 
 /** Keeps the picture of a piece, unless its score has changed since this version. Pieces that are no longer among the recently played ones lose theirs, to save space. */
-export function saveThumbnail(id: string, version: number, thumbnail: string) {
+export function saveThumbnail(id: string, version: number, picture: string) {
     if (!findPiece(id) || versionOf(id) !== version) return;
-    setThumbnail(id, thumbnail);
+    setThumbnail(id, { picture, drawing: THUMBNAIL.drawing });
     const recent = recentlyPlayed(allPieces());
     for (const piece of allPieces()) if (piece.thumbnail !== undefined && !recent.includes(piece)) setThumbnail(piece.id, undefined);
 }

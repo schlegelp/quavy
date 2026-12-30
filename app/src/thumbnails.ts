@@ -46,11 +46,13 @@ export function createDrawing() {
             if (asked?.id !== id) return;
             const { version } = asked;
             asked = null;
-            try {
-                saveThumbnail(id, version, picture);
-            } catch {
-                failed.add(id);
-            }
+            if (picture === null) failed.add(id);
+            else
+                try {
+                    saveThumbnail(id, version, picture);
+                } catch {
+                    failed.add(id);
+                }
             later();
         },
         /** After a change of the score. */

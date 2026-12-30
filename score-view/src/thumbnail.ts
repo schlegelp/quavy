@@ -20,7 +20,7 @@ import { textOf } from './xml';
 export interface Sketch {
     /** Signs of the music font, by their code. "size" is 1 for those on a staff. */
     signs: { x: number; y: number; code: number; size?: number }[];
-    /** Stems, bar lines and so on. The faint ones lie behind everything else. */
+    /** Stems, bar lines and so on. In the order in which they are drawn. */
     lines: { x: number; y: number; toX: number; toY: number; width: number; isFaint?: boolean }[];
     /** Beams, by their upper edge. */
     beams: { x: number; y: number; toX: number; toY: number }[];
@@ -341,7 +341,7 @@ export async function drawThumbnail(source: string, instrument: Instrument): Pro
     const context = canvas.getContext('2d')!;
     context.scale(scale, scale);
     context.translate(0, above / space);
-    for (const { x, y, toX, toY, width, isFaint } of [...drawing.lines].sort((a, b) => Number(!!b.isFaint) - Number(!!a.isFaint))) {
+    for (const { x, y, toX, toY, width, isFaint } of drawing.lines) {
         context.globalAlpha = isFaint ? 0.3 : 1;
         context.lineWidth = width;
         context.beginPath();
@@ -370,7 +370,6 @@ export async function drawThumbnail(source: string, instrument: Instrument): Pro
         else context.fill();
     }
     context.textAlign = 'center';
-    context.textBaseline = 'alphabetic';
     for (const { x, y, text, size, hidesLine } of drawing.texts) {
         context.font = `600 ${size}px system-ui, sans-serif`;
         const { width } = context.measureText(text);

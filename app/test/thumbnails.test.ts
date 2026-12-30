@@ -36,7 +36,7 @@ function open(onAsk = () => Promise.resolve()) {
     });
     return { drawing, asked };
 }
-const picture = (id: string) => library.findPiece(id)?.thumbnail;
+const picture = (id: string) => library.findPiece(id)?.thumbnail?.picture;
 
 it('draws what was played last, one after the other, and each only once', async () => {
     const [a, b, never] = [add('A', '2026-01-01T00:00:00.000Z'), add('B', '2026-01-02T00:00:00.000Z'), add('C')];
@@ -79,6 +79,36 @@ it('does not keep a picture if the score has changed meanwhile', async () => {
     await vi.advanceTimersByTimeAsync(1600);
     expect(picture(a)).toBeUndefined();
     drawing.stop();
+});
+it('has a picture drawn again if the drawing has changed, or did not work', async () => {
+    const a = add('A', '2026-01-01T00:00:00.000Z');
+    const drawing = thumbnails.createDrawing();
+    drawing.start(message => message.type === 'thumbnail' && drawing.receive({ type: 'thumbnail', id: a, picture: null }));
+    await wait();
+    drawing.stop();
+    expect(picture(a)).toBeUndefined();
+    open();
+    await wait();
+    expect(picture(a)).toBe('A');
+    const { storage } = await import('../src/storage');
+    const details = JSON.parse(storage.readTextNow(`library/${a}/details.json`)!);
+    storage.write(`library/${a}/details.json`, JSON.stringify({ ...details, thumbnail: { picture: 'old', drawing: 0 } }));
+    vi.resetModules();
+    library = await import('../src/library');
+    await library.loadLibrary();
+    expect(library.findPiece(a)).toMatchObject({ title: 'A' });
+    expect(picture(a)).toBeUndefined();
+});
+it('keeps pictures only of what was played recently', async () => {
+    const ids = Array.from({ length: 11 }, (_, i) => add(`P${i}`, `2026-01-${10 + i}T00:00:00.000Z`));
+    library.changePiece(ids[0], { lastOpened: '2026-02-01T00:00:00.000Z' });
+    open();
+    await wait();
+    expect(picture(ids[0])).toBe('P0');
+    library.changePiece(ids[0], { lastOpened: '2026-01-01T00:00:00.000Z' });
+    await wait();
+    expect(picture(ids[10])).toBe('P10');
+    expect(picture(ids[0])).toBeUndefined();
 });
 it('stops when the score view closes', async () => {
     add('A', '2026-01-01T00:00:00.000Z');

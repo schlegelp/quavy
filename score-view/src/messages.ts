@@ -117,8 +117,8 @@ export interface Eased {
     bars: number;
 }
 
-/** The size of the small pictures for the library. "above" is how far a staff is from the top, and "space" how far its lines are apart. */
-export const THUMBNAIL = { width: 154, height: 52, above: 16, space: 5 };
+/** The size of the small pictures for the library. "above" is how far a staff is from the top, and "space" how far its lines are apart. Raise "drawing" after a change of how they look, so that the app has them drawn again. */
+export const THUMBNAIL = { drawing: 1, width: 154, height: 52, above: 16, space: 5 };
 
 /** What the user has chosen, and what this means now. */
 export interface LookState {
@@ -161,8 +161,8 @@ export type FromView =
     | ({ type: 'arranged'; asked: { version: Version; semitones: number | null } } & Arrangement)
     /** The answer to "ease". */
     | ({ type: 'eased'; asked: Easing } & Eased)
-    /** The answer to "thumbnail": a data URL, in black on nothing. Empty if it could not be drawn. */
-    | { type: 'thumbnail'; id: string; picture: string }
+    /** The answer to "thumbnail": a data URL, in black on nothing. Empty if there are no notes, and null if it did not work. */
+    | { type: 'thumbnail'; id: string; picture: string | null }
     /** Why a piece could not be arranged or made easier. */
     | { type: 'failed'; problem: string }
     /** The user opened or closed the buttons for changing chords, which need a lot of room. */

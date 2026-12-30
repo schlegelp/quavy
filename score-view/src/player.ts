@@ -158,6 +158,8 @@ function drawFrame(now: number) {
     const timeline = state.timeline;
     if (timeline) {
         const tick = currentTick(now);
+        // The controls have changed their height. While playing there are none, and the heading stays as it is.
+        if (!isShownPlaying() && roomAtFirst(timeline) !== headingPlace.room) fitHeading(timeline);
         if (state.layout === 'ribbon') drawRibbon(timeline, tick);
         else drawLines(timeline, tick, now - lastFrame);
         progress.style.transform = `scaleX(${Math.min(1, tick / timeline.endTick)})`;
@@ -165,37 +167,38 @@ function drawFrame(now: number) {
     lastFrame = now;
 }
 
-/** Where the heading goes, see fitHeading(). "above" is the room it needs above the first line. If it is left of that line instead, "left" is how far. */
-let headingPlace = { height: 0, above: 0, left: null as number | null };
+/** Where the heading goes, see fitHeading(). It is above the first line, or left of it if "left" says how far. "room" is what it was fitted to. */
+let headingPlace = { height: 0, left: null as number | null, room: 0 };
 /** Narrower than this, a title would break into too many lines. */
 const LEAST_BESIDE = 120;
 
 /** How far the first line is from the top of its place, given the room above and below it. A heading above it needs some of that. */
-const aboveFirst = (room: number) => Math.max(0, room / 2, Math.min(room, headingPlace.above));
+const aboveFirst = (room: number) => Math.max(0, room / 2, Math.min(room, headingPlace.left === null ? headingPlace.height : 0));
+
+/** The height that is left over next to the first line. */
+const roomAtFirst = ({ lines: [first] }: Timeline) => (state.layout === 'ribbon' ? freeHeight() : slotsNow().slot) - (first?.height ?? 0);
 
 /** Chooses the place and the size of the heading, or hides it if there is no room at all. Measuring it for every frame would be slow. */
 function fitHeading(timeline: Timeline) {
     const [first] = timeline.lines;
-    const isRibbon = state.layout === 'ribbon';
+    const room = roomAtFirst(timeline);
     heading.className = state.layout;
     heading.style.width = '';
     setStyle(heading, 'display', '');
     heading.hidden = !first || !heading.textContent!.trim();
-    headingPlace = { height: 0, above: 0, left: null };
+    headingPlace = { height: 0, left: null, room };
     if (heading.hidden) return;
     const start = stage.clientWidth * MARKER - timeline.smoothX(0, state.barTicks / 2);
     // On its side, a phone has room left of the first line, but hardly any above.
-    if (isRibbon && start + first.left >= LEAST_BESIDE) {
+    if (state.layout === 'ribbon' && start + first.left >= LEAST_BESIDE) {
         heading.classList.add('beside');
         heading.style.width = `${start + first.left}px`;
-        headingPlace = { height: heading.offsetHeight, above: 0, left: start };
+        headingPlace = { height: heading.offsetHeight, left: start, room };
         return;
     }
-    const room = (isRibbon ? freeHeight() : slotsNow().slot) - first.height;
     if (heading.offsetHeight > room) heading.classList.add('small');
     if (heading.offsetHeight > room) heading.hidden = true;
-    const height = heading.offsetHeight;
-    headingPlace = { height, above: height, left: null };
+    headingPlace.height = heading.offsetHeight;
 }
 
 function placeHeading(x: number, y: number) {
@@ -358,6 +361,11 @@ function showLook({ chosen, shown }: LookState) {
     showLookChoice(chosen);
 }
 
+/** Waits until nothing moves, for work that would make the score stutter. */
+export async function whenQuiet() {
+    while (isShownPlaying() || state.listener || state.moved || clock.running) await new Promise(done => setTimeout(done, 500));
+}
+
 export function changeLook(look: LookState) {
     // "Auto" often means the same colours as before, and drawing takes a while.
     const isSame = look.shown === opened.score.look.shown;
@@ -439,8 +447,9 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
     showFavourite(favourite);
     showLook(look);
     heading.hidden = true;
-    const { title = '', composer = '' } = what.score;
-    for (const [i, text] of [title, composer].entries()) heading.children[i].textContent = text;
+    const [title, composer] = heading.children;
+    title.textContent = what.score.title ?? '';
+    composer.textContent = what.score.composer ?? '';
     try {
         stopFollowing();
         api.stop();

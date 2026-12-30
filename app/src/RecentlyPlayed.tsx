@@ -28,8 +28,8 @@ export function RecentlyPlayed({ pieces }: { pieces: Piece[] }) {
                     style={({ pressed }) => [styles.card, pressed && styles.pressed]}
                     onPress={() => openPiece(item)}
                 >
-                    {item.thumbnail ? (
-                        <Image source={{ uri: item.thumbnail }} tintColor={colours.text} fadeDuration={0} style={styles.picture} />
+                    {item.thumbnail?.picture ? (
+                        <Image source={{ uri: item.thumbnail.picture }} tintColor={colours.text} fadeDuration={0} style={styles.picture} />
                     ) : (
                         <View style={[styles.picture, styles.staff]}>
                             {[0, 1, 2, 3, 4].map(line => (

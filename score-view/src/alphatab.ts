@@ -12,7 +12,11 @@ let loading: Promise<unknown> | null = null;
 /** Makes the music font available to buttons and drawings. Returns its name. */
 export async function musicFont(): Promise<string> {
     loading ??= new FontFace('Music', `url(${fontUrl()})`).load().then(font => document.fonts.add(font));
-    await loading;
+    await loading.catch(error => {
+        // There may be more memory the next time.
+        loading = null;
+        throw error;
+    });
     return 'Music';
 }
 
