@@ -64,6 +64,8 @@ export interface Piece extends Details {
     id: string;
 }
 
+const instruments: Instrument[] = ['piano', 'guitar', 'ukulele'];
+
 /** Null until the library has been read. */
 const pieces = createStore<Piece[] | null>(null);
 
@@ -97,14 +99,10 @@ const newVersion = (id: string) => versions.set(id, versionOf(id) + 1);
 
 /** Also drops the small picture, which shows the old score. */
 function writeScore(id: string, mxl: Uint8Array) {
-    storage.write(scorePath(id), mxl);
     newVersion(id);
-    if (findPiece(id)?.thumbnail === undefined) return;
-    try {
-        setThumbnail(id, undefined);
-    } catch {
-        // The score is saved, which matters more.
-    }
+    // First, so that the old one cannot stay if the phone is full.
+    if (findPiece(id)?.thumbnail !== undefined) setThumbnail(id, undefined);
+    storage.write(scorePath(id), mxl);
 }
 
 /** Not with changePiece(), because the user has not done anything with this piece. */
@@ -331,7 +329,7 @@ export const saveScore = (id: string, xml: string) =>
 export function saveThumbnail(id: string, version: number, picture: string) {
     if (!findPiece(id) || versionOf(id) !== version) return;
     setThumbnail(id, { picture, drawing: THUMBNAIL.drawing });
-    const recent = recentlyPlayed(allPieces());
+    const recent = piecesWithCards();
     for (const piece of allPieces()) if (piece.thumbnail !== undefined && !recent.includes(piece)) setThumbnail(piece.id, undefined);
 }
 
@@ -384,6 +382,12 @@ export const recentlyPlayed = (all: readonly Piece[]): Piece[] =>
         .filter(p => p.lastOpened)
         .sort((a, b) => compare(b.lastOpened!, a.lastOpened!))
         .slice(0, 10);
+
+/** All that can be on a card under "Recently played", also when the library shows only one instrument. The latest ones come first. */
+export function piecesWithCards(): Piece[] {
+    const all = allPieces();
+    return [...new Set([all, ...instruments.map(i => all.filter(p => p.instrument === i))].flatMap(recentlyPlayed))];
+}
 
 /** A file name that every system accepts. */
 export function fileNameFor(title: string): string {

@@ -167,13 +167,13 @@ function drawFrame(now: number) {
     lastFrame = now;
 }
 
-/** Where the heading goes, see fitHeading(). It is above the first line, or left of it if "left" says how far. "room" is what it was fitted to. */
-let headingPlace = { height: 0, left: null as number | null, room: 0 };
+/** Where the heading goes, see fitHeading(): above the first line or left of it. "x" is its left edge in the ribbon, and "room" what it was fitted to. */
+let headingPlace = { height: 0, x: 0, isBeside: false, room: 0 };
 /** Narrower than this, a title would break into too many lines. */
 const LEAST_BESIDE = 120;
 
 /** How far the first line is from the top of its place, given the room above and below it. A heading above it needs some of that. */
-const aboveFirst = (room: number) => Math.max(0, room / 2, Math.min(room, headingPlace.left === null ? headingPlace.height : 0));
+const aboveFirst = (room: number) => Math.max(0, room / 2, Math.min(room, headingPlace.isBeside ? 0 : headingPlace.height));
 
 /** The height that is left over next to the first line. */
 const roomAtFirst = ({ lines: [first] }: Timeline) => (state.layout === 'ribbon' ? freeHeight() : slotsNow().slot) - (first?.height ?? 0);
@@ -183,18 +183,24 @@ function fitHeading(timeline: Timeline) {
     const [first] = timeline.lines;
     const room = roomAtFirst(timeline);
     heading.className = state.layout;
-    heading.style.width = '';
+    heading.style.width = heading.style.maxWidth = '';
     setStyle(heading, 'display', '');
     heading.hidden = !first || !heading.textContent!.trim();
-    headingPlace = { height: 0, left: null, room };
+    headingPlace = { height: 0, x: 0, isBeside: false, room };
     if (heading.hidden) return;
     const start = stage.clientWidth * MARKER - timeline.smoothX(0, state.barTicks / 2);
     // On its side, a phone has room left of the first line, but hardly any above.
     if (state.layout === 'ribbon' && start + first.left >= LEAST_BESIDE) {
         heading.classList.add('beside');
         heading.style.width = `${start + first.left}px`;
-        headingPlace = { height: heading.offsetHeight, left: start, room };
+        headingPlace = { height: heading.offsetHeight, x: -start, isBeside: true, room };
         return;
+    }
+    if (state.layout === 'ribbon') {
+        // All of it is on the screen at the first bar.
+        const left = Math.max(0, start);
+        headingPlace.x = left - start;
+        heading.style.maxWidth = `${stage.clientWidth - left}px`;
     }
     if (heading.offsetHeight > room) heading.classList.add('small');
     if (heading.offsetHeight > room) heading.hidden = true;
@@ -218,9 +224,8 @@ function drawRibbon(timeline: Timeline, tick: number) {
     const offset = width * MARKER - timeline.smoothX(tick, state.barTicks / 2);
     scoreEl.style.transform = `translate3d(${offset}px, ${top}px, 0)`;
     placeCursor(offset + timeline.at(tick).x, top + line.top, line.height);
-    const { height, left } = headingPlace;
-    if (left === null) placeHeading(offset, top + line.top - height);
-    else placeHeading(offset - left, top + line.top + (line.height - height) / 2);
+    const { height, x, isBeside } = headingPlace;
+    placeHeading(offset + x, top + line.top + (isBeside ? (line.height - height) / 2 : -height));
     // Hide what is far off screen: very wide drawings are slow on phones.
     for (const tile of tiles) {
         const visible = tile.x + offset < width * 2 && tile.x + tile.w + offset > -width;
@@ -361,9 +366,13 @@ function showLook({ chosen, shown }: LookState) {
     showLookChoice(chosen);
 }
 
+let lastTouch = 0;
+/** Nobody who has just touched the screen wants to wait. */
+const CALM = 3000;
+
 /** Waits until nothing moves, for work that would make the score stutter. */
 export async function whenQuiet() {
-    while (isShownPlaying() || state.listener || state.moved || clock.running) await new Promise(done => setTimeout(done, 500));
+    while (isShownPlaying() || state.listener || state.moved || clock.running || performance.now() - lastTouch < CALM) await new Promise(done => setTimeout(done, 500));
 }
 
 export function changeLook(look: LookState) {
@@ -848,6 +857,7 @@ function followFinger(el: HTMLElement, by: typeof drag) {
 followFinger(stage, drag);
 // Any button counts from where the score comes to rest.
 document.addEventListener('pointerdown', e => {
+    lastTouch = performance.now();
     touched = null;
     isAnswered = false;
     if (!stage.contains(e.target as Node)) drag.finish();

@@ -1,6 +1,6 @@
 /** Has the small pictures for "Recently played" drawn. Only a score view can do that, so it happens while one is open anyway. */
 import type { FromView, ToView } from '@quavy/score-view/messages';
-import { allPieces, readScore, recentlyPlayed, saveThumbnail, versionOf } from './library';
+import { piecesWithCards, readScore, saveThumbnail, versionOf } from './library';
 
 /** Opening the piece on the screen comes first. */
 const PAUSE = 1500;
@@ -16,7 +16,7 @@ export function createDrawing() {
 
     async function next() {
         if (!send || asked) return;
-        const piece = recentlyPlayed(allPieces()).find(p => p.thumbnail === undefined && !p.unread && !failed.has(p.id));
+        const piece = piecesWithCards().find(p => p.thumbnail === undefined && !p.unread && !failed.has(p.id));
         if (!piece) return;
         const { id, instrument } = piece;
         const question = { id, version: versionOf(id) };
@@ -38,6 +38,8 @@ export function createDrawing() {
     return {
         /** Also for a view that starts again. */
         start(reply: (message: ToView) => void) {
+            // The page did not survive the last one, which may be too large for this phone.
+            if (asked) failed.add(asked.id);
             asked = null;
             send = reply;
             later();

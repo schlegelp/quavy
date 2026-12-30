@@ -17,8 +17,8 @@ beforeEach(async () => {
 });
 afterEach(() => void vi.useRealTimers());
 
-function add(title: string, lastOpened?: string) {
-    const { id } = library.addScore({ title, composer: '', instrument: 'piano', mxl: writeMxl(xml(title)) });
+function add(title: string, lastOpened?: string, instrument: 'piano' | 'guitar' = 'piano') {
+    const { id } = library.addScore({ title, composer: '', instrument, mxl: writeMxl(xml(title)) });
     if (lastOpened) library.changePiece(id, { lastOpened });
     return id;
 }
@@ -109,6 +109,25 @@ it('keeps pictures only of what was played recently', async () => {
     await wait();
     expect(picture(ids[10])).toBe('P10');
     expect(picture(ids[0])).toBeUndefined();
+});
+it('keeps those of each instrument, for when the library shows only one', async () => {
+    const guitar = add('G', '2026-01-01T00:00:00.000Z', 'guitar');
+    for (let i = 0; i < 10; i++) library.saveThumbnail(add(`P${i}`, '2026-01-02T00:00:00.000Z'), 1, 'P');
+    open();
+    await wait();
+    expect(picture(guitar)).toBe('G');
+});
+it('does not ask again for a piece that made the page crash', async () => {
+    const [a, b] = [add('A', '2026-01-02T00:00:00.000Z'), add('B', '2026-01-01T00:00:00.000Z')];
+    const drawing = thumbnails.createDrawing();
+    const asked: string[] = [];
+    const reply = (message: ToView) => void (message.type === 'thumbnail' && asked.push(message.id));
+    drawing.start(reply);
+    await wait();
+    drawing.start(reply);
+    await wait();
+    expect(asked).toEqual([a, b]);
+    drawing.stop();
 });
 it('stops when the score view closes', async () => {
     add('A', '2026-01-01T00:00:00.000Z');

@@ -35,6 +35,18 @@ describe('the small picture of a piece', () => {
         expect(heads(xml)).toEqual([3, 4]);
         expect(codes(xml)).toContain(0xe07c);
     });
+    it('follows a clef at the end of a bar, or in one without a melody', () => {
+        const change = '<attributes><clef number="1"><sign>F</sign><line>4</line></clef></attributes>';
+        const last = bar(play('G2', 8, 1), whole);
+        for (const bars of [[bar(play('G4', 8, 1) + change, whole), last], [bar(play('G4', 8, 1), whole), bar(change + rest, whole), last]]) {
+            expect(heads(piano(bars))).toEqual([3, 4]);
+            expect(codes(piano(bars)).filter(c => c === 0xe07c)).toHaveLength(1);
+        }
+    });
+    it('also finds notes that begin late', () => {
+        const empty = Array.from({ length: 40 }, () => bar(rest, whole));
+        expect(heads(piano([...empty, bar(play('E4', 8, 1), whole)]))).toEqual([4]);
+    });
     it('shows the melody of a piece to strum', () => {
         const source = piano([bar(play('E5', 4, 1) + play('G5', 4, 1), play('C3 G3', 8, 2))]);
         expect(heads(arrange(source, 'guitar', 'strum', 0).xml)).toHaveLength(2);

@@ -186,15 +186,18 @@ function sketchMelody(source: string, width: number): Sketch | null {
         /** Signs last until the end of the bar. */
         const heard = new Map<number, number>();
         const stemmed: Stemmed[] = [];
+        /** Draws the clef that is in force at some time, if it is a new one. */
+        const changeClef = (at: number) => {
+            const clef = clefs.findLast(c => c.at <= at + SLACK)?.clef;
+            if (!clef || bottomLine(clef) === bottom) return;
+            bottom = bottomLine(clef);
+            signs.push({ x, y: clefY(clef), code: NEW_CLEFS[clefPlace(clef).sign] ?? NEW_CLEFS.G });
+            x += 2.8;
+        };
         for (const event of voice?.events ?? []) {
             if (x > width) break;
             if (event.isGrace || !event.notes.length) continue;
-            const change = clefs.findLast(c => c.at <= event.start + SLACK)?.clef;
-            if (change && bottomLine(change) !== bottom) {
-                bottom = bottomLine(change);
-                signs.push({ x, y: clefY(change), code: NEW_CLEFS[clefPlace(change).sign] ?? NEW_CLEFS.G });
-                x += 2.8;
-            }
+            changeClef(event.start);
             const notes = sounding(event);
             const { kind, dots } = isBarRest(event.notes[0]) ? { kind: 'whole' as const, dots: 0 } : readLength(event);
             if (!notes.length) signs.push({ x, y: kind === 'whole' ? 1 : 2, code: restSign(kind) });
@@ -218,6 +221,8 @@ function sketchMelody(source: string, width: number): Sketch | null {
         }
         addStems(result, stemmed, beat);
         if (x > width) break;
+        // At the end of the bar, for the next one.
+        changeClef(Infinity);
         if (voice) {
             lines.push({ x: x + 0.1, y: 0, toX: x + 0.1, toY: 4, width: 0.16 });
             x += 1.2;
@@ -248,7 +253,6 @@ function fretsIn(bar: Bar): [start: number, frets: Map<number, number>][] {
 }
 
 function sketchTablature(source: string, instrument: StringInstrument, width: number): Sketch | null {
-    // The whole piece, because the best way to play the beginning also depends on what follows.
     const [measures] = parseScore(addStrings(source, instrument)).bars;
     const count = instruments[instrument].tuning.length;
     const { gap, clef, size } = TABS[instrument];
@@ -323,6 +327,25 @@ function sketchChords(source: string, instrument: StringInstrument, width: numbe
 
 /** Null if there are no notes. */
 export function sketch(source: string, instrument: Instrument, width: number): Sketch | null {
+    // Reading a long piece would stop everything else for a moment.
+    const beginning = firstBars(source);
+    return sketchOf(beginning, instrument, width) ?? (beginning === source ? null : sketchOf(source, instrument, width));
+}
+
+/** More than the picture shows, because the best frets at the beginning also depend on what follows. */
+const BARS = 32;
+
+/** The first bars of each part. */
+function firstBars(source: string): string {
+    let count = 0;
+    return source.replace(/<part\s|<measure\b[^>]*?(?:\/>|>[\s\S]*?<\/measure>)/g, found => {
+        if (found.startsWith('<measure')) return count++ < BARS ? found : '';
+        count = 0;
+        return found;
+    });
+}
+
+function sketchOf(source: string, instrument: Instrument, width: number): Sketch | null {
     const forStrings = hasStrings(instrument) ? (sketchChords(source, instrument, width) ?? sketchTablature(source, instrument, width)) : null;
     return forStrings ?? sketchMelody(source, width);
 }
