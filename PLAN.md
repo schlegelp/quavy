@@ -552,6 +552,34 @@ In rough order of priority:
 4. **Lyrics.** Built, see [above](#lyrics-status-on-26-december-2026). Not tested yet with a separate staff for the voice, or with a photo in another language.
 5. **Following other instruments** by microphone. The first version is for piano.
 
+### Ideas from 30 December 2026
+
+Not decided yet, apart from the score previews, which come first. The speed trainer and hearing one hand are good next steps, because the practice coach would build on them.
+
+**Big**
+
+- **Practice coach.** "Wait for me" already hears which notes are played. Quavy could remember the bars where the player hesitates or slips, tint them in the score, and offer to practise the hardest ones: as a loop, or in an easier version. The hard part is telling a real slip from a note that the microphone misheard.
+- **Another key.** Move a song to suit a voice, or a piano piece to a key with fewer sharps and flats.
+- **Fingering for piano,** above all in easier versions. Hard to do well, and a pianist has to judge it.
+- **Setlists:** pieces in the order of a lesson or a performance, one straight after the other.
+- **Pages with tablature only.** See the [draft plan](#pages-with-tablature-only-draft-plan).
+
+**Small conveniences**
+
+- **Speed trainer:** a loop gets a little faster each time, for example from 60% to 100%.
+- **Hear one hand** while playing the other.
+- **Make only chosen bars easier.**
+- **Bookmarks and notes** on a bar.
+- **Pedals** (Bluetooth) that move the score on, or start and pause it.
+- **Open PDFs from other apps** through Android's "Share" menu.
+
+**Beauty**
+
+- **Score previews:** the first notes of a piece on its card under "Recently played". Not in the normal list, where they would be too small and too busy.
+- **Notes light up** as they sound.
+- **A quiet ending:** after the last bar, how long the user has played, and "Again" or "Next piece".
+- **Practice calendar:** the days with music, kept on the phone, without streaks or reminders.
+
 ### What F-Droid would take
 
 F-Droid accepts only open-source components, which rules out Google's document scanner. Our own scanner is a modest job, because OpenCV is already in the engine:
