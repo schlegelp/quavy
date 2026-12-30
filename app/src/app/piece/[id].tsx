@@ -8,6 +8,7 @@ import { usePlaysRepeats } from '../../repeats';
 import { ScoreScreen } from '../../ScoreScreen';
 import { ScoreView } from '../../ScoreView';
 import { chooseLook, useColours, useLook } from '../../theme';
+import { createDrawing } from '../../thumbnails';
 
 export default function Player() {
     const colours = useColours();
@@ -20,6 +21,7 @@ export default function Player() {
     const startAt = useRef(0);
     const look = useLook();
     const playsRepeats = usePlaysRepeats();
+    const [drawing] = useState(createDrawing);
 
     useEffect(() => {
         if (!isFocused) return;
@@ -34,12 +36,16 @@ export default function Player() {
             );
         return () => {
             current = false;
+            drawing.stop();
             setXml(null);
         };
     }, [id, isFocused]);
 
     const onMessage = (message: FromView, reply: (message: ToView) => void) => {
-        if (message.type === 'ready') reply({ type: 'open', xml: xml!, mark: piece?.scan?.mark, settings: piece?.settings ?? defaultSettings, playsRepeats, at: startAt.current, favourite: piece?.favourite, instrument: piece?.instrument ?? 'piano', look });
+        if (message.type === 'ready') {
+            reply({ type: 'open', xml: xml!, mark: piece?.scan?.mark, settings: piece?.settings ?? defaultSettings, playsRepeats, at: startAt.current, favourite: piece?.favourite, instrument: piece?.instrument ?? 'piano', look });
+            drawing.start(reply);
+        } else if (message.type === 'thumbnail') void drawing.receive(message);
         else if (message.type === 'settings') attempt('Could not save the settings', () => changePiece(id, { settings: message.settings }));
         else if (message.type === 'look') {
             if (!attempt('Could not save the look', () => chooseLook(message.look))) reply({ type: 'look', look });
@@ -50,7 +56,7 @@ export default function Player() {
         } else if (message.type === 'changed') {
             // Also for a page that starts again.
             setXml(message.xml);
-            saveScore(id, message.xml).catch(error => tell('Could not save the chords', messageOf(error)));
+            saveScore(id, message.xml).then(drawing.again, error => tell('Could not save the chords', messageOf(error)));
         } else if (message.type === 'correct') {
             startAt.current = message.shown;
             router.push({ pathname: '/correct/[id]', params: { id, bar: String(message.bar) } });

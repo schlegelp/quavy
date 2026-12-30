@@ -151,6 +151,8 @@ export function checkDetails(raw: any): Details | null {
         corrected: raw.corrected === true || undefined,
         // It may name a piece of this phone, which must not be deleted because of a copy.
         replaces: undefined,
+        // It is drawn again when a piece is opened.
+        thumbnail: undefined,
         settings: raw.settings ? checkSettings(raw.settings) : undefined,
         scan: photos ? checkScan(scan, Math.floor(photos)) : undefined,
         unread: photos && unread ? { tries: number(unread.tries, 0, 100) ?? 0, problem: isText(unread.problem) ? unread.problem : undefined } : undefined

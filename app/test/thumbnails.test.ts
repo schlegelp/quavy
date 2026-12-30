@@ -1,0 +1,89 @@
+import type { ToView } from '@quavy/score-view/messages';
+import { writeMxl } from '@quavy/score-view/musicxml';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const xml = (title: string) => `<score-partwise><work><work-title>${title}</work-title></work><part id="P1"><measure number="1"/></part></score-partwise>`;
+let library: typeof import('../src/library');
+let thumbnails: typeof import('../src/thumbnails');
+
+beforeEach(async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    const { storage } = await import('../src/storage.web');
+    vi.doMock('../src/storage', () => ({ storage }));
+    library = await import('../src/library');
+    thumbnails = await import('../src/thumbnails');
+    await library.loadLibrary();
+});
+afterEach(() => void vi.useRealTimers());
+
+function add(title: string, lastOpened?: string) {
+    const { id } = library.addScore({ title, composer: '', instrument: 'piano', mxl: writeMxl(xml(title)) });
+    if (lastOpened) library.changePiece(id, { lastOpened });
+    return id;
+}
+const wait = () => vi.advanceTimersByTimeAsync(2000);
+
+/** A score view that answers with the title. */
+function open(onAsk = () => Promise.resolve()) {
+    const drawing = thumbnails.createDrawing();
+    const asked: string[] = [];
+    drawing.start(async (message: ToView) => {
+        if (message.type !== 'thumbnail') return;
+        asked.push(message.id);
+        await onAsk();
+        await drawing.receive({ type: 'thumbnail', id: message.id, picture: /<work-title>(.*?)</.exec(message.xml)![1] });
+    });
+    return { drawing, asked };
+}
+const picture = (id: string) => library.findPiece(id)?.thumbnail;
+
+it('draws what was played last, one after the other, and each only once', async () => {
+    const [a, b, never] = [add('A', '2026-01-01T00:00:00.000Z'), add('B', '2026-01-02T00:00:00.000Z'), add('C')];
+    const { drawing, asked } = open();
+    await wait();
+    await wait();
+    await wait();
+    expect(asked).toEqual([b, a]);
+    expect([a, b, never].map(picture)).toEqual(['A', 'B', undefined]);
+    drawing.stop();
+    const again = open();
+    await wait();
+    expect(again.asked).toEqual([]);
+});
+it('draws a corrected piece again', async () => {
+    const a = add('A', '2026-01-01T00:00:00.000Z');
+    const { drawing } = open();
+    await wait();
+    await library.saveScore(a, xml('New'));
+    expect(picture(a)).toBeUndefined();
+    drawing.again();
+    await wait();
+    expect(picture(a)).toBe('New');
+    await library.restoreOriginal(a);
+    expect(picture(a)).toBeUndefined();
+});
+it('draws a piece again for another instrument', async () => {
+    const a = add('A', '2026-01-01T00:00:00.000Z');
+    const { drawing } = open();
+    await wait();
+    library.changePiece(a, { instrument: 'piano' });
+    expect(picture(a)).toBe('A');
+    library.changePiece(a, { instrument: 'guitar' });
+    expect(picture(a)).toBeUndefined();
+    drawing.stop();
+});
+it('does not keep a picture if the score has changed meanwhile', async () => {
+    const a = add('A', '2026-01-01T00:00:00.000Z');
+    const { drawing } = open(() => library.saveScore(a, xml('New')));
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(picture(a)).toBeUndefined();
+    drawing.stop();
+});
+it('stops when the score view closes', async () => {
+    add('A', '2026-01-01T00:00:00.000Z');
+    const { drawing, asked } = open();
+    drawing.stop();
+    await wait();
+    expect(asked).toEqual([]);
+});

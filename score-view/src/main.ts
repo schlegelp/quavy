@@ -13,6 +13,10 @@ async function receive(message: ToView) {
         } else if (message?.type === 'ease') {
             document.body.className = 'player preview';
             (await import('./player')).openEased(message);
+        } else if (message?.type === 'thumbnail') {
+            const { drawThumbnail } = await import('./thumbnail');
+            // Without a picture, the card only has empty staff lines.
+            send({ type: 'thumbnail', id: message.id, picture: await drawThumbnail(message.xml, message.instrument).catch(() => '') });
         } else if (message?.type === 'favourite') (await import('./player')).showFavourite(message.favourite);
         else if (message?.type === 'look') {
             if (document.body.classList.contains('player')) (await import('./player')).changeLook(message.look);

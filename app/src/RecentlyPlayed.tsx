@@ -1,4 +1,5 @@
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { THUMBNAIL } from '@quavy/score-view/messages';
+import { FlatList, Image, Pressable, Text, View } from 'react-native';
 import { Icon } from './Icon';
 import { instrumentNames } from './InstrumentField';
 import type { Piece } from './library';
@@ -27,11 +28,15 @@ export function RecentlyPlayed({ pieces }: { pieces: Piece[] }) {
                     style={({ pressed }) => [styles.card, pressed && styles.pressed]}
                     onPress={() => openPiece(item)}
                 >
-                    <View style={styles.staff}>
-                        {[0, 1, 2, 3, 4].map(line => (
-                            <View key={line} style={styles.line} />
-                        ))}
-                    </View>
+                    {item.thumbnail ? (
+                        <Image source={{ uri: item.thumbnail }} tintColor={colours.text} fadeDuration={0} style={styles.picture} />
+                    ) : (
+                        <View style={[styles.picture, styles.staff]}>
+                            {[0, 1, 2, 3, 4].map(line => (
+                                <View key={line} style={styles.line} />
+                            ))}
+                        </View>
+                    )}
                     <View style={styles.words}>
                         <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
                     </View>
@@ -47,12 +52,13 @@ export function RecentlyPlayed({ pieces }: { pieces: Piece[] }) {
 
 const useStyles = makeStyles(colours => ({
     cards: { gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
-    card: { width: 156, height: 118, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colours.line, backgroundColor: colours.card },
+    card: { width: THUMBNAIL.width + 2, height: 142, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: colours.line, backgroundColor: colours.card },
     pressed: { opacity: 0.6 },
-    staff: { gap: 4, marginBottom: 10 },
+    picture: { width: THUMBNAIL.width, height: THUMBNAIL.height },
+    staff: { paddingTop: THUMBNAIL.above, gap: THUMBNAIL.space - 1 },
     line: { height: 1, backgroundColor: colours.line },
-    words: { flex: 1 },
+    words: { flex: 1, paddingHorizontal: 12, paddingTop: 6 },
     title: { fontSize: 15, lineHeight: 19, fontWeight: '600', color: colours.text },
-    below: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    below: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingBottom: 10 },
     composer: { flex: 1, fontSize: 13, color: colours.quiet }
 }));

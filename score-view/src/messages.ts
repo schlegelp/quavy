@@ -117,6 +117,9 @@ export interface Eased {
     bars: number;
 }
 
+/** The size of the small pictures for the library. "above" is how far a staff is from the top, and "space" how far its lines are apart. */
+export const THUMBNAIL = { width: 154, height: 52, above: 16, space: 5 };
+
 /** What the user has chosen, and what this means now. */
 export interface LookState {
     chosen: LookChoice;
@@ -130,6 +133,8 @@ export type ToView =
     | { type: 'arrange'; xml: string; mark?: string; from: Instrument; instrument: StringInstrument; version: Version; semitones: number | null; strumming?: Strumming; settings: PlaySettings; playsRepeats: boolean; look: LookState }
     /** Makes a piano piece easier and shows the result, with fewer controls. */
     | { type: 'ease'; xml: string; mark?: string; easing: Easing; settings: PlaySettings; playsRepeats: boolean; look: LookState }
+    /** Asks for a small picture of how a piece begins, for the library. This can be any piece, and nothing changes on the screen. */
+    | { type: 'thumbnail'; id: string; xml: string; instrument: Instrument }
     /** The answer to a tap on the star: whether the piece is a favourite now. */
     | { type: 'favourite'; favourite: boolean }
     /** Shows one bar at a time next to its photo. "turns" has one entry per photo; see the engine's Photo. */
@@ -156,6 +161,8 @@ export type FromView =
     | ({ type: 'arranged'; asked: { version: Version; semitones: number | null } } & Arrangement)
     /** The answer to "ease". */
     | ({ type: 'eased'; asked: Easing } & Eased)
+    /** The answer to "thumbnail": a data URL, in black on nothing. Empty if it could not be drawn. */
+    | { type: 'thumbnail'; id: string; picture: string }
     /** Why a piece could not be arranged or made easier. */
     | { type: 'failed'; problem: string }
     /** The user opened or closed the buttons for changing chords, which need a lot of room. */
