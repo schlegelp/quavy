@@ -287,7 +287,12 @@ export function keepNotes(event: Event, places: Map<Element, Place>): boolean {
 export const canBeWritten = (...times: number[]) => times.every(t => t % (QUARTER / 8) === 0);
 
 export const kinds = ['whole', 'half', 'quarter', 'eighth', '16th', '32nd', '64th'] as const;
-type Kind = (typeof kinds)[number];
+export type Kind = (typeof kinds)[number];
+
+/** How many flags or beams a note has. */
+export const flagsOf = (kind: Kind) => Math.max(0, kinds.indexOf(kind) - 2);
+/** The code of a rest in the music font, where they follow each other. */
+export const restSign = (kind: Kind) => 0xe4e3 + kinds.indexOf(kind);
 
 export interface Length {
     kind: Kind;
@@ -369,7 +374,7 @@ export function silence(from: number, to: number, parent: Element): Event[] {
 
 /** Joins short notes within each beat, as in most printed music. */
 export function beamAgain(voice: Voice, beat: number) {
-    const flags = (e: Event) => (e.isGrace || !e.notes.length || isRest(e.notes[0]) ? 0 : Math.max(0, kinds.indexOf(readLength(e).kind) - 2));
+    const flags = (e: Event) => (e.isGrace || !e.notes.length || isRest(e.notes[0]) ? 0 : flagsOf(readLength(e).kind));
     const events = voice.events.filter(e => !e.isGrace);
     for (const note of events.flatMap(e => e.notes)) remove(note, 'beam');
     const groups: Event[][] = [];

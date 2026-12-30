@@ -4,16 +4,17 @@
  * to strum. This is our own simple drawing. alphaTab's would need its note next
  * to it, which has no room there.
  */
-import { alterOf, barLength, type Event, hasTie, isBarRest, keyAlter, lineOf, meanPitch, QUARTER, readBar, readLength, sounding, staffOf, type Voice } from './bar';
-import { SLACK } from './check';
-import { hasStrings, type Instrument, type StringInstrument, THUMBNAIL } from './messages';
 import { musicFont } from './alphatab';
+import { alterOf, type Bar, barLength, type Event, flagsOf, hasTie, isBarRest, keyAlter, lineOf, meanPitch, QUARTER, readBar, readLength, restSign, sounding, staffOf, type Voice } from './bar';
+import { SLACK } from './check';
 import { chordName } from './chords';
+import { hasStrings, type Instrument, type StringInstrument, THUMBNAIL } from './messages';
+import { hasStrumming } from './musicxml';
 import { isStrummed, parseScore } from './score';
-import { beamBeatIn, bottomLine, clefIn, clefsIn, clefStaff, fifthsIn, readTime, statesIn } from './signs';
-import { addStrings, instruments } from './strings';
-import { readStrumming, shapeFor } from './strum';
-import { all, textOf } from './xml';
+import { beamBeatIn, bottomLine, clefIn, clefPlace, clefsIn, clefStaff, fifthsIn, readTime, type State, statesIn } from './signs';
+import { addStrings, instruments, readPosition } from './strings';
+import { shapeFor, strummingIn } from './strum';
+import { textOf } from './xml';
 
 /** All places are in spaces between two lines, from the left end of the top line. */
 export interface Sketch {
@@ -46,12 +47,9 @@ const NEW_CLEFS: Record<string, number> = { G: 0xe07a, F: 0xe07c, C: 0xe07b };
 const CLEF_8 = 0xe052;
 const HEADS: Record<string, number> = { whole: 0xe0a2, half: 0xe0a3 };
 const BLACK_HEAD = 0xe0a4;
-const RESTS: Record<string, number> = { whole: 0xe4e3, half: 0xe4e4, quarter: 0xe4e5, eighth: 0xe4e6, '16th': 0xe4e7, '32nd': 0xe4e8, '64th': 0xe4e9 };
 const ACCIDENTALS: Record<number, number> = { [-2]: 0xe264, [-1]: 0xe260, 0: 0xe261, 1: 0xe262, 2: 0xe263 };
 const DOT = 0xe1e7;
 const DIGIT = 0xe080;
-/** How many flags or beams. */
-const FLAGS: Record<string, number> = { eighth: 1, '16th': 2, '32nd': 3, '64th': 4 };
 /** For one, two … flags, with the stem up. Those for a stem down come directly after each. */
 const FLAG = 0xe240;
 
@@ -62,41 +60,47 @@ const FLATS = [4, 7, 3, 6, 2, 5, 1];
 const HEAD_WIDTH = 1.18;
 const STEM = 3.3;
 
-/** Two staves have a melody in the upper one. In a piece to strum, it is in the second part. */
-function melodyOf(source: string) {
-    const { doc, bars: parts } = parseScore(source);
-    const measures = parts.slice(isStrummed(doc.documentElement) ? 1 : 0).find(part => part.some(m => readBar(m).voices.some(v => v.events.some(e => sounding(e).length)))) ?? [];
-    const states = statesIn(measures);
-    const isMelody = (voice: Voice) => voice.events.some(e => sounding(e).length) && staffOf(voice.events.find(e => sounding(e).length)!.notes[0]) === 1;
-    // The upper voice of each bar.
-    const voices = measures.map(m => readBar(m).voices.filter(isMelody).sort((a, b) => meanPitch(b) - meanPitch(a))[0] ?? null);
-    const first = voices.findIndex(v => v);
-    if (first < 0) return null;
-    const bars = voices.slice(first, first + 8).map((voice, i) => ({ voice, clefs: clefsIn(measures[first + i]).filter(c => clefStaff(c.clef) === 1) }));
-    return { state: states[first], bars };
+/** Longer notes get more room: how often a sixteenth has to be doubled. */
+const doublings = (length: number) => Math.max(0, Math.log2(length / (QUARTER / 4)));
+
+interface MelodyBar {
+    /** Null if only others play. */
+    voice: Voice | null;
+    clefs: { at: number; clef: Element }[];
 }
 
-function sketchMelody(source: string, width: number): Sketch | null {
-    const melody = melodyOf(source);
-    if (!melody) return null;
-    const { state, bars } = melody;
-    const result = blank(true);
-    const { signs, lines, beams } = result;
-    addStaff(result, width, 5, 0, 1);
-    const clef = clefIn(state, 1);
-    let bottom = bottomLine(clef);
-    const yOf = (line: number) => (8 - (line - bottom)) / 2;
+/** Two staves have a melody in the upper one. In a piece to strum, it is in the second part. */
+function melodyOf(source: string): { state: State; bars: MelodyBar[] } | null {
+    const { doc, bars: parts } = parseScore(source);
+    const firstNotes = (voice: Voice) => voice.events.find(e => sounding(e).length)?.notes[0];
+    /** The upper voice of a bar. */
+    const upper = (measure: Element) =>
+        readBar(measure)
+            .voices.filter(v => firstNotes(v) && staffOf(firstNotes(v)!) === 1)
+            .sort((a, b) => meanPitch(b) - meanPitch(a))[0] ?? null;
+    const measures = parts.slice(isStrummed(doc.documentElement) ? 1 : 0).find(part => part.some(m => readBar(m).voices.some(firstNotes)));
+    const first = measures?.findIndex(upper) ?? -1;
+    if (!measures || first < 0) return null;
+    return {
+        state: statesIn(measures.slice(0, first + 1))[first],
+        // No picture has room for more.
+        bars: measures.slice(first, first + 8).map(measure => ({ voice: upper(measure), clefs: clefsIn(measure).filter(c => clefStaff(c.clef) === 1) }))
+    };
+}
 
+const clefY = (clef: Element | undefined) => 5 - clefPlace(clef).line;
+
+/** Draws the clef, the key and the time. Returns where they end. */
+function addOpening({ signs }: Sketch, state: State): number {
     let x = 1.2;
-    const signOf = (clef: Element | undefined) => (clef && textOf(clef, 'sign')) || 'G';
-    /** Where a clef stands. */
-    const middleOf = (clef: Element | undefined) => 5 - ((clef && Number(textOf(clef, 'line'))) || { F: 4, C: 3 }[signOf(clef)] || 2);
-    const sign = signOf(clef);
-    signs.push({ x, y: middleOf(clef), code: sign === 'G' && clef && textOf(clef, 'clef-octave-change') === '-1' ? CLEF_8 : (CLEFS[sign] ?? CLEFS.G) });
+    const clef = clefIn(state, 1);
+    const { sign } = clefPlace(clef);
+    signs.push({ x, y: clefY(clef), code: sign === 'G' && clef && textOf(clef, 'clef-octave-change') === '-1' ? CLEF_8 : (CLEFS[sign] ?? CLEFS.G) });
     x += 3.4;
     const fifths = fifthsIn(state);
     // The signs move with the clef, so that they stand on the lines of their notes.
-    const shift = sign === 'F' ? -2 : sign === 'C' ? -1 : 0;
+    const higher = bottomLine(undefined) - bottomLine(clef);
+    const shift = higher - 7 * Math.round(higher / 7);
     for (const place of (fifths > 0 ? SHARPS : FLATS).slice(0, Math.abs(fifths))) {
         signs.push({ x, y: (8 - place - shift) / 2, code: ACCIDENTALS[Math.sign(fifths)] });
         x += 0.95;
@@ -104,84 +108,115 @@ function sketchMelody(source: string, width: number): Sketch | null {
     if (fifths) x += 0.5;
     const { beats, beatType } = readTime(state);
     const [upper, lower] = [beats, beatType].map(String);
-    for (const [y, digits] of [[1, upper], [3, lower]] as const) {
-        const left = x + (Math.max(upper.length, lower.length) - digits.length) * 0.85;
-        for (const [i, digit] of [...digits].entries()) signs.push({ x: left + i * 1.7, y, code: DIGIT + Number(digit) });
+    const digits = Math.max(upper.length, lower.length);
+    for (const [y, number] of [[1, upper], [3, lower]] as const) {
+        const left = x + (digits - number.length) * 0.85;
+        for (const [i, digit] of [...number].entries()) signs.push({ x: left + i * 1.7, y, code: DIGIT + Number(digit) });
     }
-    x += Math.max(upper.length, lower.length) * 1.7 + 1.1;
+    return x + digits * 1.7 + 1.1;
+}
+
+/** A note or a chord that needs a stem. */
+interface Stemmed {
+    event: Event;
+    x: number;
+    /** From the highest to the lowest. */
+    ys: number[];
+    flags: number;
+}
+
+/** Draws the stems of a bar, with flags or beams. */
+function addStems(sketch: Sketch, notes: Stemmed[], beat: number) {
+    // Neighbours within a beat share a beam.
+    const groups: Stemmed[][] = [];
+    const beatOf = ({ event }: Stemmed) => Math.floor((event.start + SLACK) / beat);
+    for (const note of notes) {
+        const last = groups.at(-1)?.at(-1);
+        const isTogether = last?.flags && note.flags && Math.abs(last.event.start + last.event.length - note.event.start) <= SLACK && beatOf(last) === beatOf(note);
+        if (isTogether) groups.at(-1)!.push(note);
+        else groups.push([note]);
+    }
+    for (const group of groups) addGroup(sketch, group);
+}
+
+function addGroup({ signs, lines, beams }: Sketch, group: Stemmed[]) {
+    const all = group.flatMap(n => n.ys);
+    const isUp = Math.max(...all) + Math.min(...all) > 4;
+    const stemX = ({ x }: Stemmed) => x + (isUp ? HEAD_WIDTH - 0.06 : 0.06);
+    const [from, to] = [group[0], group[group.length - 1]];
+    const outer = ({ ys }: Stemmed) => (isUp ? ys[0] - STEM : ys[ys.length - 1] + STEM);
+    const slope = from === to ? 0 : Math.max(-1, Math.min(1, outer(to) - outer(from))) / (stemX(to) - stemX(from));
+    // As far out as the note that needs it most.
+    const offsets = group.map(n => outer(n) - slope * (stemX(n) - stemX(from)));
+    const start = isUp ? Math.min(...offsets) : Math.max(...offsets);
+    const endOf = (n: Stemmed) => start + slope * (stemX(n) - stemX(from));
+    for (const note of group) lines.push({ x: stemX(note), y: isUp ? note.ys[note.ys.length - 1] : note.ys[0], toX: stemX(note), toY: endOf(note), width: 0.13 });
+    if (from === to) {
+        if (from.flags) signs.push({ x: stemX(from) - 0.06, y: endOf(from), code: FLAG + 2 * (from.flags - 1) + (isUp ? 0 : 1) });
+        return;
+    }
+    for (let level = 0; level < Math.max(...group.map(n => n.flags)); level++) {
+        const down = (isUp ? level : -level) * 0.75 - (isUp ? 0 : 0.5);
+        const hasBeam = (n: Stemmed | undefined) => !!n && n.flags > level;
+        for (const [i, note] of group.entries()) {
+            const next = group[i + 1];
+            // The last note of a beam was reached from the one before.
+            if (!hasBeam(note) || (!hasBeam(next) && hasBeam(group[i - 1]))) continue;
+            // Alone, it gets a short piece that points into the group.
+            const toX = hasBeam(next) ? stemX(next) : stemX(note) + (next ? 1 : -1);
+            beams.push({ x: stemX(note), y: endOf(note) + down, toX, toY: endOf(note) + slope * (toX - stemX(note)) + down });
+        }
+    }
+}
+
+function sketchMelody(source: string, width: number): Sketch | null {
+    const melody = melodyOf(source);
+    if (!melody) return null;
+    const { state, bars } = melody;
+    const result = blank(true);
+    const { signs, lines } = result;
+    addStaff(result, width, 5, 0, 1);
+    let x = addOpening(result, state);
+    let bottom = bottomLine(clefIn(state, 1));
+    const yOf = (note: Element) => (8 - (lineOf(note)! - bottom)) / 2;
+    const fifths = fifthsIn(state);
+    const beat = beamBeatIn(state);
 
     for (const { voice, clefs } of bars) {
         /** Signs last until the end of the bar. */
         const heard = new Map<number, number>();
-        const drawn: { event: Event; x: number; ys: number[]; flags: number }[] = [];
+        const stemmed: Stemmed[] = [];
         for (const event of voice?.events ?? []) {
             if (x > width) break;
             if (event.isGrace || !event.notes.length) continue;
             const change = clefs.findLast(c => c.at <= event.start + SLACK)?.clef;
             if (change && bottomLine(change) !== bottom) {
                 bottom = bottomLine(change);
-                signs.push({ x, y: middleOf(change), code: NEW_CLEFS[signOf(change)] ?? NEW_CLEFS.G });
+                signs.push({ x, y: clefY(change), code: NEW_CLEFS[clefPlace(change).sign] ?? NEW_CLEFS.G });
                 x += 2.8;
             }
             const notes = sounding(event);
-            const { kind, dots } = isBarRest(event.notes[0]) ? { kind: 'whole', dots: 0 } : readLength(event);
-            if (!notes.length) signs.push({ x, y: kind === 'whole' ? 1 : 2, code: RESTS[kind] });
+            const { kind, dots } = isBarRest(event.notes[0]) ? { kind: 'whole' as const, dots: 0 } : readLength(event);
+            if (!notes.length) signs.push({ x, y: kind === 'whole' ? 1 : 2, code: restSign(kind) });
             const accidentals = notes.filter(n => {
                 const line = lineOf(n)!;
                 const isNew = alterOf(n) !== (heard.get(line) ?? keyAlter(line, fifths)) && !hasTie(n, 'stop');
                 heard.set(line, alterOf(n));
                 return isNew;
             });
-            for (const note of accidentals) signs.push({ x, y: yOf(lineOf(note)!), code: ACCIDENTALS[alterOf(note)] ?? ACCIDENTALS[0] });
+            for (const note of accidentals) signs.push({ x, y: yOf(note), code: ACCIDENTALS[alterOf(note)] ?? ACCIDENTALS[0] });
             if (accidentals.length) x += 1.15;
-            const ys = notes.map(n => yOf(lineOf(n)!)).sort((a, b) => a - b);
+            const ys = notes.map(yOf).sort((a, b) => a - b);
             for (const y of ys) signs.push({ x, y, code: HEADS[kind] ?? BLACK_HEAD });
             const ledger = (y: number) => lines.push({ x: x - 0.35, y, toX: x + (kind === 'whole' ? 1.7 : HEAD_WIDTH) + 0.35, toY: y, width: 0.16 });
             for (let y = -1; y >= ys[0]; y--) ledger(y);
             for (let y = 5; y <= ys[ys.length - 1]; y++) ledger(y);
             // Dots stand between the lines.
             for (let i = 0; i < dots; i++) for (const y of ys.length ? ys : [1.5]) signs.push({ x: x + (ys.length ? 1.6 : 1.4) + i * 0.6, y: Number.isInteger(y) ? y - 0.5 : y, code: DOT });
-            if (ys.length && kind !== 'whole') drawn.push({ event, x, ys, flags: FLAGS[kind] ?? 0 });
-            x += 2.3 + 1.05 * Math.max(0, Math.log2(event.length / (QUARTER / 4))) + dots * 0.3;
+            if (ys.length && kind !== 'whole') stemmed.push({ event, x, ys, flags: flagsOf(kind) });
+            x += 2.3 + 1.05 * doublings(event.length) + dots * 0.3;
         }
-        // Neighbours within a beat share a beam.
-        const beat = beamBeatIn(state);
-        const groups: (typeof drawn)[] = [];
-        for (const note of drawn) {
-            const last = groups.at(-1)?.at(-1);
-            const isTogether = last && last.flags && note.flags && Math.abs(last.event.start + last.event.length - note.event.start) <= SLACK && Math.floor((last.event.start + SLACK) / beat) === Math.floor((note.event.start + SLACK) / beat);
-            if (isTogether) groups.at(-1)!.push(note);
-            else groups.push([note]);
-        }
-        for (const group of groups) {
-            const all = group.flatMap(n => n.ys);
-            const isUp = Math.max(...all) + Math.min(...all) > 4;
-            const stemX = (n: (typeof drawn)[number]) => n.x + (isUp ? HEAD_WIDTH - 0.06 : 0.06);
-            const [from, to] = [group[0], group[group.length - 1]];
-            const outer = (n: (typeof drawn)[number]) => (isUp ? n.ys[0] - STEM : n.ys[n.ys.length - 1] + STEM);
-            const rise = from === to ? 0 : Math.max(-1, Math.min(1, outer(to) - outer(from)));
-            const slope = from === to ? 0 : rise / (stemX(to) - stemX(from));
-            // As far out as the note that needs it most.
-            const offsets = group.map(n => outer(n) - slope * (stemX(n) - stemX(from)));
-            const start = isUp ? Math.min(...offsets) : Math.max(...offsets);
-            const endOf = (n: (typeof drawn)[number]) => start + slope * (stemX(n) - stemX(from));
-            for (const note of group) lines.push({ x: stemX(note), y: isUp ? note.ys[note.ys.length - 1] : note.ys[0], toX: stemX(note), toY: endOf(note), width: 0.13 });
-            if (from === to) {
-                if (from.flags) signs.push({ x: stemX(from) - 0.06, y: endOf(from), code: FLAG + 2 * (from.flags - 1) + (isUp ? 0 : 1) });
-                continue;
-            }
-            for (let level = 0; level < 4; level++) {
-                const down = (isUp ? level : -level) * 0.75 - (isUp ? 0 : 0.5);
-                for (const [i, note] of group.entries()) {
-                    if (note.flags <= level) continue;
-                    const next = group[i + 1];
-                    const isAlone = !(next?.flags > level) && !(group[i - 1]?.flags > level);
-                    // Alone, it gets a short piece that points into the group.
-                    const toX = next?.flags > level ? stemX(next) : isAlone ? stemX(note) + (next ? 1 : -1) : null;
-                    if (toX !== null) beams.push({ x: stemX(note), y: endOf(note) + down, toX, toY: endOf(note) + slope * (toX - stemX(note)) + down });
-                }
-            }
-        }
+        addStems(result, stemmed, beat);
         if (x > width) break;
         if (voice) {
             lines.push({ x: x + 0.1, y: 0, toX: x + 0.1, toY: 4, width: 0.16 });
@@ -194,43 +229,48 @@ function sketchMelody(source: string, width: number): Sketch | null {
 /** The middle of the picture. */
 const MIDDLE = (THUMBNAIL.height / 2 - THUMBNAIL.above) / THUMBNAIL.space;
 
-function sketchTablature(source: string, instrument: StringInstrument, width: number): Sketch | null {
-    const [measures] = parseScore(addStrings(source, instrument)).bars;
-    /** What is played together, in each bar. */
-    const bars = measures.map(measure => {
-        const moments = new Map<number, Map<number, string>>();
-        for (const { start, isGrace, notes } of readBar(measure).voices.flatMap(v => v.events)) {
-            if (isGrace) continue;
-            const frets = moments.get(start) ?? new Map<number, string>();
-            for (const note of notes) {
-                const [string, fret] = ['string', 'fret'].map(name => all(note, name)[0]?.textContent);
-                if (string && fret && !hasTie(note, 'stop')) frets.set(Number(string), fret);
-            }
-            moments.set(start, frets);
+/** Guitars have six strings, and ukuleles four. "clef" says TAB, and "size" makes it fit the lines. */
+const TABS = { guitar: { gap: 1.35, clef: 0xe06d, size: 0.92 }, ukulele: { gap: 1.7, clef: 0xe06e, size: 0.9 } };
+
+/** The frets that are played together in a bar, by their time and string. */
+function fretsIn(bar: Bar): [start: number, frets: Map<number, number>][] {
+    const moments = new Map<number, Map<number, number>>();
+    for (const { start, isGrace, notes } of bar.voices.flatMap(v => v.events)) {
+        if (isGrace) continue;
+        for (const note of notes) {
+            const position = readPosition(note);
+            if (!position || hasTie(note, 'stop')) continue;
+            if (!moments.has(start)) moments.set(start, new Map());
+            moments.get(start)!.set(position.string, position.fret);
         }
-        const found = [...moments].filter(([, frets]) => frets.size).sort(([a], [b]) => a - b);
-        return { moments: found, length: barLength(readBar(measure)) };
-    });
-    const first = bars.findIndex(b => b.moments.length);
-    if (first < 0) return null;
+    }
+    return [...moments].sort(([a], [b]) => a - b);
+}
+
+function sketchTablature(source: string, instrument: StringInstrument, width: number): Sketch | null {
+    // The whole piece, because the best way to play the beginning also depends on what follows.
+    const [measures] = parseScore(addStrings(source, instrument)).bars;
     const count = instruments[instrument].tuning.length;
-    const gap = count > 4 ? 1.35 : 1.7;
+    const { gap, clef, size } = TABS[instrument];
     const top = MIDDLE - ((count - 1) * gap) / 2;
     const result = blank(true);
     addStaff(result, width, count, top, gap);
-    result.signs.push({ x: 1.2, y: MIDDLE, code: count > 4 ? 0xe06d : 0xe06e, size: gap * (count > 4 ? 0.92 : 0.9) });
+    result.signs.push({ x: 1.2, y: MIDDLE, code: clef, size: gap * size });
     let x = 7;
-    for (const { moments, length } of bars.slice(first)) {
+    for (const measure of measures) {
+        const bar = readBar(measure);
+        const moments = fretsIn(bar);
+        // It begins with the first notes.
+        if (!moments.length && !result.texts.length) continue;
         for (const [i, [start, frets]] of moments.entries()) {
             if (x > width) return result;
-            for (const [string, fret] of frets) result.texts.push({ x, y: top + (string - 1) * gap, text: fret, size: 1.9, hidesLine: true });
-            const until = (moments[i + 1]?.[0] ?? length) - start;
-            x += 2 + 0.8 * Math.max(0, Math.log2(until / (QUARTER / 4)));
+            for (const [string, fret] of frets) result.texts.push({ x, y: top + (string - 1) * gap, text: String(fret), size: 1.9, hidesLine: true });
+            x += 2 + 0.8 * doublings((moments[i + 1]?.[0] ?? barLength(bar)) - start);
         }
         result.lines.push({ x: x - 0.7, y: top, toX: x - 0.7, toY: top + (count - 1) * gap, width: 0.16 });
         x += 1;
     }
-    return result;
+    return result.texts.length ? result : null;
 }
 
 /** So many diagrams fit next to each other. */
@@ -239,9 +279,11 @@ const FRETS = 4;
 
 /** The first chords, each only once. */
 function sketchChords(source: string, instrument: StringInstrument, width: number): Sketch | null {
-    const strumming = readStrumming(source);
+    if (!hasStrumming(source)) return null;
+    const score = parseScore(source);
+    const strumming = strummingIn(score);
     if (!strumming) return null;
-    const fifths = fifthsIn(statesIn(parseScore(source).bars[0])[0]);
+    const fifths = fifthsIn(statesIn(score.bars[0].slice(0, 1))[0]);
     const chords = new Map(strumming.chords.flatMap(({ chord }) => (chord ? [[chordName(chord, fifths), chord] as const] : [])));
     if (!chords.size) return null;
     const result = blank(false);

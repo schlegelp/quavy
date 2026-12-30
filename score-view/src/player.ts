@@ -165,38 +165,37 @@ function drawFrame(now: number) {
     lastFrame = now;
 }
 
-/** Where the ribbon is at the start of the piece. */
-const ribbonStart = (timeline: Timeline) => stage.clientWidth * MARKER - timeline.smoothX(0, state.barTicks / 2);
-/** Whether the heading is left of the first line, instead of above it. */
-let isBeside = false;
+/** Where the heading goes, see fitHeading(). "above" is the room it needs above the first line. If it is left of that line instead, "left" is how far. */
+let headingPlace = { height: 0, above: 0, left: null as number | null };
 /** Narrower than this, a title would break into too many lines. */
 const LEAST_BESIDE = 120;
 
 /** How far the first line is from the top of its place, given the room above and below it. A heading above it needs some of that. */
-const aboveFirst = (room: number) => Math.max(0, room / 2, Math.min(room, heading.hidden || isBeside ? 0 : heading.offsetHeight));
+const aboveFirst = (room: number) => Math.max(0, room / 2, Math.min(room, headingPlace.above));
 
-/** Chooses the size of the heading, or hides it if there is no room at all. */
+/** Chooses the place and the size of the heading, or hides it if there is no room at all. Measuring it for every frame would be slow. */
 function fitHeading(timeline: Timeline) {
     const [first] = timeline.lines;
-    const [title, composer] = heading.children;
+    const isRibbon = state.layout === 'ribbon';
     heading.className = state.layout;
     heading.style.width = '';
-    isBeside = false;
-    heading.hidden = !title.textContent && !composer.textContent;
-    if (heading.hidden || !first) return;
-    if (state.layout === 'ribbon') {
-        // On its side, a phone has room there, but hardly any above.
-        const free = ribbonStart(timeline) + first.left;
-        if (free >= LEAST_BESIDE) {
-            isBeside = true;
-            heading.classList.add('beside');
-            heading.style.width = `${free}px`;
-            return;
-        }
+    setStyle(heading, 'display', '');
+    heading.hidden = !first || !heading.textContent!.trim();
+    headingPlace = { height: 0, above: 0, left: null };
+    if (heading.hidden) return;
+    const start = stage.clientWidth * MARKER - timeline.smoothX(0, state.barTicks / 2);
+    // On its side, a phone has room left of the first line, but hardly any above.
+    if (isRibbon && start + first.left >= LEAST_BESIDE) {
+        heading.classList.add('beside');
+        heading.style.width = `${start + first.left}px`;
+        headingPlace = { height: heading.offsetHeight, above: 0, left: start };
+        return;
     }
-    const room = (state.layout === 'ribbon' ? freeHeight() : slotsNow().slot) - first.height;
+    const room = (isRibbon ? freeHeight() : slotsNow().slot) - first.height;
     if (heading.offsetHeight > room) heading.classList.add('small');
     if (heading.offsetHeight > room) heading.hidden = true;
+    const height = heading.offsetHeight;
+    headingPlace = { height, above: height, left: null };
 }
 
 function placeHeading(x: number, y: number) {
@@ -210,15 +209,15 @@ const freeHeight = () => (controls.offsetHeight ? controls.offsetTop - stage.off
 function drawRibbon(timeline: Timeline, tick: number) {
     const line = timeline.lines[0];
     if (!line) return;
-    setStyle(heading, 'display', '');
     const width = stage.clientWidth;
     // While paused, move up so that the controls cover as little as possible.
     const top = aboveFirst(freeHeight() - line.height) - line.top;
     const offset = width * MARKER - timeline.smoothX(tick, state.barTicks / 2);
     scoreEl.style.transform = `translate3d(${offset}px, ${top}px, 0)`;
     placeCursor(offset + timeline.at(tick).x, top + line.top, line.height);
-    if (isBeside) placeHeading(offset - ribbonStart(timeline), top + line.top + (line.height - heading.offsetHeight) / 2);
-    else placeHeading(offset, top + line.top - heading.offsetHeight);
+    const { height, left } = headingPlace;
+    if (left === null) placeHeading(offset, top + line.top - height);
+    else placeHeading(offset - left, top + line.top + (line.height - height) / 2);
     // Hide what is far off screen: very wide drawings are slow on phones.
     for (const tile of tiles) {
         const visible = tile.x + offset < width * 2 && tile.x + tile.w + offset > -width;
@@ -271,7 +270,7 @@ function drawLines(timeline: Timeline, tick: number, passed: number) {
     scoreEl.style.transform = '';
     const isVisible = (line: number) => line >= 0 && line > first - 1 && line < first + slots;
     setStyle(heading, 'display', isVisible(0) ? '' : 'none');
-    if (isVisible(0)) placeHeading(0, topOf(0) - heading.offsetHeight);
+    if (isVisible(0)) placeHeading(0, topOf(0) - headingPlace.height);
     for (const tile of tiles) {
         const visible = isVisible(tile.line);
         setStyle(tile.el, 'display', visible ? '' : 'none');
@@ -339,7 +338,6 @@ function afterRender() {
     state.slots = Math.max(2, Math.min(4, Math.floor(stage.clientHeight / tallest)));
     state.timeline = timeline;
     readTiles();
-    setStyle(heading, 'display', '');
     fitHeading(timeline);
     cursor.hidden = false;
     message.textContent = '';
@@ -441,7 +439,7 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
     showFavourite(favourite);
     showLook(look);
     heading.hidden = true;
-    const { title = '', composer = '' } = 'title' in what.score ? what.score : {};
+    const { title = '', composer = '' } = what.score;
     for (const [i, text] of [title, composer].entries()) heading.children[i].textContent = text;
     try {
         stopFollowing();

@@ -25,7 +25,7 @@ export const instruments: Record<StringInstrument, Properties> = {
 
 const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-function readPosition(note: Element): Position | null {
+export function readPosition(note: Element): Position | null {
     const [string] = all(note, 'string');
     const [fret] = all(note, 'fret');
     return string && fret ? { string: Number(string.textContent), fret: Number(fret.textContent) } : null;

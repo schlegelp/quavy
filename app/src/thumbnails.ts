@@ -1,6 +1,6 @@
 /** Has the small pictures for "Recently played" drawn. Only a score view can do that, so it happens while one is open anyway. */
 import type { FromView, ToView } from '@quavy/score-view/messages';
-import { allPieces, readScore, recentlyPlayed, saveThumbnail } from './library';
+import { allPieces, readScore, recentlyPlayed, saveThumbnail, versionOf } from './library';
 
 /** Opening the piece on the screen comes first. */
 const PAUSE = 1500;
@@ -9,21 +9,26 @@ const PAUSE = 1500;
 export function createDrawing() {
     let send: ((message: ToView) => void) | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let asked: { id: string; xml: string } | null = null;
+    /** Until the answer comes. */
+    let asked: { id: string; version: number } | null = null;
     /** Pieces that did not work, for example because the phone is full. There is another chance the next time. */
     const failed = new Set<string>();
 
     async function next() {
+        if (!send || asked) return;
         const piece = recentlyPlayed(allPieces()).find(p => p.thumbnail === undefined && !p.unread && !failed.has(p.id));
         if (!piece) return;
         const { id, instrument } = piece;
+        const question = { id, version: versionOf(id) };
+        asked = question;
         const xml = await readScore(id).catch(() => null);
-        if (!send) return;
+        // Closed meanwhile.
+        if (asked !== question) return;
         if (xml === null) {
+            asked = null;
             failed.add(id);
             return next();
         }
-        asked = { id, xml };
         send({ type: 'thumbnail', id, xml, instrument });
     }
     const later = () => {
@@ -31,21 +36,27 @@ export function createDrawing() {
         timer = setTimeout(() => void next(), PAUSE);
     };
     return {
+        /** Also for a view that starts again. */
         start(reply: (message: ToView) => void) {
+            asked = null;
             send = reply;
             later();
         },
-        async receive({ id, picture }: Extract<FromView, { type: 'thumbnail' }>) {
+        receive({ id, picture }: Extract<FromView, { type: 'thumbnail' }>) {
             if (asked?.id !== id) return;
-            const { xml } = asked;
+            const { version } = asked;
             asked = null;
-            await saveThumbnail(id, xml, picture).catch(() => failed.add(id));
-            if (send) later();
+            try {
+                saveThumbnail(id, version, picture);
+            } catch {
+                failed.add(id);
+            }
+            later();
         },
         /** After a change of the score. */
         again: () => send && later(),
         stop() {
-            send = null;
+            send = asked = null;
             clearTimeout(timer);
         }
     };

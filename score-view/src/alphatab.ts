@@ -7,16 +7,13 @@ import { $, scriptUrl } from './page';
 
 const fontUrl = () => `data:font/woff2;base64,${$('font').textContent}`;
 
-/** Makes the music font available to buttons, under the name "Music". */
-export const loadButtonFont = () => document.fonts.add(new FontFace('Music', `url(${fontUrl()})`));
-
 let loading: Promise<unknown> | null = null;
 
-/** For drawing with the music font. Returns its name. */
+/** Makes the music font available to buttons and drawings. Returns its name. */
 export async function musicFont(): Promise<string> {
-    loading ??= new FontFace('Drawing', `url(${fontUrl()})`).load().then(font => document.fonts.add(font));
+    loading ??= new FontFace('Music', `url(${fontUrl()})`).load().then(font => document.fonts.add(font));
     await loading;
-    return 'Drawing';
+    return 'Music';
 }
 
 /** Changes the colours of the page. The score has to be drawn again after it. */

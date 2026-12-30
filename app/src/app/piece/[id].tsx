@@ -45,7 +45,7 @@ export default function Player() {
         if (message.type === 'ready') {
             reply({ type: 'open', xml: xml!, title: piece?.title, composer: piece?.composer, mark: piece?.scan?.mark, settings: piece?.settings ?? defaultSettings, playsRepeats, at: startAt.current, favourite: piece?.favourite, instrument: piece?.instrument ?? 'piano', look });
             drawing.start(reply);
-        } else if (message.type === 'thumbnail') void drawing.receive(message);
+        } else if (message.type === 'thumbnail') drawing.receive(message);
         else if (message.type === 'settings') attempt('Could not save the settings', () => changePiece(id, { settings: message.settings }));
         else if (message.type === 'look') {
             if (!attempt('Could not save the look', () => chooseLook(message.look))) reply({ type: 'look', look });

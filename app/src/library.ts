@@ -85,7 +85,29 @@ function save({ id, ...details }: Piece) {
 }
 
 const scorePath = (id: string) => `${folder(id)}/score.mxl`;
-const writeScore = (id: string, xml: string) => storage.write(scorePath(id), writeMxl(xml));
+/** How often what a small picture shows has changed since the app started. */
+const versions = new Map<string, number>();
+export const versionOf = (id: string) => versions.get(id) ?? 0;
+const newVersion = (id: string) => versions.set(id, versionOf(id) + 1);
+
+/** Also drops the small picture, which shows the old score. */
+function writeScore(id: string, mxl: Uint8Array) {
+    storage.write(scorePath(id), mxl);
+    newVersion(id);
+    if (findPiece(id)?.thumbnail === undefined) return;
+    try {
+        setThumbnail(id, undefined);
+    } catch {
+        // The score is saved, which matters more.
+    }
+}
+
+/** Not with changePiece(), because the user has not done anything with this piece. */
+function setThumbnail(id: string, thumbnail: string | undefined) {
+    const piece = findPiece(id)!;
+    changeUntilClosed(id, { thumbnail });
+    save({ ...piece, thumbnail });
+}
 
 let loading: Promise<void> | null = null;
 
@@ -170,7 +192,7 @@ export function openScore(data: Uint8Array, fileName: string): Score {
 export function addScore({ mxl, ...details }: Score, collections: string[] = []): Piece {
     const id = newId();
     try {
-        storage.write(scorePath(id), mxl);
+        writeScore(id, mxl);
         return create(id, { ...details, collections });
     } catch (error) {
         // Otherwise a piece that was reported as failed would turn up after a restart.
@@ -223,8 +245,8 @@ export function finishScan(id: string, { musicXml, ...result }: Reading) {
     if (!piece?.scan) return;
     // From an earlier reading of the same photos.
     storage.removeFile(`${folder(id)}/original.mxl`);
-    writeScore(id, musicXml);
-    changePiece(id, { scan: { mark: '', ...piece.scan, ...result, ...checkPages(musicXml, piece.scan.photos) }, unread: undefined, thumbnail: undefined, corrected: undefined, replaces: undefined });
+    writeScore(id, writeMxl(musicXml));
+    changePiece(id, { scan: { mark: '', ...piece.scan, ...result, ...checkPages(musicXml, piece.scan.photos) }, unread: undefined, corrected: undefined, replaces: undefined });
 }
 
 export function changePiece(id: string, changes: Partial<Details>) {
@@ -232,7 +254,10 @@ export function changePiece(id: string, changes: Partial<Details>) {
     if (!piece) return;
     keep(id);
     // The picture is another one, such as tablature for a guitar.
-    if (changes.instrument && changes.instrument !== piece.instrument) changes = { thumbnail: undefined, ...changes };
+    if (changes.instrument && changes.instrument !== piece.instrument) {
+        newVersion(id);
+        changes = { thumbnail: undefined, ...changes };
+    }
     changes = { automatic: piece.automatic?.filter(name => !(name in changes)), ...changes };
     save({ ...piece, ...changes });
     changeUntilClosed(id, changes);
@@ -291,29 +316,26 @@ export const saveScore = (id: string, xml: string) =>
         if (!piece.corrected) {
             const original = `${folder(id)}/original.mxl`;
             if (!(await storage.read(original))) storage.write(original, await readFile(id));
+            changePiece(id, { corrected: true });
         }
-        if (!piece.corrected || piece.thumbnail !== undefined) changePiece(id, { corrected: true, thumbnail: undefined });
-        writeScore(id, xml);
+        writeScore(id, writeMxl(xml));
     });
 
-/** Keeps the picture of a piece, unless its score has changed since it was asked for. */
-export const saveThumbnail = (id: string, xml: string, thumbnail: string) =>
-    inTurn(async () => {
-        if (!findPiece(id) || readMusicXml(await readFile(id)) !== xml) return;
-        const piece = findPiece(id);
-        if (!piece) return;
-        // Not changePiece(), because the user has not done anything with this piece.
-        save({ ...piece, thumbnail });
-        changeUntilClosed(id, { thumbnail });
-    });
+/** Keeps the picture of a piece, unless its score has changed since this version. Pieces that are no longer among the recently played ones lose theirs, to save space. */
+export function saveThumbnail(id: string, version: number, thumbnail: string) {
+    if (!findPiece(id) || versionOf(id) !== version) return;
+    setThumbnail(id, thumbnail);
+    const recent = recentlyPlayed(allPieces());
+    for (const piece of allPieces()) if (piece.thumbnail !== undefined && !recent.includes(piece)) setThumbnail(piece.id, undefined);
+}
 
 /** Goes back to the score as it was before any corrections. */
 export const restoreOriginal = (id: string) =>
     inTurn(async () => {
         const original = await storage.read(`${folder(id)}/original.mxl`);
         if (!original) throw new Error('The original version is missing.');
-        storage.write(scorePath(id), original);
-        changePiece(id, { corrected: false, thumbnail: undefined });
+        writeScore(id, original);
+        changePiece(id, { corrected: false });
     });
 
 export const photosOf = ({ id, scan }: Piece): Photo[] =>

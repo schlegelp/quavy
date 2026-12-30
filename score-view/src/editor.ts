@@ -1,7 +1,7 @@
 /** The screen for correcting a score: one bar at a time, next to its photo. */
 import * as alphaTab from '@coderline/alphatab';
-import { applyLook, loadButtonFont, loadScore, makeSettings, setStartTempo } from './alphatab';
-import { kinds, type Length, QUARTER } from './bar';
+import { applyLook, loadScore, makeSettings, musicFont, setStartTempo } from './alphatab';
+import { type Length, QUARTER, restSign } from './bar';
 import { handName } from './check';
 import { type Gap, Correction, isSame, type NoteInfo, type Place, type Slot, type SlotPlace, type StaffPlace } from './correct';
 import { isLyric, syllablesIn, type Word, wordText } from './lyrics';
@@ -590,8 +590,7 @@ function drawGaps(staffHeight: number) {
         drawn.push(found);
         const { kind, dots } = gap.length;
         const sign = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        // The signs for rests follow each other in the music font, from the whole rest on.
-        sign.textContent = String.fromCharCode(0xe4e3 + kinds.indexOf(kind)) + (dots ? '\uE1E7' : '');
+        sign.textContent = String.fromCharCode(restSign(kind)) + (dots ? '\uE1E7' : '');
         sign.setAttribute('x', String(found.x + space / 2));
         sign.setAttribute('y', String(found.y + found.h / 2));
         sign.setAttribute('font-size', String(staffHeight));
@@ -903,4 +902,4 @@ window.addEventListener('resize', () => {
 });
 
 Object.assign(window, { correction: { get score() { return score; }, get drawn() { return drawn; }, get notes() { return notes; }, get names() { return names; }, get time() { return time; }, get slots() { return slots; }, get slot() { return slot; }, get verse() { return verse; }, api } });
-loadButtonFont();
+void musicFont();

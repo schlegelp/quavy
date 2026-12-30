@@ -172,14 +172,17 @@ export function clefName(clef: Element | undefined): Clef {
     return found && !Number(textOf(clef, 'clef-octave-change')) ? found : 'other';
 }
 
+/** The sign of a clef and the line that it stands on, counted from the lowest one. */
+export function clefPlace(clef: Element | undefined): { sign: string; line: number } {
+    const sign = (clef && textOf(clef, 'sign')) || 'G';
+    return { sign, line: (clef && Number(textOf(clef, 'line'))) || { F: 4, C: 3 }[sign] || 2 };
+}
+
 /** The pitch of the lowest line, counted as in lineOf(). */
 export function bottomLine(clef: Element | undefined): number {
-    const sign = clef ? textOf(clef, 'sign') : 'G';
-    const line = clef && Number(textOf(clef, 'line'));
+    const { sign, line } = clefPlace(clef);
     const octaves = clef ? Number(textOf(clef, 'clef-octave-change')) || 0 : 0;
-    if (sign === 'F') return 24 - ((line || 4) - 1) * 2 + octaves * 7;
-    if (sign === 'C') return 28 - ((line || 3) - 1) * 2 + octaves * 7;
-    return 32 - ((line || 2) - 1) * 2 + octaves * 7;
+    return ({ F: 24, C: 28 }[sign] ?? 32) - (line - 1) * 2 + octaves * 7;
 }
 
 /** The clefs written in a bar, in the order of time. */
