@@ -25,6 +25,12 @@ describe('notes that light up', () => {
         // The long note of the left hand goes on.
         expect(moments[0].names.filter(n => moments[1].names.includes(n))).toHaveLength(1);
     });
+    it('leaves out rests that nobody sees, and always ends', () => {
+        const beat = (id: number, more: object) => ({ id, graceType: 0, isEmpty: false, isRest: false, absolutePlaybackStart: 0, playbackDuration: 960, ...more });
+        const beats = [beat(1, {}), beat(2, { playbackDuration: 0 }), beat(3, { isRest: true, style: { colors: new Map([[0, { a: 0 }]]) } })];
+        const moments = momentsOf({ tracks: [{ staves: [{ bars: [{ voices: [{ beats }] }] }] }] } as unknown as alphaTab.model.Score);
+        expect(moments).toEqual([{ tick: 0, names: ['b1', 'b2'] }, { tick: 1, names: ['b1'] }, { tick: 960, names: [] }]);
+    });
     it('go out again', () => {
         const surface = document.createElement('div');
         surface.innerHTML = '<g class="a"></g><g class="b"></g>';
@@ -44,8 +50,9 @@ describe('the ball', () => {
         const time = (timeSignatureNumerator: number, timeSignatureDenominator: number, length: number) => pulsesOf([{ start: 100, timeSignatureNumerator, timeSignatureDenominator, calculateDuration: () => length }]);
         expect(time(3, 4, 2880)).toEqual([100, 1060, 2020]);
         expect(time(6, 8, 2880)).toEqual([100, 1540]);
-        // An upbeat.
-        expect(time(4, 4, 480)).toEqual([100]);
+        // An upbeat, of an eighth, and of a quarter and an eighth.
+        expect(time(4, 4, 480)).toEqual([]);
+        expect(time(4, 4, 1440)).toEqual([580]);
     });
     it('lands on beats, and on notes in between that are not too fast', () => {
         const ticks = (points: number[], ...speeds: Speed[]) => landingsOf(timelineOf(3840, points), quarters, speeds).map(l => l.tick);
@@ -54,6 +61,12 @@ describe('the ball', () => {
         expect(ticks(sixteenths, speed(120))).toEqual([0, 240, 480, 720, 960, 1920, 2880]);
         expect(ticks(sixteenths, speed(140))).toEqual([0, 480, 960, 1920, 2880]);
         expect(ticks([...sixteenths, 1200, 1440], speed(60), speed(140, 960))).toEqual([0, 240, 480, 720, 960, 1440, 1920, 2880]);
+    });
+    it('lands on the first note, and on a note that a grace note has moved', () => {
+        const ticks = (pulses: number[], ...lines: number[][]) => landingsOf(timelineOf(3840, ...lines), pulses, [speed(120)]).map(l => [l.tick, l.line]);
+        // An upbeat shorter than the shortest hop.
+        expect(ticks([120, 1080], [0, 120, 1080])).toEqual([[0, 0], [120, 0], [1080, 0]]);
+        expect(ticks(quarters, [0, 960], [2040, 2880])).toEqual([[0, 0], [960, 0], [2040, 1], [2880, 1]]);
     });
     it('knows how fast a piece is, also after a change', () => {
         const words = '<direction><sound tempo="120"/></direction>';

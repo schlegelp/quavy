@@ -19,10 +19,13 @@ export function momentsOf(score: alphaTab.model.Score): Moment[] {
     const at = (tick: number) => changes.get(tick) ?? changes.set(tick, { on: [], off: [] }).get(tick)!;
     for (const track of score.tracks) {
         for (const beat of track.staves.flatMap(s => s.bars).flatMap(b => b.voices).flatMap(v => v.beats)) {
-            if (beat.graceType !== 0 || beat.isEmpty) continue;
+            // Rests for the names of chords are there, but nobody sees them.
+            const isHidden = beat.isRest && [...(beat.style?.colors.values() ?? [])].some(colour => colour?.a === 0);
+            if (beat.graceType !== 0 || beat.isEmpty || isHidden) continue;
             const start = beat.absolutePlaybackStart;
             at(start).on.push(`b${beat.id}`);
-            at(start + beat.playbackDuration).off.push(`b${beat.id}`);
+            // A grace note can take all of its time.
+            at(start + Math.max(1, beat.playbackDuration)).off.push(`b${beat.id}`);
         }
     }
     const sounding = new Set<string>();
@@ -69,9 +72,13 @@ export class Lights {
 
 /** Such as each quarter in 4/4, and each dotted quarter in 6/8. In ticks. */
 export function pulsesOf(bars: Pick<alphaTab.model.MasterBar, 'start' | 'timeSignatureNumerator' | 'timeSignatureDenominator' | 'calculateDuration'>[]): number[] {
-    return bars.flatMap(bar => {
+    return bars.flatMap((bar, i) => {
         const length = (beatsOf({ beats: bar.timeSignatureNumerator, beatType: bar.timeSignatureDenominator }).beat * 960) / QUARTER;
-        return Array.from({ length: Math.ceil(bar.calculateDuration() / length) }, (_, i) => bar.start + i * length);
+        const duration = bar.calculateDuration();
+        // The beats of an upbeat are counted from its end.
+        const isUpbeat = !i && duration < (bar.timeSignatureNumerator * 3840) / bar.timeSignatureDenominator;
+        const first = isUpbeat ? duration % length : 0;
+        return Array.from({ length: Math.ceil((duration - first) / length) }, (_, i) => bar.start + first + i * length);
     });
 }
 
@@ -90,8 +97,11 @@ const SHORTEST_HOP = 125;
 
 /** The ball lands on each beat, and on every note in between unless they are too fast. */
 export function landingsOf(timeline: Timeline, pulses: number[], speeds: Speed[]): Point[] {
-    const ticks = [...new Set([...timeline.points.map(p => p.tick), ...pulses.filter(p => p >= (timeline.points[0]?.tick ?? Infinity))])].sort((a, b) => a - b);
+    const { points } = timeline;
+    const ticks = [...new Set([...points.map(p => p.tick), ...pulses.filter(p => p >= (points[0]?.tick ?? Infinity))])].sort((a, b) => a - b);
     const landings: Point[] = [];
+    /** A note that comes a little after its beat, because a grace note takes the time before it. */
+    let isLate = false;
     let next = 0;
     for (const tick of ticks) {
         while (next < pulses.length && pulses[next] <= tick) next++;
@@ -99,7 +109,14 @@ export function landingsOf(timeline: Timeline, pulses: number[], speeds: Speed[]
         // Triplets can be off by a tick.
         const least = SHORTEST_HOP * speedAt(speeds, tick) - 2;
         const isBeat = pulses[next - 1] === tick;
-        if (!isBeat && (tick - last < least || (pulses[next] ?? Infinity) - tick < least)) continue;
+        const i = lastBefore(points, tick);
+        if (isBeat && points[i].tick !== tick && points[i + 1]?.tick - tick < least) {
+            isLate = true;
+            continue;
+        }
+        const isFixed = isBeat || isLate || !landings.length;
+        isLate = false;
+        if (!isFixed && (tick - last < least || (pulses[next] ?? Infinity) - tick < least)) continue;
         landings.push(timeline.at(tick));
     }
     return landings;
@@ -123,7 +140,8 @@ export function ballAt(landings: Point[], tick: number, timeline: Timeline, spee
     // It leaves the line at its end, and comes down on the next one.
     const isSame = !!to && to.line === from.line;
     // Notes that it leaves out are not evenly spaced on the paper, and it passes each at its time.
-    const { x } = share < 1 || !to ? timeline.at(from.tick + share * whole * perMs) : { x: isSame ? to.x : timeline.lines[from.line].right };
+    const at = timeline.at(from.tick + share * whole * perMs);
+    const x = at.line === from.line ? at.x : timeline.lines[from.line].right;
     const toTop = isSame ? to.top : from.top;
     return { x, y: from.top + (toTop - from.top) * share, line: from.line, share, time };
 }

@@ -99,22 +99,41 @@ settings.core.includeNoteBounds = true;
 
 // The player reports its position only a few times per second. In between we
 // work it out from the tempo, and we ease out small differences.
-// "from" is where the sound last started, and "delay" how many milliseconds it takes from the player to the ear.
-const clock = { tick: 0, at: 0, perMs: 0, running: false, shown: 0, from: 0, delay: 0 };
+const clock = { tick: 0, at: 0, perMs: 0, running: false, shown: 0 };
+
+/** What the player has reported, but the user does not hear yet. "due" is when they do. */
+let reports: { due: number; change: Partial<Pick<typeof clock, 'tick' | 'perMs'>> & { running: boolean } }[] = [];
+
+function report(change: (typeof reports)[number]['change']) {
+    // Not before the last one, if the delay gets shorter.
+    reports.push({ due: Math.max(performance.now() + delayOf(api), reports.at(-1)?.due ?? 0), change });
+}
+
+function takeReports(now: number) {
+    while (reports.length && reports[0].due <= now) {
+        const { due, change } = reports.shift()!;
+        Object.assign(clock, { at: due }, change);
+        if (change.tick !== undefined) showPlace(barAt(change.tick));
+    }
+}
+
+/** Waits at this time, whatever the player has reported before. */
+function setClock(tick: number) {
+    reports = [];
+    Object.assign(clock, { tick, running: false });
+}
 
 function currentTick(now: number): number {
     const following = !!state.listener;
     // While following, results come about 30 times per second. Without them, wait.
     const since = following ? Math.min(300, now - clock.at) : now - clock.at;
-    const heard = clock.tick + (since - clock.delay) * clock.perMs;
-    const isSilent = clock.running && heard <= clock.from;
-    const target = isSilent ? clock.from : clock.running ? heard : clock.tick;
+    const target = clock.running ? clock.tick + since * clock.perMs : clock.tick;
     const difference = target - clock.shown;
     const far = Math.abs(difference) > 960;
     // The player went to another place, or on to the next notes to wait for: glide there, so that the eye can follow.
     if (following && (far || difference < -240 || state.listener!.waits)) clock.shown += difference * Math.min(1, (now - lastFrame) / 120);
     // Large differences are real jumps (restart, new piece); small ones are drift.
-    else if (far || !clock.running || isSilent) clock.shown = target;
+    else if (far || !clock.running) clock.shown = target;
     else {
         const step = Math.min(50, now - lastFrame) * clock.perMs;
         clock.shown += Math.max(0, step + (difference - step) * 0.1);
@@ -124,7 +143,8 @@ function currentTick(now: number): number {
 
 /** Waits at this place. */
 function putAt(tick: number) {
-    Object.assign(clock, { tick, shown: tick, running: false });
+    setClock(tick);
+    clock.shown = tick;
     showPlace(barAt(tick));
 }
 
@@ -158,6 +178,7 @@ function drawFrame(now: number) {
     requestAnimationFrame(drawFrame);
     drag.step(now - lastFrame);
     pull.step(now - lastFrame);
+    takeReports(now);
     const timeline = state.timeline;
     if (timeline) {
         const tick = currentTick(now);
@@ -688,12 +709,12 @@ function follow() {
     api.pause();
     // Where the player was expected last.
     let from = first;
-    Object.assign(clock, { tick: from, running: false });
+    setClock(from);
     let begun = false;
     const onHeard = ({ tick, ticksPerSecond, certainty }: Heard) => {
         if (state.moved) return;
         if (practice && endRound(tick)) return;
-        Object.assign(clock, { tick, at: performance.now(), perMs: ticksPerSecond / 1000, running: true, from: -Infinity, delay: 0 });
+        Object.assign(clock, { tick, at: performance.now(), perMs: ticksPerSecond / 1000, running: true });
         // Chords may begin only after an upbeat, where the marker waits.
         begun ||= ticksPerSecond > 0 && tick > from + 60;
         showStatus(practice ? 'Waiting for you' : begun ? 'Listening' : state.strumming ? 'Start strumming, best without singing' : 'Listening: start playing', certainty < 0.3);
@@ -750,7 +771,7 @@ function stopFollowing() {
     // The next start, in either way, goes on from here, or from the top after the end.
     // What was heard last is not quite exact.
     const atEnd = clock.tick >= state.bars.at(-1)!.end - (waits ? 0 : 960);
-    Object.assign(clock, { tick: atEnd ? 0 : clock.tick, running: false });
+    setClock(atEnd ? 0 : clock.tick);
     api.tickPosition = clock.tick;
 }
 
@@ -927,21 +948,14 @@ api.midiLoaded.on(() => {
 api.playerPositionChanged.on(e => {
     // Stopping the old score is reported late, when the new one already has its place.
     if (state.listener || state.moved || startAt !== null) return;
-    // It begins, or goes back to the start of a loop.
-    if (!clock.running) clock.from = Math.min(clock.tick, e.currentTick);
-    else if (e.currentTick < clock.tick) clock.from = e.currentTick;
-    clock.tick = e.currentTick;
-    clock.at = performance.now();
-    clock.perMs = (e.modifiedTempo * 960) / 60000;
-    clock.delay = delayOf(api);
-    showPlace(barAt(e.currentTick));
     // During the count-in the player runs but the position stands still, so the
     // clock starts on the first position after it.
-    clock.running = api.playerState === alphaTab.synth.PlayerState.Playing && !e.isSeek && e.currentTick > 0;
+    const running = api.playerState === alphaTab.synth.PlayerState.Playing && !e.isSeek && e.currentTick > 0;
+    report({ tick: e.currentTick, perMs: (e.modifiedTempo * 960) / 60000, running });
 });
 api.playerStateChanged.on(e => {
     showMode();
-    if (e.state !== alphaTab.synth.PlayerState.Playing && !state.listener) clock.running = false;
+    if (e.state !== alphaTab.synth.PlayerState.Playing && !state.listener && !state.moved) report({ running: false });
 });
 
 stage.addEventListener('click', event => {
@@ -970,7 +984,7 @@ $('restart').addEventListener('click', () => {
     api.stop();
     if (startAt !== null) startAt = 0;
     state.firstLine = 0;
-    Object.assign(clock, { tick: 0, running: false });
+    setClock(0);
 });
 
 const remember = () => send({ type: 'settings', settings: state.settings });
