@@ -43,9 +43,9 @@ body {
   position: absolute; z-index: 2; inset: 0; margin: 0; padding: 24px; display: grid; place-content: center;
   text-align: center; background: var(--paper);
 }
-/* Above the notes, where it covers the least. */
+/* At the bottom, above the controls. At the top it would cover the title and the note about alphaTab, which has to stay visible. */
 #notice {
-  position: absolute; z-index: 1; top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); max-width: calc(100% - 16px);
+  position: absolute; z-index: 1; right: calc(8px + env(safe-area-inset-right)); max-width: calc(100% - 16px);
   display: flex; align-items: center; gap: 6px; font-size: 13px; pointer-events: none;
 }
 #listening { margin: 0; padding: 4px 10px; border-radius: 14px; background: var(--panel); }

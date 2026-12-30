@@ -31,6 +31,7 @@ const progress = $('progress').firstElementChild as HTMLElement;
 const playButton = $<HTMLButtonElement>('play');
 const followButton = $<HTMLButtonElement>('follow');
 const listening = $('listening');
+const notice = $('notice');
 const skipButton = $('skip');
 const favouriteButton = $('favourite');
 const seek = $<HTMLInputElement>('seek');
@@ -184,6 +185,7 @@ function drawFrame(now: number) {
     drag.step(now - lastFrame);
     pull.step(now - lastFrame);
     takeReports(now);
+    setStyle(notice, 'bottom', `${document.body.clientHeight - stage.offsetTop - freeHeight() + 8}px`);
     const timeline = state.timeline;
     if (timeline) {
         const tick = currentTick(now);
@@ -782,7 +784,7 @@ function stopFollowing() {
 }
 
 let statusTimer = 0;
-/** Shows a short text above the score, for some seconds or until the next one. */
+/** Shows a short text at the bottom, for some seconds or until the next one. */
 function showStatus(text: string, unsure = false, seconds?: number) {
     clearTimeout(statusTimer);
     if (listening.textContent !== text) listening.textContent = text;
