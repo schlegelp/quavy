@@ -368,7 +368,7 @@ function placeCursor(x: number, y: number, height: number) {
     setStyle(cursor, 'height', `${height}px`);
 }
 
-function setStyle(el: HTMLElement, name: 'display' | 'transform' | 'opacity' | 'height', value: string) {
+function setStyle(el: HTMLElement, name: 'display' | 'transform' | 'opacity' | 'height' | 'bottom', value: string) {
     if (el.style[name] !== value) el.style[name] = value;
 }
 
