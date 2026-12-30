@@ -14,7 +14,7 @@ Quavy lets you take your sheet music everywhere you go. It turns photos and PDFs
 4. **"Follow me".** Quavy listens to you play and moves the score along. It stops when you stop.
 5. **"Wait for me".** For practising: the score moves on only when you play the right notes.
 6. **Arrange it for your instrument.** Turn piano music into a version for guitar or ukulele, with notes, tablature or chords to strum.
-7. **Make piano pieces easier.** Choose how far your hands can reach, how many notes they play at once and how busy the accompaniment is. You can listen to the result first. It becomes a new piece, and the original stays as it is.
+7. **Make piano pieces easier.** Choose how far your hands can reach, how many notes they play at once and how busy the accompaniment is, or move the piece to a key with fewer sharps and flats. You can listen to the result first. It becomes a new piece, and the original stays as it is.
 8. **Print it, or save it as a PDF.** Any piece in your library, also the easier versions and those for guitar and ukulele. For these two, you choose notes, tablature or both, or the chords alone if the piece has chords to strum.
 9. **Keep your library in order.** Search, favourites and collections. You can share pieces with other people and import MusicXML files from other music apps.
 10. **Your music stays on your phone,** unless you share a piece or turn on the backup. No account, no advertising, no tracking. The app goes online only to look for a new version, and only if you allow it.

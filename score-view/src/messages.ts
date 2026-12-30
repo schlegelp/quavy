@@ -84,6 +84,8 @@ export interface Key {
     semitones: number;
     /** Such as "G major". */
     name: string;
+    /** How many sharps it has. Below 0, how many flats. */
+    fifths: number;
 }
 
 export interface Arrangement {
@@ -106,13 +108,17 @@ export interface Easing {
     notes: number | null;
     /** How often the accompaniment has notes: as written, once a beat, or only on the main beats. */
     rhythm: 'all' | 'beat' | 'main';
+    /** How far the piece moves to another key. */
+    semitones: number;
 }
 
 export interface Eased {
     xml: string;
     /** The speed of the original, if its file does not say it. */
     tempo: number | null;
-    /** How many bars are different now, and how many there are. */
+    /** Easier keys, the easiest first, and at the end the original. */
+    keys: Key[];
+    /** How many bars are easier now apart from the key, and how many there are. */
     changed: number;
     bars: number;
 }

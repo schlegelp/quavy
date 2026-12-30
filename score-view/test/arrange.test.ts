@@ -60,7 +60,7 @@ describe('arranging for guitar', () => {
         expect(kept.xml).toContain('<fifths>-3</fifths>');
     });
     it('does not suggest another key when the piece is in a good one', () => {
-        expect(arrange(piano([bar(melody, broken)]), 'guitar', 'full', null).keys).toEqual([{ semitones: expect.any(Number), name: 'C major' }]);
+        expect(arrange(piano([bar(melody, broken)]), 'guitar', 'full', null).keys).toEqual([{ semitones: expect.any(Number), name: 'C major', fifths: 0 }]);
     });
     it('gives a tied note the same pitch as before, also in the next bar', () => {
         const tie = (type: string) => `<tie type="${type}"/>`;

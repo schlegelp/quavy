@@ -10,7 +10,7 @@ import { all, children } from '../src/xml';
 import { back, bar, piano, play, read } from './piano';
 import { load } from './scores';
 
-const asWritten: Easing = { reach: null, notes: null, rhythm: 'all' };
+const asWritten: Easing = { reach: null, notes: null, rhythm: 'all', semitones: 0 };
 const eased = (bars: string[], easing: Partial<Easing>) => read(ease(piano(bars), { ...asWritten, ...easing }).xml).voices;
 const tune = play('E5', 2, 1) + play('D5', 2, 1) + play('C5', 4, 1);
 const pick = (task: Partial<Parameters<typeof chooseNotes>[0]>) =>
@@ -43,7 +43,7 @@ describe('choosing the notes of a hand', () => {
 
 describe('making a piano piece easier', () => {
     it('changes nothing if everything fits', () => {
-        const { changed, bars } = ease(piano([bar(tune, play('C3 G3', 8, 2))]), { reach: 12, notes: 3, rhythm: 'beat' });
+        const { changed, bars } = ease(piano([bar(tune, play('C3 G3', 8, 2))]), { reach: 12, notes: 3, rhythm: 'beat', semitones: 0 });
         expect([changed, bars]).toEqual([0, 1]);
     });
     it('brings chords into reach, with their signs and staves', () => {
@@ -229,7 +229,36 @@ describe('making a piano piece easier', () => {
     });
     it('leaves chords to strum alone', () => {
         const source = arrange(piano([bar(tune, play('C3 G3', 8, 2)), bar(tune, play('C3 G3', 8, 2))]), 'guitar', 'strum', null).xml;
-        expect(ease(source, { reach: 11, notes: 2, rhythm: 'main' }).changed).toBe(0);
+        expect(ease(source, { reach: 11, notes: 2, rhythm: 'main', semitones: 0 }).changed).toBe(0);
+    });
+    describe('in another key', () => {
+        const minor = piano([bar(play('Db5', 4, 1) + play('A4', 4, 1), play('Bb2', 8, 2)), bar(play('Bb4', 8, 1), play('Bb2', 8, 2))], -5);
+        it('offers the easiest keys first, and the original at the end', () => {
+            const { keys } = ease(minor, asWritten);
+            expect(keys.map(k => k.name)).toEqual(['A minor', 'D minor', 'B♭ minor']);
+            expect(keys.map(k => k.fifths)).toEqual([0, -1, -5]);
+            expect([keys[0].semitones, keys.at(-1)!.semitones]).toEqual([-1, 0]);
+        });
+        it('offers no other key for a piece that is easy already', () => expect(ease(piano([bar(tune, play('C3', 8, 2))]), asWritten).keys.map(k => k.name)).toEqual(['C major']));
+        it('moves the notes and the key, and keeps the names of accidentals', () => {
+            const { xml, changed } = ease(minor.replace('<voice>1', '<voice>1</voice><accidental>flat</accidental><voice>1'), { ...asWritten, semitones: -1 });
+            expect(xml).toContain('<fifths>0</fifths>');
+            expect(xml).not.toContain('<accidental');
+            expect(read(xml).voices).toEqual([['0:72', '4:68'], ['0:45']]);
+            // The seventh step of A minor is G sharp, not A flat.
+            expect(all(read(xml).measure, 'step').map(s => s.textContent)).toEqual(['C', 'G', 'A']);
+            // This counts what gets easier apart from the key.
+            expect(changed).toBe(0);
+        });
+        it('moves a singer and the names of chords too', () => {
+            const name = '<harmony><root><root-step>E</root-step><root-alter>-1</root-alter></root><kind>minor</kind><bass><bass-step>B</bass-step><bass-alter>-1</bass-alter></bass></harmony>';
+            const song = minor
+                .replace('<part id="P1">', `<part id="P0">${['1', '2'].map(n => `<measure number="${n}"><attributes><divisions>2</divisions><key><fifths>-5</fifths></key></attributes>${name}${play('Bb4', 8, 1)}</measure>`).join('')}</part><part id="P1">`)
+                .replace('<score-part id="P1">', '<score-part id="P0"><part-name/></score-part><score-part id="P1">');
+            const { xml } = ease(song, { ...asWritten, semitones: -1 });
+            expect(read(xml).voices).toEqual([['0:69']]);
+            expect([all(read(xml).measure, 'root')[0].textContent, all(read(xml).measure, 'bass')[0].textContent]).toEqual(['D', 'A']);
+        });
     });
     it('takes over the speed mark of a scan', () => expect(ease(piano([bar(tune, play('C3', 8, 2))]), asWritten, 'Allegro').xml).toContain('>Allegro</words>'));
 });
@@ -237,7 +266,7 @@ describe('making a piano piece easier', () => {
 const folder = '../app/assets/examples';
 const examples = readdirSync(folder).filter(f => f.endsWith('.mxl') && !/carcassi|greensleeves/.test(f));
 // All 48 together take too long, so each value comes up at least once.
-const all48: Easing[] = [11, 12, 14, null].flatMap(reach => [2, 3, 4, null].flatMap(notes => (['all', 'beat', 'main'] as const).map(rhythm => ({ reach, notes, rhythm }))));
+const all48: Easing[] = [11, 12, 14, null].flatMap(reach => [2, 3, 4, null].flatMap(notes => (['all', 'beat', 'main'] as const).map((rhythm, i) => ({ reach, notes, rhythm, semitones: [0, -1, 3][i] }))));
 const choices = process.env.ALL_SETTINGS ? all48 : all48.filter((_, i) => i % 13 === 0);
 
 /** What each hand strikes in a bar, by the time. */
@@ -271,7 +300,7 @@ describe.each(examples)('%s', name => {
         }
     });
     it('can still be opened', () => {
-        const { xml } = ease(source, { reach: 11, notes: 2, rhythm: 'main' });
+        const { xml } = ease(source, { reach: 11, notes: 2, rhythm: 'main', semitones: 0 });
         expect(load(xml).masterBars).toHaveLength(load(source).masterBars.length);
     });
 });

@@ -502,7 +502,7 @@ export function openEased({ xml, mark, easing, settings, playsRepeats, look }: E
         const place = easier.xml === xml ? { tick: clock.tick } : undefined;
         if (!place) easier = { xml, results: new Map() };
         const { results } = easier;
-        const name = JSON.stringify([easing.reach, easing.notes, easing.rhythm]);
+        const name = JSON.stringify([easing.reach, easing.notes, easing.rhythm, easing.semitones]);
         const eased = results.get(name) ?? ease(xml, easing, mark);
         results.delete(name);
         results.set(name, eased);

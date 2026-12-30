@@ -1,4 +1,4 @@
-import type { Easing, FromView } from '@quavy/score-view/messages';
+import type { Easing, FromView, Key } from '@quavy/score-view/messages';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text } from 'react-native';
@@ -26,14 +26,24 @@ const rhythms: [Easing['rhythm'], string][] = [
     ['all', 'As written']
 ];
 
-const isSame = (a: Easing, b: Easing) => a.reach === b.reach && a.notes === b.notes && a.rhythm === b.rhythm;
+const isSame = (a: Easing, b: Easing) => a.reach === b.reach && a.notes === b.notes && a.rhythm === b.rhythm && a.semitones === b.semitones;
+
+const signsIn = (fifths: number) => (fifths ? `${Math.abs(fifths)} ${fifths > 0 ? 'sharp' : 'flat'}${Math.abs(fifths) > 1 ? 's' : ''}` : 'no sharps or flats');
+
+/** Such as "Key: 5 flats" or "Key: no sharps or flats, 1 semitone lower". */
+function keyLabel(keys: Key[] = [], semitones: number): string {
+    const key = keys.find(k => k.semitones === semitones);
+    if (!key) return 'Key';
+    const distance = semitones ? `, ${Math.abs(semitones)} semitone${Math.abs(semitones) > 1 ? 's' : ''} ${semitones > 0 ? 'higher' : 'lower'}` : '';
+    return `Key: ${signsIn(key.fifths)}${distance}`;
+}
 
 /** Turns a piano piece into an easier one. The player shows how it will be, and the original stays as it is. */
 export default function EasierScreen() {
     const texts = useTexts();
     const { id } = useLocalSearchParams<{ id: string }>();
     const { piece, problem, isShown, ...preview } = usePreview(id);
-    const [easing, setEasing] = useState<Easing>({ reach: 12, notes: 3, rhythm: 'all' });
+    const [easing, setEasing] = useState<Easing>({ reach: 12, notes: 3, rhythm: 'all', semitones: 0 });
     /** While another one is being made, the last one stays. */
     const [eased, setEased] = useState<Extract<FromView, { type: 'eased' }> | null>(null);
     const isReady = !!eased && isSame(eased.asked, easing);
@@ -50,14 +60,22 @@ export default function EasierScreen() {
     return (
         <PreviewLayout
             title="Make it easier"
-            isReady={isReady && eased.changed > 0}
+            isReady={isReady && (eased.changed > 0 || easing.semitones !== 0)}
             onAdd={() => preview.add(`${piece.title.replace(/ \(easier\)$/, '')} (easier)`, 'piano', eased!)}
             choices={
                 <>
                     <ChoiceField label="Widest reach of a hand" options={reaches} chosen={easing.reach} onChoose={reach => change({ reach })} />
                     <ChoiceField label="Notes at once in each hand" options={counts} chosen={easing.notes} onChoose={notes => change({ notes })} />
                     <ChoiceField label="Accompaniment" options={rhythms} chosen={easing.rhythm} onChoose={rhythm => change({ rhythm })} />
-                    <Text style={texts.quiet}>{!isReady ? '…' : eased.changed ? `Changes ${eased.changed} of ${eased.bars} bars.` : 'With these choices, the piece stays as it is.'}</Text>
+                    <ChoiceField
+                        label={keyLabel(eased?.keys, easing.semitones)}
+                        options={(eased?.keys ?? [{ semitones: 0, name: '' }]).map(k => [k.semitones, k.semitones ? k.name : 'As written'] as const)}
+                        chosen={easing.semitones}
+                        onChoose={semitones => change({ semitones })}
+                    />
+                    <Text style={texts.quiet}>
+                        {!isReady ? '…' : eased.changed ? `${easing.semitones ? 'Also changes' : 'Changes'} ${eased.changed} of ${eased.bars} bars.` : easing.semitones ? 'Apart from the key, the piece stays as it is.' : 'With these choices, the piece stays as it is.'}
+                    </Text>
                 </>
             }
         >

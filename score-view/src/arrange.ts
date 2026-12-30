@@ -3,18 +3,19 @@
  * guitar music for ukulele. The melody and the bass come first. Whatever else fits
  * under one hand fills the space between them.
  */
-import { alterOf, barLength, beamAgain, canBeWritten, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, keepNotes, lineOf, meanPitch, midiOf, midiOfLine, type Place, put, readBar, remove, removeNotation, setLength, setPitch, silence, sounding, stavesIn, steps, unitsOf, type Voice, writeBar } from './bar';
+import { alterOf, barLength, beamAgain, canBeWritten, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, keepNotes, lineOf, meanPitch, midiOf, type Place, put, readBar, remove, removeNotation, setLength, setPitch, silence, sounding, stavesIn, unitsOf, type Voice, writeBar } from './bar';
 import { chordsOf, moveChord } from './chords';
 import { findPositions, handFor, LAST_FRET, type Times } from './fingering';
+import { findMode, keyName, type Mode, moveChordName, moveKey, soundAsWritten, transpose } from './keys';
 import { linesIn, tidyCurves } from './lines';
 import { type Arrangement, hasStrings, type Instrument, type Key, type StringInstrument, type Strumming, type Version } from './messages';
 import { parseScore, type Score, writeScore } from './score';
-import { beamBeatIn, beatsOf, fifthsIn, readTime, semitonesIn, type State, statesIn, trebleClef, wordsFor, writeSign } from './signs';
+import { beamBeatIn, beatsOf, fifthsIn, readTime, type State, statesIn, trebleClef, wordsFor, writeSign } from './signs';
 import { isTempoMark } from './speed';
 import { dropTablature, instruments, partEntry, shiftOf } from './strings';
 import { addStrumming, effortOf, strummingIn } from './strum';
 import { suggestTempo } from './tempo';
-import { all, child, children, make, textOf } from './xml';
+import { all, child, children, make } from './xml';
 
 /** What the music is arranged for. */
 interface Target {
@@ -488,12 +489,6 @@ function choose({ bars, wasForStrings }: Music, semitones: number, target: Targe
 
 // ---------------------------------------------------------------------- Keys
 
-/** Null if there is no telling. */
-type Mode = 'major' | 'minor' | null;
-
-/** With as few sharps or flats as possible. */
-const moveKey = (fifths: number, semitones: number) => (semitones % 12 ? ((((fifths + 7 * semitones + 5) % 12) + 12) % 12) - 5 : fifths);
-
 /** How well the piece lies on the instrument in a key. The numbers are percentages, weighed by how much they matter. */
 function ease(music: Music, semitones: number, target: Target): number {
     const { melody, bass, all, groups, times } = choose(music, semitones, target);
@@ -537,51 +532,12 @@ const moveAll = ({ bars }: Music, semitones: number) =>
 const best = (music: Music, choices: number[], target: Target) =>
     choices.map(semitones => ({ semitones, ease: ease(music, semitones, target) })).reduce((a, b) => (b.ease > a.ease ? b : a));
 
-function keyName(fifths: number, mode: Mode): string {
-    const tonic = (f: number) => `${'FCGDAEB'[(f + 1 + 14) % 7]}${f > 5 ? '♯' : f < -1 ? '♭' : ''}`;
-    const major = `${tonic(fifths)} major`;
-    const minor = `${tonic(fifths + 3)} minor`;
-    return mode === null ? `${major} / ${minor}` : mode === 'minor' ? minor : major;
-}
-
-function findMode(bars: Element[][], last: Bar): Mode {
-    const mode = all(bars[0][0], 'mode')[0]?.textContent?.trim();
-    if (mode === 'minor' || mode === 'major') return mode;
-    const notes = voicesOf(last).flatMap(v => v.events).flatMap(sounding);
-    if (!notes.length) return null;
-    // Most pieces end on their first step.
-    const ending = Math.min(...notes.map(n => midiOf(n)!)) % 12;
-    const major = (((last.fifths * 7) % 12) + 12) % 12;
-    return ending === major ? 'major' : ending === (major + 9) % 12 ? 'minor' : null;
-}
-
 // ------------------------------------------------------- Putting together
 
 /** Where a chosen note is written. One that changed its octave is off by twelve. */
 function placeFor({ pitch, original }: Choice, fifths: number, semitones: number): Place {
     const { line, alter } = transpose(original.line, original.alter, fifths, semitones);
     return { line: line + 7 * Math.round((pitch - original.midi - semitones) / 12), alter };
-}
-
-/** Moves a pitch by an interval, so that the notes keep their names in the new key. */
-function transpose(line: number, alter: number, fifths: number, semitones: number): { line: number; alter: number } {
-    const change = moveKey(fifths, semitones) - fifths;
-    const about = Math.round((semitones * 7) / 12);
-    // One fifth is four steps up. Of all lines with that name, take the nearest.
-    const lines = about + ((((4 * change - about + 3) % 7) + 7) % 7) - 3;
-    return { line: line + lines, alter: midiOfLine(line) + alter + semitones - midiOfLine(line + lines) };
-}
-
-function moveChordName(harmony: Element, fifths: number, semitones: number) {
-    for (const name of ['root', 'bass']) {
-        const el = child(harmony, name);
-        const step = el && steps.indexOf(textOf(el, `${name}-step`));
-        if (!el || step === null || step < 0) continue;
-        const moved = transpose(28 + step, Number(textOf(el, `${name}-alter`)) || 0, fifths, semitones);
-        el.replaceChildren(make(el, `${name}-step`, steps[moved.line % 7]));
-        if (moved.alter) el.append(make(el, `${name}-alter`, String(moved.alter)));
-    }
-    remove(harmony, 'staff', 'frame');
 }
 
 /** Signs that belong to the piano, or to a staff that is gone. */
@@ -603,7 +559,10 @@ function cleanSigns(measure: Element, fifths: number, semitones: number) {
         // The standard asks for at least one.
         else if (!child(direction, 'direction-type')) direction.prepend(make(direction, 'direction-type', ''));
     }
-    for (const harmony of children(measure, 'harmony')) moveChordName(harmony, fifths, semitones);
+    for (const harmony of children(measure, 'harmony')) {
+        moveChordName(harmony, fifths, semitones);
+        remove(harmony, 'staff');
+    }
 }
 
 /** Both hands often have the same sign at the same time. */
@@ -666,7 +625,8 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     if (wasForStrings) findBroken(bars);
     if (version === 'simple') for (const bar of bars) simplify(bar);
     const { fifths } = bars[0];
-    const mode = findMode(parts, bars.findLast(b => b.upper || b.lower)!);
+    const last = bars.findLast(b => b.upper || b.lower)!;
+    const mode = findMode(parts[0][0], voicesOf(last).flatMap(v => v.events).flatMap(sounding).map(n => midiOf(n)!), last.fifths);
     if (strummed) {
         for (const bar of bars) {
             keepMelody(bar);
@@ -675,7 +635,7 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     }
     const music = { bars: bars.map(readNotes), wasForStrings };
 
-    const keys: Key[] = (strummed ? keysToStrum(strummed, instrument, strumming ? semitones : null) : keysToPick(music, fifths, mode, target)).map(semitones => ({ semitones, name: keyName(moveKey(fifths, semitones), mode) }));
+    const keys: Key[] = (strummed ? keysToStrum(strummed, instrument, strumming ? semitones : null) : keysToPick(music, fifths, mode, target)).map(semitones => ({ semitones, name: keyName(moveKey(fifths, semitones), mode), fifths: moveKey(fifths, semitones) }));
     const chosenKey = keys.find(k => semitones !== null && (k.semitones - semitones) % 12 === 0) ?? keys.at(-1)!;
 
     const pitches = strummed ? moveAll(music, chosenKey.semitones) : choose(music, chosenKey.semitones, target).pitches;
@@ -767,24 +727,5 @@ function keepSigns(measures: Element[], signs: Extra[][][]) {
         const extras = signsFromOthers(bar.extras, signs.flatMap(part => part[i]));
         extras.push(...(named[i]?.filter(isName) ?? []));
         if (extras.some(e => !bar.extras.includes(e))) writeBar(measure, { ...bar, extras });
-    }
-}
-
-/** Writes the notes of a clarinet, for example, as they sound. "shift" counts until the file gives another one. */
-function soundAsWritten(measures: Element[], shift: number) {
-    /** As written. */
-    let fifths = 0;
-    for (const el of measures.flatMap(m => [...m.getElementsByTagName('*')])) {
-        if (el.tagName === 'attributes') {
-            // The standard puts the key first, which already needs this.
-            const [transposed] = children(el, 'transpose');
-            if (transposed) shift = semitonesIn(transposed);
-        } else if (el.tagName === 'fifths') {
-            fifths = Number(el.textContent) || 0;
-            el.textContent = String(moveKey(fifths, shift));
-        } else if (el.tagName === 'note' && shift && !isRest(el)) {
-            const { line, alter } = transpose(lineOf(el)!, alterOf(el), fifths, shift);
-            setPitch(el, line, alter);
-        } else if (el.tagName === 'harmony' && shift) moveChordName(el, fifths, shift);
     }
 }

@@ -253,9 +253,10 @@ Ten first pages of classical guitar music by different composers (Mutopia, clean
 - **Reach:** seventh, octave, ninth or as written. Notes that are too far from the melody (right hand) or from the bass (left hand) move by an octave, or are left out if they would only double another note or sound muddy.
 - **Notes at once in each hand:** 2, 3, 4 or as written. The melody and the bass stay. Then notes count more if no other one has their name, and the third more than the fifth.
 - **Accompaniment:** as written, once a beat, or only on the main beats. Broken chords become chords. The melody keeps its rhythm, also when the left hand has it below chords after the beat, but between the beats it has no chords.
+- **Key:** up to two keys with fewer sharps and flats, the easiest first. What counts is the key signature, how many notes are on black keys, and how far the piece moves. The key changes first, so that reach and number of notes fit what is played. Singers and chord names move too, and printed fingerings go, because the fingers fall on other keys.
 - **Tests:** all 48 combinations on four examples, and three combinations on 29 local scores and scans. No chord is wider or has more notes than chosen, and all bars keep their length. No pianist has judged the results yet.
 - **Not covered:** fast runs in the melody, jumps of the left hand, notes held in one hand while it plays others far away (as in the original, this needs the pedal), and music with several equal voices, such as fugues.
-- **Later:** only for chosen bars, an easier key.
+- **Later:** only for chosen bars.
 
 ### Printed chord names: status on 26 December 2026
 
@@ -569,7 +570,7 @@ Not decided yet, apart from the score previews, which are built. The speed train
 **Big**
 
 - **Practice coach.** "Wait for me" already hears which notes are played. Quavy could remember the bars where the player hesitates or slips, tint them in the score, and offer to practise the hardest ones: as a loop, or in an easier version. The hard part is telling a real slip from a note that the microphone misheard.
-- **Another key.** Move a song to suit a voice, or a piano piece to a key with fewer sharps and flats.
+- **Another key.** Move a song to suit a voice. An easier key for piano pieces is built, as part of "Make it easier".
 - **Fingering for piano,** above all in easier versions. Hard to do well, and a pianist has to judge it.
 - **Setlists:** pieces in the order of a lesson or a performance, one straight after the other.
 - **Pages with tablature only.** See the [draft plan](#pages-with-tablature-only-draft-plan).

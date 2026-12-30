@@ -1,14 +1,16 @@
 /**
  * Makes a piano piece easier: chords that a hand can reach, with fewer notes, and an
- * accompaniment with fewer of them. The melody and the bass stay. Everything else in the
+ * accompaniment with fewer of them. The melody and the bass stay. The
+ * whole piece can also move to a key with fewer sharps and flats. Everything else in the
  * file is left alone.
  */
-import { alterOf, type Bar, barLength, beamAgain, canBeWritten, closestLength, type Event, firstStaff, handOver, hasTie, keepNotes, lengthOf, lineOf, meanPitch, midiOf, type Place, put, readBar, setLength, setPitch, silence, sounding, staffOf, stavesIn, type Voice, writeBar } from './bar';
+import { alterOf, type Bar, barLength, beamAgain, canBeWritten, closestLength, type Event, firstStaff, handOver, hasTie, isRest, keepNotes, lengthOf, lineOf, meanPitch, midiOf, type Place, put, readBar, setLength, setPitch, silence, sounding, staffOf, stavesIn, type Voice, writeBar } from './bar';
 import { SLACK } from './check';
+import { easierKeys, findMode, moveScore } from './keys';
 import { linesIn, tidyCurves, tidyTies, tiesIn } from './lines';
-import type { Eased, Easing } from './messages';
+import type { Eased, Easing, Key } from './messages';
 import { isStrummed, parseScore, type Score, shortBars, writeScore } from './score';
-import { barLengthIn, beamBeatIn, beatsOf, clefIn, clefName, readTime, type State, statesIn, wordsFor } from './signs';
+import { barLengthIn, beamBeatIn, beatsOf, clefIn, clefName, fifthsIn, readTime, type State, statesIn, wordsFor } from './signs';
 import { suggestTempo } from './tempo';
 import { all, children, make, textOf } from './xml';
 
@@ -462,13 +464,27 @@ function dropSilentVoices(voices: Voice[]) {
 
 // ----------------------------------------------------------------- Putting together
 
-export function ease(source: string, { reach, notes, rhythm }: Easing, mark = ''): Eased {
+/** All that has to stay on the piano, and the key at its end. */
+function keysFor({ bars }: Score, players: Player[]): Key[] {
+    const staves = players.flatMap(stavesOf);
+    const notesIn = (bar: number) => staves.flatMap(s => children(s.measures[bar], 'note').filter(n => isIn(s, n) && !isRest(n)));
+    const notes = bars[0].map((_, bar) => notesIn(bar));
+    const { measures } = players[0].right;
+    const last = notes.findLastIndex(n => n.length);
+    const mode = findMode(measures[0], notes[last].map(n => midiOf(n)!), fifthsIn(statesIn(measures)[last]));
+    return easierKeys(measures, notes.flat(), mode);
+}
+
+export function ease(source: string, { reach, notes, rhythm, semitones }: Easing, mark = ''): Eased {
     const score = parseScore(source);
     const players = findPlayers(score);
     if (!players.length) throw new Error('There are no notes in this piece.');
     const limits = { reach: reach ?? Infinity, notes: notes ?? Infinity };
     // With fewer notes, the guess would be another one.
     const tempo = suggestTempo(score.bars, mark);
+    const keys = keysFor(score, players);
+    // First, so that the rest fits the pitches that will be played.
+    moveScore(score.bars, semitones);
     const changed = new Set<number>();
     const short = shortBars(score.bars);
     for (const player of players) {
@@ -491,5 +507,5 @@ export function ease(source: string, { reach, notes, rhythm }: Easing, mark = ''
         tidy();
     }
     if (mark) score.bars[0][0].prepend(wordsFor(score.parts[0], mark));
-    return { xml: writeScore(score.doc), tempo, changed: changed.size, bars: score.bars[0].length };
+    return { xml: writeScore(score.doc), tempo, keys, changed: changed.size, bars: score.bars[0].length };
 }
