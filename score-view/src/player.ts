@@ -105,8 +105,11 @@ const clock = { tick: 0, at: 0, perMs: 0, running: false, shown: 0 };
 let reports: { due: number; change: Partial<Pick<typeof clock, 'tick' | 'perMs'>> & { running: boolean } }[] = [];
 
 function report(change: (typeof reports)[number]['change']) {
+    const now = performance.now();
+    // Nothing is drawn while the page is hidden, and they would pile up.
+    takeReports(now);
     // Not before the last one, if the delay gets shorter.
-    reports.push({ due: Math.max(performance.now() + delayOf(api), reports.at(-1)?.due ?? 0), change });
+    reports.push({ due: Math.max(now + delayOf(api), reports.at(-1)?.due ?? 0), change });
 }
 
 function takeReports(now: number) {
@@ -114,6 +117,8 @@ function takeReports(now: number) {
         const { due, change } = reports.shift()!;
         Object.assign(clock, { at: due }, change);
         if (change.tick !== undefined) showPlace(barAt(change.tick));
+        // The music has stopped, and this is the place where.
+        else if (isPanelOpen()) showChords();
     }
 }
 
@@ -131,7 +136,7 @@ function currentTick(now: number): number {
     const difference = target - clock.shown;
     const far = Math.abs(difference) > 960;
     // The player went to another place, or on to the next notes to wait for: glide there, so that the eye can follow.
-    if (following && (far || difference < -240 || state.listener!.waits)) clock.shown += difference * Math.min(1, (now - lastFrame) / 120);
+    if (following && (far || difference < -240 || state.listener!.waits)) clock.shown = Math.abs(difference) < 2 ? target : clock.shown + difference * Math.min(1, (now - lastFrame) / 120);
     // Large differences are real jumps (restart, new piece); small ones are drift.
     else if (far || !clock.running) clock.shown = target;
     else {
@@ -328,7 +333,8 @@ function placeMarker(timeline: Timeline, tick: number, passed: number, x: number
     const { marker } = opened.score.look;
     if (cursor.hidden !== (marker !== 'line')) cursor.hidden = !cursor.hidden;
     if (ball.hidden !== (marker !== 'ball')) ball.hidden = !ball.hidden;
-    if (marker === 'notes') (lights ??= new Lights(scoreEl, momentsOf(api.score!))).show(tick);
+    // While the score waits, the notes to play next light up at once.
+    if (marker === 'notes') (lights ??= new Lights(scoreEl, momentsOf(api.score!))).show(state.listener?.waits ? clock.tick : tick);
     else lights?.clear();
     if (marker === 'line') {
         const at = timeline.at(tick);
