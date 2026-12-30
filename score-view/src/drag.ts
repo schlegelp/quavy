@@ -12,7 +12,7 @@ export interface Track {
 }
 
 /** Less than this is a tap. */
-const THRESHOLD = 10;
+export const THRESHOLD = 10;
 /** How long a glide takes to lose most of its speed, in milliseconds. */
 const GLIDE = 220;
 /** Only the last movements before letting go count for the speed, in milliseconds. */

@@ -4,7 +4,7 @@ import { ease } from './ease';
 import { handName } from './check';
 import { fromTicks, isPanelOpen, openPanel, type Place, showChordPanel, toTicks } from './chord-panel';
 import { moveChord } from './chords';
-import { createDrag, type Track } from './drag';
+import { createDrag, THRESHOLD, type Track } from './drag';
 import { type Listener, listen } from './listener';
 import { endOf, pieceOf, playedStaves, practiceOf } from './piece';
 import type { Heard } from './follower';
@@ -330,20 +330,23 @@ let lights: Lights | null = null;
 let landings: { tempo: number; speeds: Speed[]; all: Point[] } | null = null;
 /** How much the ball bounces. While nothing plays, it rests on its note. */
 let bounce = 0;
+/** The height that the notice takes at the bottom, with some space around it. */
+const NOTICE = 36;
 
 /** "x" and "yOf" say how far the drawing of a line is moved. */
 function placeMarker(timeline: Timeline, tick: number, passed: number, x: number, yOf: (line: number) => number) {
     const { marker } = opened.score.look;
+    const at = timeline.at(tick);
+    const line = timeline.lines[at.line];
+    const top = yOf(at.line) + line.top;
+    // It must not cover the notes that are played next.
+    notice.classList.toggle('left', top + line.height > freeHeight() - NOTICE && x + at.x > stage.clientWidth / 2);
     if (cursor.hidden !== (marker !== 'line')) cursor.hidden = !cursor.hidden;
     if (ball.hidden !== (marker !== 'ball')) ball.hidden = !ball.hidden;
     // While the score waits, the notes to play next light up at once.
     if (marker === 'notes') (lights ??= new Lights(scoreEl, momentsOf(api.score!))).show(state.listener?.waits ? clock.tick : tick);
     else lights?.clear();
-    if (marker === 'line') {
-        const at = timeline.at(tick);
-        const line = timeline.lines[at.line];
-        placeCursor(x + at.x, yOf(at.line) + line.top, line.height);
-    }
+    if (marker === 'line') placeCursor(x + at.x, top, line.height);
     if (marker === 'ball') placeBall(timeline, tick, passed, x, yOf);
 }
 
@@ -1061,13 +1064,13 @@ const showWaits = makeChoice<'follow' | 'wait'>('waits', choice => {
 /** How long a finger stays on a button until it counts as a long press, in milliseconds. */
 const LONG = 500;
 let pressTimer = 0;
+let pressedAt = { x: 0, y: 0 };
 // The same choice as in the settings, but quicker.
 followButton.addEventListener('pointerdown', e => {
     if (!e.isPrimary || e.button || state.strumming) return;
+    pressedAt = fingerOf(e);
     clearTimeout(pressTimer);
     pressTimer = window.setTimeout(() => {
-        // The finger is pulling at the controls.
-        if (!pull.isTap()) return;
         // Letting go must not start it, also if the controls were still gliding.
         isAnswered = true;
         touched = null;
@@ -1077,6 +1080,9 @@ followButton.addEventListener('pointerdown', e => {
     }, LONG);
 });
 // Anywhere, because the button can move away under the finger.
+document.addEventListener('pointermove', e => {
+    if (Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) > THRESHOLD) clearTimeout(pressTimer);
+}, true);
 for (const type of ['pointerup', 'pointercancel'] as const) document.addEventListener(type, () => clearTimeout(pressTimer), true);
 followButton.addEventListener('contextmenu', e => e.preventDefault());
 const showHand = makeChoice<'both' | Hand>('hand', hand => {
