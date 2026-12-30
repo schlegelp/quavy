@@ -14,7 +14,7 @@ const listeners: Record<string, (event: unknown) => void> = {};
 const startWork = vi.fn();
 const endWork = vi.fn();
 /** Pages that are read before the piece is complete, in the same way. */
-let ahead: { photo: Photo; strings: boolean; isFirst: boolean; done(xml?: string): void; fail(message: string): void }[];
+let ahead: { photo: Photo; strings: boolean; isFirst: boolean; done(xml?: string, share?: number): void; fail(message: string): void }[];
 let hasMemory = true;
 const stop = vi.fn(() => (ahead.at(-1) ?? started.at(-1)!).fail('Reading was stopped.'));
 
@@ -30,7 +30,7 @@ async function restart() {
         new Promise((done, fail) => started.push({ photos, strings, done: () => done(result), fail: message => fail(new Error(message)) }));
     vi.doMock('../src/storage', () => ({ storage }));
     const readAhead = (photo: Photo, _title: string, strings: boolean, isFirst: boolean) =>
-        new Promise((done, fail) => ahead.push({ photo, strings, isFirst, done: (page = notes()) => done(page), fail: message => fail(new Error(message)) }));
+        new Promise((done, fail) => ahead.push({ photo, strings, isFirst, done: (page = notes(), share = 1) => (listeners.progressAhead({ share }), done(page)), fail: message => fail(new Error(message)) }));
     const engine = { addListener: (name: string, listener: (event: unknown) => void) => void (listeners[name] = listener), read, stop, isSideways: async () => true, startWork, endWork, readAhead, canReadAhead: () => hasMemory };
     vi.doMock('../modules/quavy-engine', () => ({ engine, androidEngine: engine }));
     vi.doMock('../src/dialogs', () => ({ messageOf: (error: Error) => error.message, tell: vi.fn(), attempt: (_: string, action: () => void) => action() }));
@@ -477,7 +477,7 @@ describe('reading pages while others are being photographed', () => {
         await settle();
         // The engine starts from the first page, but knows three of them.
         listeners.progress({ share: 0 });
-        expect(reader.shareRead(id)).toBeCloseTo(0.65);
+        expect(reader.shareRead(id)).toBeCloseTo(0.75);
         listeners.progress({ share: 0.8 });
         expect(reader.shareRead(id)).toBeCloseTo(0.8);
     });
@@ -500,6 +500,20 @@ describe('reading pages while others are being photographed', () => {
             started.at(-1)!.done();
             await settle();
         }
+    });
+    it('does not count a page that the engine has to read again', async () => {
+        reader.readAhead([one, two], false);
+        ahead[0].done(undefined, 0);
+        await settle();
+        const id = await addPages(2);
+        void reader.readWaiting(id);
+        listeners.progressAhead({ share: 0.8 });
+        expect(reader.shareRead(id)).toBeCloseTo(0.4);
+        ahead[1].done(undefined, 0);
+        await settle();
+        expect(reader.shareRead(id)).toBe(0);
+        listeners.progress({ share: 0.1 });
+        expect(reader.shareRead(id)).toBeCloseTo(0.1);
     });
     it('keeps the pages and the title of a piece that has to wait for another one', async () => {
         const other = await addPages();

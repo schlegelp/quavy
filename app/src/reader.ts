@@ -160,6 +160,8 @@ const isWanted = (page: Ahead) => wanted.some(p => isSamePage(p, page));
 interface PageRead extends Ahead {
     /** Missing if reading has failed. */
     state?: PageState;
+    /** How much of it the engine still knows when the piece is read: 1, or 0 if something failed. */
+    share?: number;
     /** The text above the music as JSON, if this was the first page. */
     heading?: string;
 }
@@ -170,14 +172,15 @@ const changeKnown = (page: PageOnly, changes: Partial<PageRead>) => pageStates.s
 /** The text above the music is only read on the first page, so another page that becomes the first one is not done yet. */
 const isRead = (page: Ahead) => pageStates.get().some(p => p.state !== 'reading' && isSamePage(p, page) && (p.isFirst || !page.isFirst));
 
-/** How much of this page has been read ahead, from 0 to 1. A page that could not be read is read once more. */
-const shareOfPage = (page: Ahead) => (ahead && isSamePage(ahead, page) ? shareAhead : known(page)?.state ? 1 : 0);
+/** How much of this page has been read ahead, from 0 to 1. */
+const shareOfPage = (page: Ahead) => (ahead && isSamePage(ahead, page) ? shareAhead : (known(page)?.share ?? 0));
 /** The same for a piece with these pages. */
 const shareOf = (pages: Ahead[]) => pages.reduce((sum, page) => sum + shareOfPage(page), 0) / (pages.length || 1);
 
 androidEngine?.addListener('progressAhead', ({ share }) => {
     shareAhead = share;
-    if (current) advance(shareOf(current.pages));
+    // This may go back, when a page has to be read again.
+    if (current?.pages.length) show({ ...current, share: shareOf(current.pages) });
 });
 
 androidEngine?.addListener('headingAhead', ({ json }) => {
@@ -255,7 +258,7 @@ async function readPageAhead(page: Ahead) {
         // Mostly the user has removed or turned the page, and may have changed it back since. Any other problem comes up again when the piece is read.
         if (page === givenUp || !isWanted(page)) return pageStates.set(others());
     }
-    changeKnown(page, { state });
+    changeKnown(page, { state, share: state && shareAhead });
 }
 
 /** Scans from before speed marks were read. The oldest also do not know which way up their photos are, so nothing was found on them. */

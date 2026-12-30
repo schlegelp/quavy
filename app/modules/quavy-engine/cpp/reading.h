@@ -31,7 +31,8 @@ std::string readPiece(const std::string& models, const std::vector<PhotoFile>& p
 /**
  * Reads one page of a piece whose other pages are still to come, and remembers the result
  * for readPiece(). Also returns this page alone as MusicXML, or an empty text if there are
- * no staves. The heading is only read and reported on the first page. Throws like readPiece().
+ * no staves. The heading is only read and reported on the first page. The last progress is 1, or 0
+ * if something on the page failed, so that readPiece() will read it again. Throws like readPiece().
  */
 std::string readAhead(const std::string& models, const PhotoFile& photo, bool strings, bool isFirst,
                       const std::function<void(double)>& progress, const std::function<void(const std::string&)>& reportHeading);

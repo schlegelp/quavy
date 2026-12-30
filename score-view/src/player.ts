@@ -333,7 +333,7 @@ let bounce = 0;
 /** The height that the notice takes at the bottom, with some space around it. */
 const NOTICE = 36;
 /** How long it stays where it is after a tap on "Skip", in milliseconds. */
-const STAY = 1500;
+const STAY = 3000;
 let skippedAt = -STAY;
 
 /** "x" and "yOf" say how far the drawing of a line is moved. */
