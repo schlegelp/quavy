@@ -40,6 +40,18 @@ auto progressOf(JNIEnv* env, jobject listener) {
     };
 }
 
+auto headingOf(JNIEnv* env, jobject listener) {
+    const jmethodID report = env->GetMethodID(env->GetObjectClass(listener), "onHeading", "([B)V");
+    return [=](const std::string& json) {
+        // As bytes, because NewStringUTF can't take all of UTF-8.
+        const auto size = static_cast<jsize>(json.size());
+        const jbyteArray bytes = env->NewByteArray(size);
+        env->SetByteArrayRegion(bytes, 0, size, reinterpret_cast<const jbyte*>(json.data()));
+        env->CallVoidMethod(listener, report, bytes);
+        stopIfAsked(env);
+    };
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT jboolean JNICALL Java_app_quavy_engine_Native_isSideways(JNIEnv* env, jobject, jstring path, jint longest) {
@@ -49,7 +61,6 @@ extern "C" JNIEXPORT jboolean JNICALL Java_app_quavy_engine_Native_isSideways(JN
 extern "C" JNIEXPORT jstring JNICALL Java_app_quavy_engine_Native_read(JNIEnv* env, jobject, jstring models, jobjectArray paths, jintArray turns, jboolean strings,
                                                                            jobject listener) {
     return guarded(env, [&]() -> jstring {
-        const jmethodID reportHeading = env->GetMethodID(env->GetObjectClass(listener), "onHeading", "([B)V");
         const jsize count = env->GetArrayLength(paths);
         std::vector<jint> quarterTurns(static_cast<size_t>(count));
         env->GetIntArrayRegion(turns, 0, count, quarterTurns.data());
@@ -57,17 +68,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_app_quavy_engine_Native_read(JNIEnv* e
         for (jsize i = 0; i < count; i++) {
             photos.push_back({toString(env, static_cast<jstring>(env->GetObjectArrayElement(paths, i))), quarterTurns[static_cast<size_t>(i)]});
         }
-        const std::string score = quavy::readPiece(
-            toString(env, models), photos, strings,
-            progressOf(env, listener),
-            [&](const std::string& json) {
-                // As bytes, because NewStringUTF can't take all of UTF-8.
-                const auto size = static_cast<jsize>(json.size());
-                const jbyteArray bytes = env->NewByteArray(size);
-                env->SetByteArrayRegion(bytes, 0, size, reinterpret_cast<const jbyte*>(json.data()));
-                env->CallVoidMethod(listener, reportHeading, bytes);
-                stopIfAsked(env);
-            });
+        const std::string score = quavy::readPiece(toString(env, models), photos, strings, progressOf(env, listener), headingOf(env, listener));
         return env->NewStringUTF(score.c_str());
     });
 }
@@ -75,6 +76,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_app_quavy_engine_Native_read(JNIEnv* e
 extern "C" JNIEXPORT jstring JNICALL Java_app_quavy_engine_Native_readAhead(JNIEnv* env, jobject, jstring models, jstring path, jint turns, jboolean strings, jboolean isFirst,
                                                                                 jobject listener) {
     return guarded(env, [&]() -> jstring {
-        return env->NewStringUTF(quavy::readAhead(toString(env, models), {toString(env, path), turns}, strings, isFirst, progressOf(env, listener)).c_str());
+        const std::string score = quavy::readAhead(toString(env, models), {toString(env, path), turns}, strings, isFirst, progressOf(env, listener), headingOf(env, listener));
+        return env->NewStringUTF(score.c_str());
     });
 }

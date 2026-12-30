@@ -9,8 +9,8 @@ import { namesIn, tempoMarkIn } from './heading';
 import { createStore } from './store';
 import { allPieces, changePiece, changeUntilClosed, changeScan, findPiece, finishScan, nameScan, photosOf, type Piece, removePiece } from './library';
 
-/** The piece being read now, and how much of it is done, from 0 to 1. */
-let current: { id: string; share: number; tries: number } | null = null;
+/** The piece being read now, and how much of it is done, from 0 to 1. "pages" are those from the scan screen, some of which may be read already. */
+let current: { id: string; share: number; tries: number; pages: Ahead[] } | null = null;
 const listeners = new Set<() => void>();
 
 function show(next: typeof current) {
@@ -24,16 +24,25 @@ function listen(listener: () => void) {
 }
 
 /** How much of this piece has been read, from 0 to 1. Null if it is not being read now. */
+export const shareRead = (id: string): number | null => (current?.id === id ? current.share : null);
+
 export function useShareRead(id: string): number | null {
-    const share = () => (current?.id === id ? current.share : null);
+    const share = () => shareRead(id);
     return useSyncExternalStore(listen, share, share);
 }
 
 engine?.addListener('progress', ({ share }) => {
-    if (current) show({ ...current, share });
+    // The engine starts from 0, but passes the pages that it knows in no time.
+    if (current) show({ ...current, share: Math.max(current.share, share) });
 });
 
-engine?.addListener('heading', ({ json }) => {
+androidEngine?.addListener('progressAhead', ({ share }) => {
+    shareAhead = share;
+    if (current?.pages.length) show({ ...current, share: Math.max(current.share, shareOf(current.pages)) });
+});
+
+/** For the piece that is being read, or searched for its speed mark. */
+function takeHeading(json: string) {
     try {
         const heading = JSON.parse(json) as Heading;
         const id = current?.id ?? looking;
@@ -42,8 +51,19 @@ engine?.addListener('heading', ({ json }) => {
     } catch {
         // These are only a help. Reading goes on without them, and reports a full phone itself.
     }
+}
+
+engine?.addListener('heading', ({ json }) => {
+    takeHeading(json);
     // The music has been read long ago.
     if (looking) engine?.stop();
+});
+
+androidEngine?.addListener('headingAhead', ({ json }) => {
+    const page = ahead;
+    if (!page) return;
+    pageStates.set(pageStates.get().map(p => (isSamePage(p, page) ? { ...p, heading: json } : p)));
+    if (current?.pages.length && isSamePage(current.pages[0], page)) takeHeading(json);
 });
 
 /** If the app is closed or crashes during reading, it starts again next time, but not for ever. */
@@ -75,8 +95,10 @@ const nextWaiting = () =>
 /**
  * Reads all pieces that are waiting. This goes on after the screen that started
  * it is closed, so it reports problems itself. It may be called at any time.
+ * "scanned" is the piece that was just made from the pages on the scan screen.
  */
-export async function readWaiting(): Promise<void> {
+export async function readWaiting(scanned?: string): Promise<void> {
+    const pages = wanted;
     const isWaiting = !!nextWaiting();
     // Android may have ended it in the background, and this is also called when the user comes back.
     if (ahead) engine?.startWork();
@@ -88,7 +110,7 @@ export async function readWaiting(): Promise<void> {
     isRunning = true;
     try {
         for (;;) {
-            for (let next = nextWaiting(); next; next = nextWaiting()) await read(next);
+            for (let next = nextWaiting(); next; next = nextWaiting()) await read(next, next.id === scanned ? pages : []);
             const old = allPieces().find(isUnmarked);
             if (!old) break;
             // This needs no notification, and can wait if the user leaves the app.
@@ -120,14 +142,28 @@ interface Ahead {
 /** The pages on the scan screen. */
 let wanted: Ahead[] = [];
 let ahead: Ahead | null = null;
+/** How much of that page has been read, from 0 to 1. */
+let shareAhead = 0;
 let aheadEnds: Promise<void> = Promise.resolve();
 type PageOnly = Omit<Ahead, 'isFirst'>;
 const isSamePage = (a: PageOnly, b: PageOnly) => a.photo.uri === b.photo.uri && a.photo.turns === b.photo.turns && a.strings === b.strings;
 const isWanted = (page: Ahead) => wanted.some(p => isSamePage(p, page));
-/** Without a state, reading has failed. */
-const pageStates = createStore<readonly (Ahead & { state?: PageState })[]>([]);
+interface PageRead extends Ahead {
+    /** Missing if reading has failed. */
+    state?: PageState;
+    /** The text above the music as JSON, if this was the first page. */
+    heading?: string;
+}
+
+const pageStates = createStore<readonly PageRead[]>([]);
 /** The text above the music is only read on the first page, so another page that becomes the first one is not done yet. */
 const isRead = (page: Ahead) => pageStates.get().some(p => p.state !== 'reading' && isSamePage(p, page) && (p.isFirst || !page.isFirst));
+
+/** How much of a piece with these pages has been read ahead, from 0 to 1. A page that could not be read is read once more. */
+function shareOf(pages: Ahead[]) {
+    const done = pages.map(page => (ahead && isSamePage(ahead, page) ? shareAhead : pageStates.get().some(p => p.state && p.state !== 'reading' && isSamePage(p, page)) ? 1 : 0));
+    return done.reduce<number>((sum, share) => sum + share, 0) / (pages.length || 1);
+}
 
 /** Undefined for a page that still waits or that could not be read, and on phones that don't read ahead. */
 export const usePageStates = () => {
@@ -169,6 +205,7 @@ async function goOnAhead() {
     androidEngine.startWork();
     for (let page = next(); page; page = next()) {
         ahead = page;
+        shareAhead = 0;
         aheadEnds = readPageAhead(page);
         await aheadEnds;
         ahead = null;
@@ -192,7 +229,7 @@ async function readPageAhead(page: Ahead) {
         // Mostly the user has removed or turned the page, and may have changed it back since. Any other problem comes up again when the piece is read.
         if (page === givenUp || !isWanted(page)) return pageStates.set(others());
     }
-    pageStates.set([...others(), { ...page, state }]);
+    pageStates.set([...others(), { ...pageStates.get().find(p => isSamePage(p, page)), ...page, state }]);
 }
 
 /** Scans from before speed marks were read. The oldest also do not know which way up their photos are, so nothing was found on them. */
@@ -225,7 +262,7 @@ async function lookForMark({ id, title, instrument, scan }: Piece): Promise<bool
 }
 
 /** Never fails, so that the next piece gets its turn. */
-async function read(piece: Piece) {
+async function read(piece: Piece, scanned: Ahead[]) {
     const { id, title } = piece;
     const tries = piece.unread!.tries + 1;
     const strings = hasStrings(piece.instrument);
@@ -237,11 +274,17 @@ async function read(piece: Piece) {
     try {
         if (tries > MOST_TRIES) throw new Error('The app was closed before it had read all of the music.');
         changePiece(id, { unread: triesNow(tries) });
-        show({ id, share: 0, tries });
+        // With another instrument, the pages are read again.
+        const pages = scanned.filter(p => p.strings === strings);
+        show({ id, share: shareOf(pages), tries, pages });
+        const heading = pages.length && pageStates.get().find(p => isSamePage(p, pages[0]))?.heading;
+        if (heading) takeHeading(heading);
         // The page that is being read ahead mostly belongs to this piece.
         await aheadEnds;
-        if (!findPiece(id)) return;
-        const reading = await engine!.read(photosOf(piece), title, strings);
+        const now = findPiece(id);
+        if (!now) return;
+        // It may have got its title meanwhile.
+        const reading = await engine!.read(photosOf(piece), now.title, strings);
         if (isOutdated()) mark(id, { tries: 0 });
         else {
             const replaces = findPiece(id)?.replaces;

@@ -177,7 +177,7 @@ export default function Scan() {
             attempt('Could not keep the place in the collections', () => replaceInOrders(old.id, id));
         }
         router.dismissTo('/');
-        void readWaiting();
+        void readWaiting(id);
         // To show the progress outside the app. Reading goes on without it too, and Android asks only once or twice.
         if (Platform.OS === 'android') void PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
     };

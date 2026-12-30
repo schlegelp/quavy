@@ -25,7 +25,7 @@ export default function Layout() {
             .then(() => addNewExamples().catch(() => {}))
             .catch(error => tell('Could not read the library', messageOf(error)))
             // Scans that were not finished when the app was closed.
-            .then(readWaiting);
+            .then(() => readWaiting());
         // Android may have stopped the reading while the app was away.
         const watch = AppState.addEventListener('change', state => {
             // In between, for example under a question from the phone, the app is "inactive".

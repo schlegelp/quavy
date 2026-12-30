@@ -111,9 +111,10 @@ std::shared_ptr<const PageReading> readOrRecall(Engine& engine, const PhotoFile&
 
 }  // namespace
 
-std::string readAhead(const std::string& models, const PhotoFile& photo, bool strings, bool isFirst, const std::function<void(double)>& progress) {
+std::string readAhead(const std::string& models, const PhotoFile& photo, bool strings, bool isFirst,
+                      const std::function<void(double)>& progress, const std::function<void(const std::string&)>& reportHeading) {
     Engine engine(models);
-    return Engine::join({readOrRecall(engine, photo, strings, isFirst, progress, [](const std::string&) {})});
+    return Engine::join({readOrRecall(engine, photo, strings, isFirst, progress, reportHeading)});
 }
 
 std::string readPiece(const std::string& models, const std::vector<PhotoFile>& photos, bool strings,

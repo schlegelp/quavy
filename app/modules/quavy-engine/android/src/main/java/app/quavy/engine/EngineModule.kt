@@ -75,7 +75,7 @@ class EngineModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("QuavyEngine")
-    Events("progress", "heading", "received")
+    Events("progress", "heading", "progressAhead", "headingAhead", "received")
 
     OnCreate { ReceivedFiles.onArrival = { sendEvent("received") } }
 
@@ -148,7 +148,7 @@ class EngineModule : Module() {
             photos.map { pathOf(it.uri) }.toTypedArray(),
             photos.map { it.turns }.toIntArray(),
             strings,
-            listener(title) { sendEvent("progress", mapOf("share" to it)) }
+            listener(title)
           )
           mapOf("musicXml" to score, "seconds" to (System.nanoTime() - start) / 1e9, "peakMemoryMb" to peakMemoryMb())
         }
@@ -160,7 +160,7 @@ class EngineModule : Module() {
         reading.withLock {
           isStopped = false
           ReadingService.show(title, 0.0)
-          Native.readAhead(models().path, pathOf(photo.uri), photo.turns, strings, isFirst, listener(title) {})
+          Native.readAhead(models().path, pathOf(photo.uri), photo.turns, strings, isFirst, listener(title, "Ahead"))
         }
       }
     }
@@ -191,15 +191,16 @@ class EngineModule : Module() {
     Function("endWork") { ReadingService.stop() }
   }
 
-  private fun listener(title: String, onShare: (Double) -> Unit) = object : ReadingListener {
+  /** The app gets "progress" and "heading", with this ending. */
+  private fun listener(title: String, ending: String = "") = object : ReadingListener {
     override fun onProgress(share: Double) {
       // The engine passes this on, and gives up.
       if (isStopped) throw CodedException("Reading was stopped.")
       ReadingService.show(title, share)
-      onShare(share)
+      sendEvent("progress$ending", mapOf("share" to share))
     }
 
-    override fun onHeading(json: ByteArray) = sendEvent("heading", mapOf("json" to String(json)))
+    override fun onHeading(json: ByteArray) = sendEvent("heading$ending", mapOf("json" to String(json)))
   }
 
   private fun saveLibrary(uri: Uri) {

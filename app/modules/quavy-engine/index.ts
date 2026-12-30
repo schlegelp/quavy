@@ -52,6 +52,9 @@ type Events = {
     progress(event: { share: number }): void;
     /** Comes early in a reading: the text above the first staff, as the JSON of a Heading. */
     heading(event: { json: string }): void;
+    /** The same for the page that readAhead() is reading. Only on Android. */
+    progressAhead(event: { share: number }): void;
+    headingAhead(event: { json: string }): void;
     /** Another app has passed on files. */
     received(): void;
 };
