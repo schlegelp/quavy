@@ -2,7 +2,7 @@
 import { alterOf, isRest, lineOf, midiOfLine, remove, setPitch, steps } from './bar';
 import { inOctave, isInKey } from './chords';
 import type { Key } from './messages';
-import { semitonesIn } from './signs';
+import { semitonesIn, stateAtStart, writeSign } from './signs';
 import { all, child, children, make, textOf } from './xml';
 
 /** Null if there is no telling. */
@@ -85,6 +85,14 @@ export const soundAsWritten = (measures: Element[], shift: number) => move(measu
 export function moveScore(bars: Element[][], semitones: number) {
     if (!semitones) return;
     for (const measures of bars) {
+        // The pitches of drums only tell which one it is.
+        if (measures.some(m => all(m, 'clef').some(c => textOf(c, 'sign') === 'percussion'))) continue;
+        // Without a key, there are no sharps or flats. In the new key there can be.
+        if (!stateAtStart(measures[0]).has('key#')) {
+            const key = make(measures[0], 'key');
+            key.append(make(key, 'fifths', '0'));
+            writeSign(measures[0], key, null);
+        }
         move(measures, semitones, false);
         // The signs follow from the pitches. Stems can point the other way now, and fingers fall on other keys.
         for (const note of measures.flatMap(m => all(m, 'note')).filter(n => !isRest(n))) {

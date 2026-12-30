@@ -6,13 +6,13 @@
  */
 import { alterOf, type Bar, barLength, beamAgain, canBeWritten, closestLength, type Event, firstStaff, handOver, hasTie, keepNotes, lengthOf, lineOf, meanPitch, midiOf, type Place, put, readBar, setLength, setPitch, silence, sounding, staffOf, stavesIn, type Voice, writeBar } from './bar';
 import { SLACK } from './check';
-import { easierKeys, findMode, moveScore } from './keys';
+import { easierKeys, findMode, keyAfter, moveScore } from './keys';
 import { linesIn, tidyCurves, tidyTies, tiesIn } from './lines';
 import type { Eased, Easing, Key } from './messages';
 import { isStrummed, parseScore, type Score, shortBars, writeScore } from './score';
 import { barLengthIn, beamBeatIn, beatsOf, clefIn, clefName, fifthsIn, readTime, type State, statesIn, wordsFor } from './signs';
 import { suggestTempo } from './tempo';
-import { all, children, make, textOf } from './xml';
+import { all, child, children, make, textOf } from './xml';
 
 /** The notes of one hand: a staff of a part. */
 interface Staff {
@@ -465,13 +465,17 @@ function dropSilentVoices(voices: Voice[]) {
 // ----------------------------------------------------------------- Putting together
 
 /** The keys to choose from. All that is played on the piano has to stay on it, and the last bar with notes tells major from minor. */
-function keysFor({ bars }: Score, players: Player[]): Key[] {
+function keysFor({ doc, bars }: Score, players: Player[]): Key[] {
     const staves = players.flatMap(stavesOf);
     const pitches = bars[0].map((_, bar) => staves.flatMap(s => children(s.measures[bar], 'note').flatMap(n => (isIn(s, n) ? (midiOf(n) ?? []) : []))));
     const { measures } = players[0].right;
     const fifths = statesIn(measures).map(fifthsIn);
     const last = pitches.findLastIndex(p => p.length);
-    return easierKeys(fifths, pitches.flat(), findMode(measures[0], pitches[last], fifths[last]));
+    // In a piece that ends in another key, the end says nothing about the beginning.
+    const mode = findMode(measures[0], fifths[last] === fifths[0] ? pitches[last] : [], fifths[0]);
+    // Frets for a guitar next to the piano would have to be chosen anew.
+    const isFretted = all(doc.documentElement, 'technical').some(t => child(t, 'fret'));
+    return isFretted ? [keyAfter(fifths[0], 0, mode)] : easierKeys(fifths, pitches.flat(), mode);
 }
 
 export function ease(source: string, { reach, notes, rhythm, semitones }: Easing, mark = ''): Eased {

@@ -250,6 +250,25 @@ describe('making a piano piece easier', () => {
             // This counts what gets easier apart from the key.
             expect(changed).toBe(0);
         });
+        it('names a piece that ends in another key after its beginning', () => {
+            const changing = minor.replace('<measure number="2">', '<measure number="2"><attributes><key><fifths>-2</fifths></key></attributes>');
+            expect(ease(changing, asWritten).keys.at(-1)!.name).toBe('D♭ major / B♭ minor');
+        });
+        it('offers no other key next to a guitar with frets', () =>
+            expect(ease(minor.replace('</staff></note>', '</staff><notations><technical><string>1</string><fret>9</fret></technical></notations></note>'), asWritten).keys.map(k => k.name)).toEqual(['B♭ minor']));
+        it('writes a key at the start if there was none, and leaves drums alone', () => {
+            const { xml } = ease(minor.replace(/<key>.*?<\/key>/, ''), { ...asWritten, semitones: -1 });
+            expect(all(read(xml).measure, 'fifths').map(f => f.textContent)).toEqual(['5']);
+            const drums = minor
+                .replace('<part id="P1">', `<part id="P0">${['1', '2'].map(n => `<measure number="${n}"><attributes><divisions>2</divisions><clef><sign>percussion</sign></clef></attributes>${play('D2', 8, 1)}</measure>`).join('')}</part><part id="P1">`)
+                .replace('<score-part id="P1">', '<score-part id="P0"><part-name/></score-part><score-part id="P1">');
+            expect(read(ease(drums, { ...asWritten, semitones: -1 }).xml).voices).toEqual([['0:38']]);
+        });
+        it('takes a piano that only rests', () => {
+            const rests = minor.replace(/<pitch>.*?<\/pitch>/g, '<rest/>');
+            const song = rests.replace('<staves>2</staves>', '<staves>3</staves>').replaceAll('<staff>2</staff>', '<staff>3</staff>').replaceAll('<staff>1</staff>', '<staff>2</staff>').replace('</attributes>', `</attributes>${play('Db5', 8, 1)}${back}`);
+            expect(ease(song, asWritten).keys).toHaveLength(1);
+        });
         it('moves a singer and the names of chords too', () => {
             const name = '<harmony><root><root-step>E</root-step><root-alter>-1</root-alter></root><kind>minor</kind><bass><bass-step>B</bass-step><bass-alter>-1</bass-alter></bass></harmony>';
             const song = minor
