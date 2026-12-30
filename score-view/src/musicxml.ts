@@ -76,7 +76,7 @@ export function checkPages(xml: string, count: number): { unclear: number[]; emp
 /** How many notes the reader was not sure about, and the first bar that has one, counted from 0. */
 export function uncertainNotes(xml: string): { count: number; bar: number } {
     const [before, ...others] = xml.split(`<!--${UNCERTAIN}-->`);
-    const bars = before.split(/<part\s/).at(-1)!.split(/<measure\b/).length - 1;
+    const bars = before.split(/<part\s/).at(-1)!.split(/<measure[\s/>]/).length - 1;
     return { count: others.length, bar: Math.max(0, bars - 1) };
 }
 

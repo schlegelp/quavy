@@ -21,7 +21,8 @@ interface Line {
 
 export async function layOut({ xml, mark, title, composer, instrument, settings }: Extract<ToView, { type: 'print' }>): Promise<string> {
     const strummed = hasStrings(instrument) ? openStrummed(xml, instrument) : null;
-    const prepared = forPaper(strummed?.xml ?? xml, mark);
+    const isChordsOnly = !!strummed && settings.melody === false;
+    const prepared = forPaper(strummed?.xml ?? xml, mark, isChordsOnly);
     const display = makeSettingsForAll();
     setColours(display, { text: '#000000', staffLine: '#000000', barNumber: '#000000' });
     display.display.layoutMode = alphaTab.LayoutMode.Page;
@@ -30,7 +31,6 @@ export async function layOut({ xml, mark, title, composer, instrument, settings 
     display.display.padding = [6, 2];
     display.notation.elements.set(alphaTab.NotationElement.EffectLyrics, settings.lyrics ?? true);
     const { score } = loadFor(prepared, instrument, display, settings.staves, !!strummed);
-    const isChordsOnly = !!strummed && settings.melody === false;
     // Without a melody, the bars would be so narrow that the diagrams cover each other.
     if (isChordsOnly) display.display.barsPerRow = 4;
     // The chords are the first part.

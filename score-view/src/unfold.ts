@@ -29,20 +29,20 @@ interface Ending {
     from: number;
     /** The last bar. If its end is not marked, it goes up to its repeat sign, or else is one bar long. */
     to: number;
-    isMarked: boolean;
 }
+
+const isStart = (ending: Element) => ending.getAttribute('type') === 'start';
 
 function findEndings(parts: Element[][]): Ending[] {
     const bars = parts[0].map((_, i) => parts.map(measures => measures[i]));
     const endingsIn = bars.map(bar => bar.flatMap(m => all(m, 'ending')));
-    const isStart = (e: Element) => e.getAttribute('type') === 'start';
     return endingsIn.flatMap((endings, from) => {
         const start = endings.find(isStart);
         if (!start) return [];
         const next = endingsIn.findIndex((e, i) => i > from && e.some(isStart));
         const within = bars.map((_, i) => i).slice(from, next < 0 ? undefined : next);
         const marked = within.find(i => endingsIn[i].some(e => !isStart(e)));
-        return [{ start, from, to: marked ?? within.find(i => bars[i].some(m => repeatsOf(m, 'backward').length)) ?? from, isMarked: marked !== undefined }];
+        return [{ start, from, to: marked ?? within.find(i => bars[i].some(m => repeatsOf(m, 'backward').length)) ?? from }];
     });
 }
 
@@ -175,16 +175,57 @@ function removeJumps(sound: Element) {
     for (const name of jumps) sound.removeAttribute(name);
 }
 
-/** Leaves only the words of a jump, if it has any. */
+const wordsIn = (direction: Element) => all(direction, 'words');
+
+/** Puts all words of a direction into one element, because alphaTab only takes the last one. */
+function joinWords(direction: Element, more = '') {
+    const [first, ...others] = wordsIn(direction);
+    first.textContent = [first, ...others].map(w => w.textContent).join('') + more;
+    for (const word of others) {
+        const type = word.parentElement!;
+        word.remove();
+        if (!type.children.length) type.remove();
+    }
+}
+
+const isAfter = (a: Element, b: Element) => !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+const isWrittenOut = (sound: Element) => jumps.some(name => sound.hasAttribute(name)) && !!wordsIn(sound.closest('direction') ?? sound).length;
+
+/** Leaves only the words of a jump. */
 function writeOutJump(sound: Element) {
-    const direction = sound.closest('direction');
-    if (!direction || !all(direction, 'words').length) return;
+    const direction = sound.closest('direction')!;
     removeJumps(sound);
+    // It would be taken for the place to jump to.
+    for (const sign of all(direction, 'coda')) {
+        const type = sign.parentElement!;
+        sign.remove();
+        if (!type.children.length) type.remove();
+    }
+    joinWords(direction);
     // It mostly stands after the last note, where alphaTab would lose it.
-    const isAfter = (a: Element, b: Element) => !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
     const notes = children(direction.parentElement!, 'note').filter(n => staffOf(n) === staffOf(direction));
-    if (notes.some(n => isAfter(n, direction))) return;
-    notes.findLast(n => !child(n, 'chord'))?.before(direction);
+    const last = notes.findLast(n => !child(n, 'chord'));
+    if (!last || notes.some(n => isAfter(n, direction))) return;
+    // There is only room for one text at each note.
+    for (let el = last.previousElementSibling; el && !['note', 'backup', 'forward'].includes(el.tagName); el = el.previousElementSibling) {
+        if (el.tagName !== 'direction' || !wordsIn(el).length || staffOf(el) !== staffOf(direction)) continue;
+        joinWords(el, `   ${wordsIn(direction)[0].textContent}`);
+        direction.remove();
+        return;
+    }
+    last.before(direction);
+}
+
+/** Copies the jumps of the melody to the chords, for when only these are printed. */
+function copyJumps(from: Element, to: Element) {
+    for (const sound of all(from, 'sound').filter(isWrittenOut)) {
+        const direction = sound.closest('direction')!;
+        const copy = direction.cloneNode(true) as Element;
+        child(copy, 'staff')?.remove();
+        if (children(from, 'note').some(n => isAfter(direction, n))) to.append(copy);
+        else (children(to, 'note')[0] ?? null)?.before(copy);
+    }
 }
 
 function removeRepeatSigns(measure: Element) {
@@ -244,28 +285,33 @@ function shortIn(bars: Element[][], states: State[]): Set<number> {
     return new Set(bars[0].flatMap((_, i) => (mayBe.has(i) && isShort(bars, i, states[i], () => halvesFor(i, mayBe)) ? [i] : [])));
 }
 
-/** For printing: the bars stay as they are written, with their repeat signs. "mark" is as below. */
-export function forPaper(source: string, mark?: string): string {
+/** For printing: the bars stay as they are written, with their repeat signs. "mark" is as below. "isChordsOnly" is for a piece to strum without its melody. */
+export function forPaper(source: string, mark?: string, isChordsOnly = false): string {
     const { doc, parts, bars } = parseScore(source);
     const numbers = barNumbers(bars);
     const short = shortIn(bars, statesIn(bars[0]));
-    // alphaTab draws an ending up to the end of the piece if its own end is missing.
-    for (const { start, to, isMarked } of findEndings(bars)) {
-        if (isMarked) continue;
-        const measures = bars.find(part => part.some(m => m.contains(start)))!;
-        const barline = barlineOf(measures[to], 'right');
-        const stop = make(barline, 'ending');
-        stop.setAttribute('number', start.getAttribute('number') ?? '');
-        stop.setAttribute('type', 'stop');
-        barline.insertBefore(stop, child(barline, 'repeat'));
+    // alphaTab draws an ending up to the end of the piece if its own end is missing, in each part.
+    for (const { from, to } of findEndings(bars)) {
+        for (const measures of bars) {
+            const start = all(measures[from], 'ending').find(isStart);
+            if (!start || measures.slice(from, to + 1).some(m => all(m, 'ending').some(e => !isStart(e)))) continue;
+            const barline = barlineOf(measures[to], 'right');
+            const stop = make(barline, 'ending');
+            stop.setAttribute('number', start.getAttribute('number') ?? '');
+            stop.setAttribute('type', 'stop');
+            barline.insertBefore(stop, child(barline, 'repeat'));
+        }
     }
+    if (isChordsOnly) for (const [i, measure] of bars[0].entries()) copyJumps(bars[1][i], measure);
     for (const measures of bars) {
         const verses = versesIn(measures);
         for (const [i, measure] of measures.entries()) {
             // It would call an ending without a number the first one.
             for (const ending of all(measure, 'ending')) if (!ending.getAttribute('number')?.trim()) ending.remove();
             // It would write "D.C." instead of the words "D.C. al Fine".
-            for (const sound of all(measure, 'sound')) if (jumps.some(name => sound.hasAttribute(name))) writeOutJump(sound);
+            for (const sound of all(measure, 'sound').filter(isWrittenOut)) writeOutJump(sound);
+            // The lines of the original page, which do not fit this one.
+            for (const print of children(measure, 'print')) print.remove();
             showLyrics(measure, verses);
             measure.setAttribute('number', String(numbers[i]));
             if (short.has(i)) measure.setAttribute('implicit', 'yes');

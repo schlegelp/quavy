@@ -34,12 +34,15 @@ internal object Print {
     waiting = promise
     // The page has no scripts, and needs nothing from outside.
     view.settings.blockNetworkLoads = true
+    // Otherwise a larger text size on the phone would also count on paper.
+    view.settings.textZoom = 100
     view.webViewClient = object : WebViewClient() {
       override fun onPageFinished(view: WebView, url: String?) {
         if (page !== view || waiting == null) return
         try {
           // Without a size, Android takes the paper that is usual in the user's country.
           manager.print(name, Document(view, name), PrintAttributes.Builder().build())
+            ?: throw IllegalStateException("The print window did not open.")
           answer { it.resolve(true) }
         } catch (error: Exception) {
           fail(view, error.message ?: "The print window did not open.")

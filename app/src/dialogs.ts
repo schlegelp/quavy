@@ -4,7 +4,8 @@ import { Alert, AppState, Linking, Platform } from 'react-native';
 export const messageOf = (error: unknown) =>
     (error instanceof Error ? error.message : String(error)).replace(/^[\s\S]*Caused by: (?:[\w.$]+: )?/, '');
 
-const whenOnScreen = () =>
+/** Waits until the user is in the app. */
+export const whenOnScreen = () =>
     new Promise<void>(done => {
         if (AppState.currentState === 'active') return done();
         const watch = AppState.addEventListener('change', state => {

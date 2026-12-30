@@ -89,4 +89,6 @@ it('finds the uncertain notes of a scan, and the first bar with one', () => {
     expect(uncertainNotes(score(part('P1', bars)))).toEqual({ count: 3, bar: 2 });
     expect(uncertainNotes(score(part('P1', ['', '', '', '']), part('P2', ['', bars[2]])))).toEqual({ count: 1, bar: 1 });
     expect(uncertainNotes(score(part('P1', ['', ''])))).toMatchObject({ count: 0 });
+    const rests = '<attributes><measure-style><multiple-rest>4</multiple-rest></measure-style></attributes>';
+    expect(uncertainNotes(score(part('P1', [rests, bars[2]])))).toEqual({ count: 1, bar: 1 });
 });

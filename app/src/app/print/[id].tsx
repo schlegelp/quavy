@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { androidEngine } from '../../../modules/quavy-engine';
 import { goBack } from '../../actions';
-import { messageOf } from '../../dialogs';
+import { messageOf, whenOnScreen } from '../../dialogs';
 import { loadScore, safeName, usePiece } from '../../library';
 import { Button } from '../../Button';
 import { ChoiceField } from '../../Chip';
@@ -44,10 +44,13 @@ export default function PrintScreen() {
     useEffect(() => {
         if (html === null || !isFocused) return;
         let isOpen = true;
-        androidEngine!.print(html, safeName(piece?.title ?? '')).then(
-            wasOpened => isOpen && wasOpened && goBack(),
-            error => isOpen && setProblem(messageOf(error))
-        );
+        // Android does not open windows while the user is in another app.
+        whenOnScreen()
+            .then(() => isOpen && androidEngine!.print(html, safeName(piece?.title ?? '')))
+            .then(
+                wasOpened => isOpen && wasOpened && goBack(),
+                error => isOpen && setProblem(messageOf(error))
+            );
         return () => {
             isOpen = false;
             androidEngine!.cancelPrint();

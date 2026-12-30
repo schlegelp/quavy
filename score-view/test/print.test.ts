@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { all, child, children } from '../src/xml';
 import { load } from './scores';
+import { arrange } from '../src/arrange';
 import { parseScore } from '../src/score';
 import { forPaper } from '../src/unfold';
 import { bar, piano, play } from './piano';
@@ -44,4 +45,25 @@ it('writes hyphens, and keeps the verses in order', () => {
     const [first, second] = children(parseScore(xml).bars[0][0], 'note');
     expect(children(first, 'lyric').map(l => l.getAttribute('number'))).toEqual(['1', '2']);
     expect(child(children(second, 'lyric')[0], 'text')!.textContent).toMatch(/^A-/);
+});
+
+it('joins the words of jumps, with each other and with what is there already', () => {
+    const words = (...texts: string[]) => `<direction>${texts.map(t => `<direction-type><words>${t}</words></direction-type>`).join('')}`;
+    const jump = (name: string, ...texts: string[]) => `${words(...texts)}<sound ${name}="yes"/></direction>`;
+    const last = words('rit.') + '</direction>' + whole + jump('fine', 'Fine') + jump('dacapo', 'D.C. ', 'al Fine');
+    const [measure] = parseScore(forPaper(piano([last]))).bars[0];
+    expect(children(measure, 'direction').map(d => d.textContent)).toEqual(['rit.   Fine   D.C. al Fine']);
+    const toCoda = `<direction><direction-type><words>To Coda</words></direction-type><direction-type><coda/></direction-type><sound tocoda="coda"/></direction>`;
+    expect(marks(forPaper(piano([whole + toCoda])), 'coda')).toHaveLength(0);
+});
+it('prints jumps and endings next to chords alone, and forgets the lines of the original', () => {
+    const start = '<barline location="left"><ending number="1" type="start"/></barline>';
+    const jump = '<direction><direction-type><words>D.C. al Fine</words></direction-type><sound dacapo="yes"/></direction>';
+    const { xml } = arrange(piano([whole, start + whole + barline('backward'), '<print new-system="yes"/>' + whole + jump]), 'guitar', 'strum', 0);
+    const paper = forPaper(xml, '', true);
+    const { bars } = parseScore(paper);
+    expect(children(bars[0][2], 'direction').map(d => d.textContent)).toEqual(['D.C. al Fine']);
+    for (const measures of bars) expect(measures.flatMap(m => all(m, 'ending')).length % 2).toBe(0);
+    expect(load(paper).masterBars.map(b => b.alternateEndings)).toEqual([0, 1, 0]);
+    expect(marks(paper, 'print')).toHaveLength(0);
 });
