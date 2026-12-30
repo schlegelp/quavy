@@ -1,6 +1,6 @@
 /** Moves music to another key, and gives keys their names. */
 import { alterOf, isRest, lineOf, midiOfLine, remove, setPitch, steps } from './bar';
-import { isInKey } from './chords';
+import { inOctave, isInKey } from './chords';
 import type { Key } from './messages';
 import { semitonesIn } from './signs';
 import { all, child, children, make, textOf } from './xml';
@@ -9,7 +9,7 @@ import { all, child, children, make, textOf } from './xml';
 export type Mode = 'major' | 'minor' | null;
 
 /** With as few sharps or flats as possible. */
-export const moveKey = (fifths: number, semitones: number) => (semitones % 12 ? ((((fifths + 7 * semitones + 5) % 12) + 12) % 12) - 5 : fifths);
+export const moveKey = (fifths: number, semitones: number) => (semitones % 12 ? inOctave(fifths + 7 * semitones + 5) - 5 : fifths);
 
 function keyName(fifths: number, mode: Mode): string {
     const tonic = (f: number) => `${'FCGDAEB'[(f + 1 + 14) % 7]}${f > 5 ? '♯' : f < -1 ? '♭' : ''}`;
@@ -31,7 +31,7 @@ export function findMode(first: Element, last: number[], fifths: number): Mode {
     if (!last.length) return null;
     // Most pieces end on their first step.
     const ending = Math.min(...last) % 12;
-    const major = (((fifths * 7) % 12) + 12) % 12;
+    const major = inOctave(fifths * 7);
     return ending === major ? 'major' : ending === (major + 9) % 12 ? 'minor' : null;
 }
 
@@ -105,15 +105,15 @@ const isBlack = (pitch: number) => !isInKey(pitch, 0);
 /** Keys with clearly fewer sharps or flats, the easiest first, and at the end the original. "fifths" has the key of each bar, and "pitches" are all that have to stay on the piano. */
 export function easierKeys(fifths: number[], pitches: number[], mode: Mode): Key[] {
     const [low, high] = [Math.min(...pitches), Math.max(...pitches)];
-    const all = Array.from({ length: 12 }, (_, i) => i - 5).map(semitones => ({
+    const choices = Array.from({ length: 12 }, (_, i) => i - 5).map(semitones => ({
         semitones,
         signs: fifths.reduce((sum, f) => sum + Math.abs(moveKey(f, semitones)), 0) / fifths.length,
         black: pitches.filter(p => isBlack(p + semitones)).length / pitches.length
     }));
-    const original = all.find(k => !k.semitones)!;
+    const original = choices.find(k => !k.semitones)!;
     // Between keys that are about as easy, the one that sounds most like the original wins.
     const effort = ({ signs, black, semitones }: typeof original) => signs + 2 * black + Math.abs(semitones) * 0.05;
-    const easier = all
+    const easier = choices
         .filter(k => k.signs <= original.signs - 1 && k.black <= original.black - WORTH_IT && low + k.semitones >= PIANO[0] && high + k.semitones <= PIANO[1])
         .sort((a, b) => effort(a) - effort(b))
         .slice(0, MOST_KEYS);

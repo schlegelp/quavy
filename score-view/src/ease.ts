@@ -464,7 +464,7 @@ function dropSilentVoices(voices: Voice[]) {
 
 // ----------------------------------------------------------------- Putting together
 
-/** All that has to stay on the piano, and the key at its end. */
+/** The keys to choose from. All that is played on the piano has to stay on it, and the last bar with notes tells major from minor. */
 function keysFor({ bars }: Score, players: Player[]): Key[] {
     const staves = players.flatMap(stavesOf);
     const pitches = bars[0].map((_, bar) => staves.flatMap(s => children(s.measures[bar], 'note').flatMap(n => (isIn(s, n) ? (midiOf(n) ?? []) : []))));

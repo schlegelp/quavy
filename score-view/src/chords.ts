@@ -19,7 +19,7 @@ export const kinds: Record<Kind, { sign: string; notes: number[] }> = {
 
 const isSame = (a: Chord | null, b: Chord | null) => a?.root === b?.root && a?.kind === b?.kind;
 export const notesOf = ({ root, kind }: Chord) => kinds[kind].notes.map(n => (root + n) % 12);
-const inOctave = (n: number) => ((n % 12) + 12) % 12;
+export const inOctave = (n: number) => ((n % 12) + 12) % 12;
 export const moveChord = (chord: Chord | null, semitones: number): Chord | null => chord && { ...chord, root: inOctave(chord.root + semitones) };
 
 /** The seven notes of a key are seven fifths in a row, from the one below its first step. */

@@ -241,7 +241,7 @@ describe('making a piano piece easier', () => {
         });
         it('offers no other key for a piece that is easy already', () => expect(ease(piano([bar(tune, play('C3', 8, 2))]), asWritten).keys.map(k => k.name)).toEqual(['C major']));
         it('moves the notes and the key, and keeps the names of accidentals', () => {
-            const { xml, changed } = ease(minor.replace('<voice>1', '<voice>1</voice><accidental>flat</accidental><voice>1'), { ...asWritten, semitones: -1 });
+            const { xml, changed } = ease(minor.replace('</voice>', '</voice><accidental>flat</accidental>'), { ...asWritten, semitones: -1 });
             expect(xml).toContain('<fifths>0</fifths>');
             expect(xml).not.toContain('<accidental');
             expect(read(xml).voices).toEqual([['0:72', '4:68'], ['0:45']]);
