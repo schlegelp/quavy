@@ -8,13 +8,13 @@ import { createDrag, type Track } from './drag';
 import { type Listener, listen } from './listener';
 import { endOf, pieceOf, playedStaves, practiceOf } from './piece';
 import type { Heard } from './follower';
-import { applyLook, loadScore, makeSettings, setStartTempo } from './alphatab';
-import { $, audioSession, closest, send } from './page';
+import { applyLook, makeSettingsForAll, setStartTempo } from './alphatab';
+import { $, audioSession, closest, send, sendFailure } from './page';
 import { type Arrangement, defaultSettings, type Eased, type Hand, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { hasStrumming } from './musicxml';
 import { timeOf } from './signs';
 import { makeSounds, volumeFor } from './sounds';
-import { addStrings, setInstrument, setStringSound, setStrumming } from './strings';
+import { loadFor, setInstrument, setStringSound } from './strings';
 import { openStrummed, strumAgain } from './strum';
 import { Timeline } from './timeline';
 import { unfold } from './unfold';
@@ -89,11 +89,7 @@ const state = {
     scrolled: null as { top: number; rest: number; isHeld: boolean } | null
 };
 
-const settings = makeSettings();
-// Shows a tablature for the staves that have one.
-settings.display.staveProfile = alphaTab.StaveProfile.Default;
-// Only numbers on lines, as in most songbooks. Otherwise stems and beams would run through them when there are no notes above.
-settings.notation.rhythmMode = alphaTab.TabRhythmMode.Hidden;
+const settings = makeSettingsForAll();
 
 // ---------------------------------------------------------------- Clock
 
@@ -412,7 +408,7 @@ export function openArrangement(message: Extract<ToView, { type: 'arrange' }>, t
         // The easiest key is the same as that key when it is chosen by name.
         for (const key of [semitones, arrangement.semitones]) made.results.set(name(key), arrangement);
     } catch (error) {
-        send({ type: 'failed', problem: error instanceof Error ? error.message : String(error) });
+        sendFailure(error);
         return;
     }
     semitonesNow = arrangement.semitones;
@@ -439,7 +435,7 @@ export function openEased({ xml, mark, easing, settings, playsRepeats, look }: E
         show({ score: { type: 'open', xml: eased.xml, settings: { ...settings, tempo: settings.tempo ?? eased.tempo }, playsRepeats, instrument: 'piano', look }, asked: null }, place);
         send({ type: 'eased', asked: easing, ...eased });
     } catch (error) {
-        send({ type: 'failed', problem: error instanceof Error ? error.message : String(error) });
+        sendFailure(error);
     }
 }
 
@@ -470,10 +466,7 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         Object.assign(state, { order, numbers });
         showRepeats(withRepeats ? 'play' : 'skip');
         $('repeats-option').hidden = !hasRepeats;
-        const prepared = hasStrings(instrument) ? addStrings(xml, instrument) : xml;
-        const score = loadScore(prepared, settings);
-        setInstrument(score, instrument, playSettings.staves);
-        if (state.strumming) setStrumming(score);
+        const { score, xml: prepared } = loadFor(xml, instrument, settings, playSettings.staves, !!state.strumming);
         // Strummed on steel, the chords stand out from the piano. A ukulele always has nylon strings.
         const strings = instrument === 'ukulele' ? 'nylon' : (playSettings.strings ?? (state.strumming ? 'steel' : 'nylon'));
         if (hasStrings(instrument)) setStringSound(score, strings, !!state.strumming);

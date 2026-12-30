@@ -1,6 +1,6 @@
 /** Starts the player or the correction screen, whichever the app asks for. */
 import type { ToView } from './messages';
-import { $, send } from './page';
+import { $, send, sendFailure } from './page';
 
 async function receive(message: ToView) {
     try {
@@ -15,10 +15,7 @@ async function receive(message: ToView) {
             (await import('./player')).openEased(message);
         } else if (message?.type === 'print') {
             const { layOut } = await import('./print');
-            await layOut(message).then(
-                html => send({ type: 'printable', html }),
-                error => send({ type: 'failed', problem: error instanceof Error ? error.message : String(error) })
-            );
+            await layOut(message).then(html => send({ type: 'printable', html }), sendFailure);
         } else if (message?.type === 'thumbnail') {
             const { drawThumbnail } = await import('./thumbnail');
             await (await import('./player')).whenQuiet();

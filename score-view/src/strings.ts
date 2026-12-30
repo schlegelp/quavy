@@ -1,5 +1,6 @@
 /** Prepares a score for guitar or ukulele: its octave, its strings and its tablature. */
 import * as alphaTab from '@coderline/alphatab';
+import { loadScore } from './alphatab';
 import { barLength, isRest, midiOf, readBar, remove, staffOf, writeBar } from './bar';
 import { isStrummed } from './score';
 import { clefStaff, semitonesIn } from './signs';
@@ -345,6 +346,15 @@ export function setInstrument(score: alphaTab.model.Score, instrument: Instrumen
             staff.showTablature = hasTablature && staves !== 'notes';
         }
     }
+}
+
+/** Reads a score for an instrument, with its staves. Also returns the file that was made for it. */
+export function loadFor(source: string, instrument: Instrument, settings: alphaTab.Settings, staves: PlaySettings['staves'], isStrummed: boolean): { score: alphaTab.model.Score; xml: string } {
+    const xml = hasStrings(instrument) ? addStrings(source, instrument) : source;
+    const score = loadScore(xml, settings);
+    setInstrument(score, instrument, staves);
+    if (isStrummed) setStrumming(score);
+    return { score, xml };
 }
 
 /** General MIDI programs, counted from 0. */

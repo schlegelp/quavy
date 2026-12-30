@@ -33,6 +33,10 @@ export default function PrintScreen() {
     /** As in the player, unless the user chooses something else here. */
     const [settings, setSettings] = useState<PlaySettings>(piece?.settings ?? defaultSettings);
     const [isChosen, setChosen] = useState(false);
+    /** The score view has done its work, and would only take up memory. */
+    const [isLaidOut, setLaidOut] = useState(false);
+    /** If the view starts again, the phone has shut it down. */
+    const isAsked = useRef(false);
     /** The user may have gone back meanwhile. */
     const isOpen = useRef(true);
 
@@ -45,9 +49,12 @@ export default function PrintScreen() {
     const onMessage = async (message: FromView, reply: (message: ToView) => void) => {
         if (!piece || !isOpen.current) return;
         if (message.type === 'ready') {
+            if (isAsked.current) return setProblem('This piece needs more memory than the phone has.');
+            isAsked.current = true;
             reply({ type: 'print', xml: xml!, mark: piece.scan?.mark, title: piece.title, composer: piece.composer, instrument: piece.instrument, settings });
         } else if (message.type === 'failed') setProblem(message.problem);
         else if (message.type === 'printable') {
+            setLaidOut(true);
             try {
                 await androidEngine!.print(message.html, safeName(piece.title));
                 if (isOpen.current) goBack();
@@ -74,9 +81,11 @@ export default function PrintScreen() {
     return (
         <View style={{ flex: 1 }}>
             {/* It does the work, but there is nothing to see. */}
-            <View style={[StyleSheet.absoluteFill, { opacity: 0 }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                <ScoreView onMessage={(message, reply) => void onMessage(message, reply)} />
-            </View>
+            {!isLaidOut && (
+                <View style={[StyleSheet.absoluteFill, { opacity: 0 }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    <ScoreView onMessage={(message, reply) => void onMessage(message, reply)} />
+                </View>
+            )}
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
                 <ActivityIndicator size="large" color={colours.accent} />
                 <Text style={texts.quiet}>Preparing the pages…</Text>

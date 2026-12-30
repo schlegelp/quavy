@@ -1,9 +1,8 @@
 /** Lays out a piece for paper, as a page of its own that needs no scripts. */
 import * as alphaTab from '@coderline/alphatab';
-import { loadScore, makeSettings } from './alphatab';
+import { fontUrl, makeSettingsForAll, setColours } from './alphatab';
 import { hasStrings, type ToView } from './messages';
-import { $ } from './page';
-import { addStrings, setInstrument, setStrumming } from './strings';
+import { loadFor } from './strings';
 import { openStrummed } from './strum';
 import { forPaper } from './unfold';
 
@@ -23,21 +22,14 @@ interface Line {
 export async function layOut({ xml, mark, title, composer, instrument, settings }: Extract<ToView, { type: 'print' }>): Promise<string> {
     const strummed = hasStrings(instrument) ? openStrummed(xml, instrument) : null;
     const prepared = forPaper(strummed?.xml ?? xml, mark);
-    const display = makeSettings();
-    const { Color } = alphaTab.model;
-    const black = new Color(0, 0, 0);
-    const { resources } = display.display;
-    for (const name of ['mainGlyphColor', 'secondaryGlyphColor', 'scoreInfoColor', 'barSeparatorColor', 'staffLineColor', 'barNumberColor'] as const) resources[name] = black;
-    display.display.staveProfile = alphaTab.StaveProfile.Default;
+    const display = makeSettingsForAll();
+    setColours(display, { text: '#000000', staffLine: '#000000', barNumber: '#000000' });
     display.display.layoutMode = alphaTab.LayoutMode.Page;
     display.display.scale = SCALE;
     // Room for the brackets at the left.
     display.display.padding = [6, 2];
-    display.notation.rhythmMode = alphaTab.TabRhythmMode.Hidden;
     display.notation.elements.set(alphaTab.NotationElement.EffectLyrics, settings.lyrics ?? true);
-    const score = loadScore(hasStrings(instrument) ? addStrings(prepared, instrument) : prepared, display);
-    setInstrument(score, instrument, settings.staves);
-    if (strummed) setStrumming(score);
+    const { score } = loadFor(prepared, instrument, display, settings.staves, !!strummed);
     const isChordsOnly = !!strummed && settings.melody === false;
     // Without a melody, the bars would be so narrow that the diagrams cover each other.
     if (isChordsOnly) display.display.barsPerRow = 4;
@@ -67,11 +59,11 @@ function draw(score: alphaTab.model.Score, tracks: number[], settings: alphaTab.
 const escape = (text: string) => text.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 
 /** The size makes a line as wide as the paper. */
-export const stretch = ({ svg, width, height }: Pick<Line, 'svg' | 'width' | 'height'>) => svg.replace(/<svg\b[^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="at-surface-svg">`);
+const stretch = ({ svg, width, height }: Line) => svg.replace(/<svg\b[^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">`);
 
-export const pageOf = (title: string, composer: string, lines: Line[]) => `<!DOCTYPE html>
+const pageOf = (title: string, composer: string, lines: Line[]) => `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:"><title>${escape(title)}</title><style>
-@font-face { font-family: alphaTab; src: url(data:font/woff2;base64,${$('font').textContent}) format('woff2'); }
+@font-face { font-family: alphaTab; src: url(${fontUrl()}) format('woff2'); }
 @page { margin: 14mm 10mm; @bottom-center { content: counter(page) ' / ' counter(pages); font: 9pt sans-serif; } }
 body { margin: 0; color: #000; font-family: sans-serif; }
 h1 { margin: 0; font-size: 20pt; line-height: 1.2; text-align: center; text-wrap: balance; }

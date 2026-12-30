@@ -16,3 +16,6 @@ export function send(message: FromView) {
     if (app) app.postMessage(JSON.stringify(message));
     else if (window.parent !== window) window.parent.postMessage(message, '*');
 }
+
+/** Tells the app why something that it asked for did not work. */
+export const sendFailure = (error: unknown) => send({ type: 'failed', problem: error instanceof Error ? error.message : String(error) });

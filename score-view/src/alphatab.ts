@@ -2,10 +2,10 @@
 import * as alphaTab from '@coderline/alphatab';
 import { placeAllNames } from './chords';
 import { addClefChanges } from './clefs';
-import { type Look, looks, variablesOf } from './looks';
+import { type Colours, type Look, looks, variablesOf } from './looks';
 import { $, scriptUrl } from './page';
 
-const fontUrl = () => `data:font/woff2;base64,${$('font').textContent}`;
+export const fontUrl = () => `data:font/woff2;base64,${$('font').textContent}`;
 
 let loading: Promise<unknown> | null = null;
 
@@ -23,7 +23,10 @@ export async function musicFont(): Promise<string> {
 /** Changes the colours of the page. The score has to be drawn again after it. */
 export function applyLook(settings: alphaTab.Settings, look: Look) {
     document.documentElement.setAttribute('style', variablesOf(look));
-    const { text, staffLine, barNumber } = looks[look];
+    setColours(settings, looks[look]);
+}
+
+export function setColours(settings: alphaTab.Settings, { text, staffLine, barNumber }: Pick<Colours, 'text' | 'staffLine' | 'barNumber'>) {
     const colour = (hex: string) => alphaTab.model.Color.fromJson(hex)!;
     const { resources } = settings.display;
     // Piano music often has two voices per staff. Draw both in black, not one in grey.
@@ -58,6 +61,15 @@ function hideNameRests(score: alphaTab.model.Score, named: { part: number; bar: 
             for (const element of [BeatSubElement.StandardNotationRests, BeatSubElement.GuitarTabRests]) beat.style.colors.set(element, new Color(0, 0, 0, 0));
         }
     }
+}
+
+/** For all instruments, with a tablature for the staves that have one. */
+export function makeSettingsForAll(): alphaTab.Settings {
+    const settings = makeSettings();
+    settings.display.staveProfile = alphaTab.StaveProfile.Default;
+    // Only numbers on lines, as in most songbooks. Otherwise stems and beams would run through them when there are no notes above.
+    settings.notation.rhythmMode = alphaTab.TabRhythmMode.Hidden;
+    return settings;
 }
 
 export function makeSettings(): alphaTab.Settings {

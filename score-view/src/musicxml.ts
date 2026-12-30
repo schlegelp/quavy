@@ -57,13 +57,6 @@ export const UNCERTAIN = ' uncertain ';
 const UNCLEAR = 0.05;
 const LEAST = 8;
 
-/** How many notes the reader was not sure about, and the first bar that has one, counted from 0. */
-export function uncertainNotes(xml: string): { count: number; bar: number } {
-    const pieces = xml.split(`<!--${UNCERTAIN}-->`);
-    const [, before] = /^[\s\S]*<part\s([\s\S]*)$/.exec(pieces[0]) ?? ['', ''];
-    return { count: pieces.length - 1, bar: Math.max(0, before.split(/<measure\b/).length - 2) };
-}
-
 /** Which of so many pages of a scan were hard to read, and which have no notes, such as covers. Counted from 1. */
 export function checkPages(xml: string, count: number): { unclear: number[]; empty: number[] } {
     const pages = Array.from({ length: count }, () => ({ notes: 0, uncertain: 0 }));
@@ -78,6 +71,13 @@ export function checkPages(xml: string, count: number): { unclear: number[]; emp
         unclear: numbers(({ notes, uncertain }) => notes > 0 && (uncertain >= Math.max(LEAST, notes * UNCLEAR) || uncertain >= notes / 2)),
         empty: numbers(({ notes }) => !notes)
     };
+}
+
+/** How many notes the reader was not sure about, and the first bar that has one, counted from 0. */
+export function uncertainNotes(xml: string): { count: number; bar: number } {
+    const [before, ...others] = xml.split(`<!--${UNCERTAIN}-->`);
+    const bars = before.split(/<part\s/).at(-1)!.split(/<measure\b/).length - 1;
+    return { count: others.length, bar: Math.max(0, bars - 1) };
 }
 
 /** Packs MusicXML text as a compressed .mxl file. */
