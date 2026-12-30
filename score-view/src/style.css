@@ -65,8 +65,19 @@ body {
   display: grid; gap: 4px; background: var(--panel); border-radius: 18px 18px 0 0; box-shadow: 0 -1px 12px rgba(60, 45, 10, .14);
   touch-action: none;
 }
-/* The grip: a finger pulls up the settings here, or anywhere else on the controls. */
-#bar::before { content: ''; position: absolute; top: 5px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 2px; background: var(--faint); opacity: .6; }
+/* A finger pulls up the settings here, or anywhere else on the controls. Down, it folds the controls away, as does a tap. */
+#bar #grip { position: absolute; z-index: 1; top: 0; left: calc(50% - 44px); width: 88px; min-height: 0; height: 16px; }
+#bar #grip:active { background: none; }
+#grip::before { content: ''; position: absolute; top: 5px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 2px; background: var(--faint); opacity: .6; }
+/* They fade while a finger folds them away. */
+#bar > :not(#grip, #options) { opacity: var(--shown, 1); }
+/* Folded away, only a notch is left, above the line that shows the progress. */
+.folded #bar { display: block; left: calc(50% - 44px); right: auto; bottom: calc(3px + env(safe-area-inset-bottom)); width: 88px; height: 22px; padding: 0; border-radius: 12px 12px 0 0; }
+.folded #bar > :not(#grip) { display: none; }
+.folded #bar #grip { left: 0; height: 100%; }
+.folded #grip::before { top: 9px; opacity: 1; }
+/* Easier to hit than it looks. */
+.folded #grip::after { content: ''; position: absolute; inset: -18px -28px -3px; }
 #bar button { min-width: 48px; min-height: 48px; padding: 0; border: 0; border-radius: 24px; background: none; color: var(--text); }
 #bar button:active { background: var(--line); }
 #bar svg { display: block; width: 24px; height: 24px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -133,7 +144,7 @@ body {
 #chords .ends { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 #bar #chords .ends button { background: var(--card); }
 #bar #chords #chord-done { background: var(--fill); color: var(--onFill); }
-.chording :is(.transport, .actions), .chording #bar::before { display: none; }
+.chording :is(.transport, .actions), .chording #grip { display: none; }
 body.playing #bar { display: none; }
 /* Before an arrangement is kept: only what is needed to listen to it. */
 .preview :is(#close, #favourite, #follow, #loop, #correct), .preview .option:not(#strings-option, #play-option), .preview:not(.strummed) #play-option, .preview .chips label:not(#melody-option) { display: none; }

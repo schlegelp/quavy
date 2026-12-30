@@ -37,6 +37,7 @@ const favouriteButton = $('favourite');
 const seek = $<HTMLInputElement>('seek');
 const loopButton = $<HTMLButtonElement>('loop');
 const settingsButton = $('settings');
+const grip = $('grip');
 const toggles = { sound: $<HTMLInputElement>('sound'), metronome: $<HTMLInputElement>('metronome'), countIn: $<HTMLInputElement>('countin'), melody: $<HTMLInputElement>('melody') };
 
 /** A row of buttons of which one is chosen. Returns a function that shows the choice. */
@@ -648,6 +649,7 @@ function openChords(tick = clock.tick) {
     // Otherwise the settings could still come up.
     pull.finish();
     showOptions(false);
+    fold(false);
     openPanel(true);
     goTo(tick);
 }
@@ -1056,6 +1058,25 @@ const showWaits = makeChoice<'follow' | 'wait'>('waits', choice => {
     showListening(api.score);
     remember();
 });
+/** How long a finger stays on a button until it counts as a long press, in milliseconds. */
+const LONG = 500;
+let pressTimer = 0;
+// The same choice as in the settings, but quicker.
+followButton.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button || state.strumming) return;
+    clearTimeout(pressTimer);
+    pressTimer = window.setTimeout(() => {
+        // The finger is pulling at the controls.
+        if (!pull.isTap()) return;
+        // Letting go must not start it.
+        isAnswered = true;
+        const waits = !state.settings.waits;
+        $('waits').querySelector<HTMLElement>(`[data-value=${waits ? 'wait' : 'follow'}]`)!.click();
+        showStatus(waits ? 'Now it waits for the right notes' : 'Now it moves along as you play', false, 3);
+    }, LONG);
+});
+for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) followButton.addEventListener(type, () => clearTimeout(pressTimer));
+followButton.addEventListener('contextmenu', e => e.preventDefault());
 const showHand = makeChoice<'both' | Hand>('hand', hand => {
     state.settings.hand = hand === 'both' ? undefined : hand;
     remember();
@@ -1079,30 +1100,56 @@ function showOptions(isOpen: boolean) {
 }
 settingsButton.addEventListener('click', () => showOptions(settingsButton.ariaExpanded !== 'true'));
 
-/** Dragging the controls up brings the settings with them, and dragging them down puts them away. */
+const isFolded = () => document.body.classList.contains('folded');
+/** Leaves only a notch of the controls, for those who turn the pages by hand. */
+function fold(isAway: boolean) {
+    document.body.classList.toggle('folded', isAway);
+    grip.ariaExpanded = String(!isAway);
+}
+grip.addEventListener('click', () => {
+    showOptions(false);
+    fold(!isFolded());
+});
+
+/** Over this distance the controls become a notch, or the settings appear. */
+const FADE = 60;
+
+/** Dragging the controls up brings the settings with them. Dragging them down puts first the settings and then the controls away. */
 function beginPull(): Track | null {
     if (isPanelOpen()) return null;
-    const isOpen = !options.hidden;
-    options.hidden = true;
-    const low = controls.offsetHeight;
-    options.hidden = false;
-    const most = controls.offsetHeight - low;
-    const onMove = (height: number) => {
-        // The rest of the settings is still below the screen.
-        controls.style.bottom = `${height - most}px`;
-        options.style.opacity = String(Math.min(1, height / 60));
+    const wasFolded = isFolded();
+    const wasOpen = !options.hidden;
+    /** How much of the controls is on the screen. */
+    const heightIf = (isAway: boolean, isOpen: boolean) => {
+        fold(isAway);
+        options.hidden = !isOpen;
+        return document.body.clientHeight - controls.offsetTop;
     };
-    const from = isOpen ? most : 0;
+    const notch = heightIf(true, false);
+    const low = heightIf(false, false);
+    const full = heightIf(false, true);
+    const onMove = (height: number) => {
+        // The rest is still below the screen.
+        controls.style.bottom = `${height - full}px`;
+        options.style.opacity = String(Math.max(0, Math.min(1, (height - low) / FADE)));
+        const shown = Math.min(1, (height - notch) / FADE);
+        controls.style.setProperty('--shown', String(shown));
+        controls.style.clipPath = shown < 1 ? `inset(0 calc((50% - 44px) * ${1 - shown}) round 12px 12px 0 0)` : '';
+    };
+    const from = wasFolded ? notch : wasOpen ? full : low;
     onMove(from);
     return {
         from,
-        least: 0,
-        most,
-        restAt: height => (height > most / 2 ? most : 0),
+        // One pull does not put away both, or bring back both.
+        least: wasOpen ? low : notch,
+        most: wasFolded ? low : full,
+        restAt: height => closest([notch, low, full], place => Math.abs(place - height))!,
         onMove,
         onRest(height) {
-            controls.style.bottom = options.style.opacity = '';
-            showOptions(height > 0);
+            controls.style.bottom = controls.style.clipPath = options.style.opacity = '';
+            controls.style.removeProperty('--shown');
+            fold(height === notch);
+            showOptions(height === full);
         }
     };
 }
