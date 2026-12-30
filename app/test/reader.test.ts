@@ -501,6 +501,29 @@ describe('reading pages while others are being photographed', () => {
             await settle();
         }
     });
+    it('keeps the pages and the title of a piece that has to wait for another one', async () => {
+        const other = await addPages();
+        reader.readAhead([one, two], false);
+        await settle();
+        found('Les Matelots', 'Gabriel Fauré', 'headingAhead');
+        ahead[0].done();
+        await settle();
+        // The user comes back from the camera.
+        void reader.readWaiting();
+        const id = await addPages(2);
+        void reader.readWaiting(id);
+        reader.readAhead([], false);
+        expect(find(id)).toMatchObject({ title: 'Les Matelots', composer: 'Gabriel Fauré' });
+        expect(find(other)?.title).not.toBe('Les Matelots');
+        ahead[1].done();
+        await settle();
+        started[0].done();
+        await settle();
+        expect(reader.shareRead(id)).toBe(1);
+        started[1].done();
+        await settle();
+        expect(find(id)?.unread).toBeUndefined();
+    });
     it('does not count pages read ahead for another piece that comes first', async () => {
         const other = await addPages();
         reader.readAhead([one, two], false);

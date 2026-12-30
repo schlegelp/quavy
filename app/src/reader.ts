@@ -47,20 +47,20 @@ function advance(share: number) {
 
 engine?.addListener('progress', ({ share }) => advance(share));
 
-/** For the piece that is being read, or searched for its speed mark. */
-function takeHeading(json: string) {
+/** An older scan that is only searched for its speed mark keeps its names. */
+function takeHeading(id: string, json: string) {
     try {
         const heading = JSON.parse(json) as Heading;
-        const id = current?.id ?? looking;
-        if (id) changeScan(id, { mark: tempoMarkIn(heading) });
-        if (current) nameScan(current.id, namesIn(heading));
+        changeScan(id, { mark: tempoMarkIn(heading) });
+        if (id !== looking) nameScan(id, namesIn(heading));
     } catch {
         // These are only a help. Reading goes on without them, and reports a full phone itself.
     }
 }
 
 engine?.addListener('heading', ({ json }) => {
-    takeHeading(json);
+    const id = current?.id ?? looking;
+    if (id) takeHeading(id, json);
     // The music has been read long ago.
     if (looking) engine?.stop();
 });
@@ -94,10 +94,15 @@ const nextWaiting = () =>
 /**
  * Reads all pieces that are waiting. This goes on after the screen that started
  * it is closed, so it reports problems itself. It may be called at any time.
- * "scanned" is the piece that was just made from the pages on the scan screen.
+ * "added" is the piece that was just made from the pages on the scan screen.
  */
-export async function readWaiting(scanned?: string): Promise<void> {
-    const pages = wanted;
+export async function readWaiting(added?: string): Promise<void> {
+    if (added && wanted.length) {
+        scanned.set(added, wanted);
+        // At once, because other pieces may come first.
+        const heading = known(wanted[0])?.heading;
+        if (heading) takeHeading(added, heading);
+    }
     const isWaiting = !!nextWaiting();
     // Android may have ended it in the background, and this is also called when the user comes back.
     if (ahead) engine?.startWork();
@@ -109,7 +114,7 @@ export async function readWaiting(scanned?: string): Promise<void> {
     isRunning = true;
     try {
         for (;;) {
-            for (let next = nextWaiting(); next; next = nextWaiting()) await read(next, next.id === scanned ? pages : []);
+            for (let next = nextWaiting(); next; next = nextWaiting()) await read(next);
             const old = allPieces().find(isUnmarked);
             if (!old) break;
             // This needs no notification, and can wait if the user leaves the app.
@@ -121,6 +126,8 @@ export async function readWaiting(scanned?: string): Promise<void> {
         void tell('Could not read the music', messageOf(error));
     } finally {
         isRunning = false;
+        scanned.clear();
+        forgetPages();
         show(null);
         endWorkUnlessAhead();
         void goOnAhead();
@@ -140,6 +147,8 @@ interface Ahead {
 
 /** The pages on the scan screen. */
 let wanted: Ahead[] = [];
+/** The pages from the scan screen of each new piece, until all pieces have been read. */
+const scanned = new Map<string, Ahead[]>();
 let ahead: Ahead | null = null;
 /** How much of that page has been read, from 0 to 1. */
 let shareAhead = 0;
@@ -175,7 +184,7 @@ androidEngine?.addListener('headingAhead', ({ json }) => {
     const page = ahead;
     if (!page) return;
     changeKnown(page, { heading: json });
-    if (current?.pages.length && isSamePage(current.pages[0], page)) takeHeading(json);
+    for (const [id, [first]] of scanned) if (isSamePage(first, page)) takeHeading(id, json);
 });
 
 /** Undefined for a page that still waits or that could not be read, and on phones that don't read ahead. */
@@ -224,8 +233,12 @@ async function goOnAhead() {
         ahead = null;
     }
     if (!isRunning) androidEngine.endWork();
-    // The engine still knows them.
-    if (!wanted.length) pageStates.set([]);
+    forgetPages();
+}
+
+/** Once nobody asks for them. The engine still knows them. */
+function forgetPages() {
+    if (!wanted.length && !scanned.size && !ahead) pageStates.set([]);
 }
 
 /** Never fails. */
@@ -275,7 +288,7 @@ async function lookForMark({ id, title, instrument, scan }: Piece): Promise<bool
 }
 
 /** Never fails, so that the next piece gets its turn. */
-async function read(piece: Piece, scanned: Ahead[]) {
+async function read(piece: Piece) {
     const { id, title } = piece;
     const tries = piece.unread!.tries + 1;
     const strings = hasStrings(piece.instrument);
@@ -288,10 +301,8 @@ async function read(piece: Piece, scanned: Ahead[]) {
         if (tries > MOST_TRIES) throw new Error('The app was closed before it had read all of the music.');
         changePiece(id, { unread: triesNow(tries) });
         // With another instrument, the pages are read again.
-        const pages = scanned.filter(p => p.strings === strings);
+        const pages = (scanned.get(id) ?? []).filter(p => p.strings === strings);
         show({ id, share: shareOf(pages), tries, pages });
-        const heading = pages.length ? known(pages[0])?.heading : undefined;
-        if (heading) takeHeading(heading);
         // The page that is being read ahead mostly belongs to this piece.
         await aheadEnds;
         const now = findPiece(id);

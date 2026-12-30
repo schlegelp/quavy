@@ -332,6 +332,9 @@ let landings: { tempo: number; speeds: Speed[]; all: Point[] } | null = null;
 let bounce = 0;
 /** The height that the notice takes at the bottom, with some space around it. */
 const NOTICE = 36;
+/** How long it stays where it is after a tap on "Skip", in milliseconds. */
+const STAY = 1500;
+let skippedAt = -STAY;
 
 /** "x" and "yOf" say how far the drawing of a line is moved. */
 function placeMarker(timeline: Timeline, tick: number, passed: number, x: number, yOf: (line: number) => number) {
@@ -339,8 +342,8 @@ function placeMarker(timeline: Timeline, tick: number, passed: number, x: number
     const at = timeline.at(tick);
     const line = timeline.lines[at.line];
     const top = yOf(at.line) + line.top;
-    // It must not cover the notes that are played next.
-    notice.classList.toggle('left', top + line.height > freeHeight() - NOTICE && x + at.x > stage.clientWidth / 2);
+    // It must not cover the notes that are played next. But someone who taps "Skip" several times must not miss it.
+    if (performance.now() - skippedAt > STAY) notice.classList.toggle('left', top + line.height > freeHeight() - NOTICE && x + at.x > stage.clientWidth / 2);
     if (cursor.hidden !== (marker !== 'line')) cursor.hidden = !cursor.hidden;
     if (ball.hidden !== (marker !== 'ball')) ball.hidden = !ball.hidden;
     // While the score waits, the notes to play next light up at once.
@@ -983,6 +986,7 @@ $('chord-done').addEventListener('click', () => openPanel(false));
 playButton.addEventListener('click', playPause);
 followButton.addEventListener('click', follow);
 skipButton.addEventListener('click', () => {
+    skippedAt = performance.now();
     if (!state.listener) return;
     clock.tick = state.listener.places.find(tick => tick > clock.tick) ?? state.bars.at(-1)!.end;
     state.listener.goTo(clock.tick);
@@ -1081,7 +1085,7 @@ followButton.addEventListener('pointerdown', e => {
 });
 // Anywhere, because the button can move away under the finger.
 document.addEventListener('pointermove', e => {
-    if (Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) > THRESHOLD) clearTimeout(pressTimer);
+    if (Math.hypot(e.clientX - pressedAt.x, e.clientY - pressedAt.y) >= THRESHOLD) clearTimeout(pressTimer);
 }, true);
 for (const type of ['pointerup', 'pointercancel'] as const) document.addEventListener(type, () => clearTimeout(pressTimer), true);
 followButton.addEventListener('contextmenu', e => e.preventDefault());
