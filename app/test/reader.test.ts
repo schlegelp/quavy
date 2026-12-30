@@ -383,6 +383,8 @@ describe('reading scans in the background', () => {
 
 describe('reading pages while others are being photographed', () => {
     const [one, two, three] = ['1', '2', '3'].map(uri => ({ uri, turns: 0 }));
+    /** Adds a piece without reading it yet. */
+    const addPages = async (count = 1) => (await library.addScan(Array(count).fill({ uri: 'data:,photo', turns: 0 }), { instrument: 'piano', collections: [] })).id;
     const order = () => ahead.map(a => a.photo.uri + (a.isFirst ? ' first' : '') + (a.photo.turns ? ' turned' : ''));
 
     it('takes them one by one, and new ones when they come', async () => {
@@ -441,7 +443,7 @@ describe('reading pages while others are being photographed', () => {
         expect(endWork).toHaveBeenCalledTimes(1);
 
         reader.readAhead([one, two], false);
-        await library.addScan([{ uri: 'data:,photo', turns: 0 }], { instrument: 'piano', collections: [] });
+        await addPages();
         void reader.readWaiting();
         reader.readAhead([], false);
         await settle();
@@ -465,7 +467,7 @@ describe('reading pages while others are being photographed', () => {
             await settle();
         }
         listeners.progressAhead({ share: 0.2 });
-        const { id } = await library.addScan(pages.map(() => ({ uri: 'data:,photo', turns: 0 })), { instrument: 'piano', collections: [] });
+        const id = await addPages(4);
         void reader.readWaiting(id);
         reader.readAhead([], false);
         expect(reader.shareRead(id)).toBeCloseTo(0.55);
@@ -480,7 +482,6 @@ describe('reading pages while others are being photographed', () => {
         expect(reader.shareRead(id)).toBeCloseTo(0.8);
     });
     it('knows the title as soon as the first page tells it, before or after the piece is added', async () => {
-        const photos = [one, two].map(() => ({ uri: 'data:,photo', turns: 0 }));
         for (const isEarly of [true, false]) {
             const first = { uri: `first ${isEarly}`, turns: 0 };
             reader.readAhead([first, two], false);
@@ -489,7 +490,7 @@ describe('reading pages while others are being photographed', () => {
                 ahead.at(-1)!.done();
                 await settle();
             }
-            const { id } = await library.addScan(photos, { instrument: 'piano', collections: [] });
+            const id = await addPages(2);
             void reader.readWaiting(id);
             reader.readAhead([], false);
             if (!isEarly) found('Les Matelots', 'Gabriel Fauré', 'headingAhead');
@@ -500,22 +501,20 @@ describe('reading pages while others are being photographed', () => {
             await settle();
         }
     });
-    it('does not count them for another piece that comes first', async () => {
-        const photos = [{ uri: 'data:,photo', turns: 0 }];
-        const other = await library.addScan(photos, { instrument: 'piano', collections: [] });
-        await settle();
+    it('does not count pages read ahead for another piece that comes first', async () => {
+        const other = await addPages();
         reader.readAhead([one, two], false);
         ahead[0].done();
         await settle();
-        const { id } = await library.addScan(photos, { instrument: 'piano', collections: [] });
+        const id = await addPages();
         void reader.readWaiting(id);
         listeners.progressAhead({ share: 0.5 });
-        expect(reader.shareRead(other.id)).toBe(0);
+        expect(reader.shareRead(other)).toBe(0);
         expect(reader.shareRead(id)).toBeNull();
     });
     it('does not begin a piece that was deleted while it waited for a page', async () => {
         reader.readAhead([one], false);
-        const { id } = await library.addScan([{ uri: 'data:,photo', turns: 0 }], { instrument: 'piano', collections: [] });
+        const id = await addPages();
         void reader.readWaiting();
         library.removePiece(id);
         ahead[0].done();

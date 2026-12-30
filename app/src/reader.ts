@@ -40,10 +40,12 @@ export function useShareRead(id: string): number | null {
     return useSyncExternalStore(listen, share, share);
 }
 
-engine?.addListener('progress', ({ share }) => {
-    // The engine starts from 0, but passes the pages that it knows in no time.
+/** Never goes back: the engine starts from 0, but passes the pages that it knows in no time. */
+function advance(share: number) {
     if (current) show({ ...current, share: Math.max(current.share, share) });
-});
+}
+
+engine?.addListener('progress', ({ share }) => advance(share));
 
 /** For the piece that is being read, or searched for its speed mark. */
 function takeHeading(json: string) {
@@ -166,7 +168,7 @@ const shareOf = (pages: Ahead[]) => pages.reduce((sum, page) => sum + shareOfPag
 
 androidEngine?.addListener('progressAhead', ({ share }) => {
     shareAhead = share;
-    if (current?.pages.length) show({ ...current, share: Math.max(current.share, shareOf(current.pages)) });
+    if (current) advance(shareOf(current.pages));
 });
 
 androidEngine?.addListener('headingAhead', ({ json }) => {
