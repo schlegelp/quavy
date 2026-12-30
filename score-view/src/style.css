@@ -16,6 +16,19 @@ body {
 #score.ribbon { will-change: transform; }
 /* Lines are moved apart. In a short piece, they then reach below the space that alphaTab planned for them. */
 #score.lines .at-surface { overflow: visible !important; }
+/* The title and the composer, above the first bar. */
+#heading { position: absolute; top: 0; left: 0; box-sizing: border-box; max-width: 100%; padding: 10px 14px; line-height: 1.25; pointer-events: none; }
+#heading b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 19px; color: var(--text); text-wrap: balance; }
+#heading span { display: block; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; color: var(--quiet); }
+#heading.lines { width: 100%; text-align: center; }
+/* All in one line where there is not much room. */
+#heading.small { padding-block: 5px 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#heading.small b, #heading.small span { display: inline; font-size: 14px; text-wrap: nowrap; }
+#heading.small span:not(:empty)::before { content: '\B7  '; }
+/* Left of the first clef. */
+#heading.beside { padding-block: 0; text-align: right; }
+#heading.beside b { font-size: 17px; -webkit-line-clamp: 4; }
+#heading.beside span { margin-top: 4px; white-space: normal; }
 #cursor {
   position: absolute; top: 0; left: 0; width: 3px; border-radius: 2px;
   background: var(--accent); opacity: .55; will-change: transform; pointer-events: none;

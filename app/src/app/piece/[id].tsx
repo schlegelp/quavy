@@ -43,7 +43,7 @@ export default function Player() {
 
     const onMessage = (message: FromView, reply: (message: ToView) => void) => {
         if (message.type === 'ready') {
-            reply({ type: 'open', xml: xml!, mark: piece?.scan?.mark, settings: piece?.settings ?? defaultSettings, playsRepeats, at: startAt.current, favourite: piece?.favourite, instrument: piece?.instrument ?? 'piano', look });
+            reply({ type: 'open', xml: xml!, title: piece?.title, composer: piece?.composer, mark: piece?.scan?.mark, settings: piece?.settings ?? defaultSettings, playsRepeats, at: startAt.current, favourite: piece?.favourite, instrument: piece?.instrument ?? 'piano', look });
             drawing.start(reply);
         } else if (message.type === 'thumbnail') void drawing.receive(message);
         else if (message.type === 'settings') attempt('Could not save the settings', () => changePiece(id, { settings: message.settings }));

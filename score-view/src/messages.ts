@@ -127,8 +127,8 @@ export interface LookState {
 }
 
 export type ToView =
-    /** "playsRepeats" is what the user wants for pieces without a choice of their own. "at" is the bar to start from, as shown (with repeats written out). "mark" is the speed mark printed on the page, for scans. */
-    | { type: 'open'; xml: string; mark?: string; settings: PlaySettings; playsRepeats: boolean; at?: number; favourite?: boolean; instrument: Instrument; look: LookState }
+    /** "playsRepeats" is what the user wants for pieces without a choice of their own. "at" is the bar to start from, as shown (with repeats written out). "mark" is the speed mark printed on the page, for scans. "title" and "composer" stand above the first bar. */
+    | { type: 'open'; xml: string; title?: string; composer?: string; mark?: string; settings: PlaySettings; playsRepeats: boolean; at?: number; favourite?: boolean; instrument: Instrument; look: LookState }
     /** Arranges a piece for another instrument and shows the result, with fewer controls. "from" is what the piece is for now. "semitones" is null for the easiest key. */
     | { type: 'arrange'; xml: string; mark?: string; from: Instrument; instrument: StringInstrument; version: Version; semitones: number | null; strumming?: Strumming; settings: PlaySettings; playsRepeats: boolean; look: LookState }
     /** Makes a piano piece easier and shows the result, with fewer controls. */

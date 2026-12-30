@@ -8,6 +8,7 @@ interface Point {
 }
 
 interface Line {
+    left: number;
     top: number;
     height: number;
     right: number;
@@ -24,7 +25,7 @@ export class Timeline {
         const byTick = new Map<number, Point>();
         bounds.staffSystems.forEach((system, line) => {
             const box = system.realBounds;
-            this.lines.push({ top: box.y, height: box.h, right: box.x + box.w });
+            this.lines.push({ left: box.x, top: box.y, height: box.h, right: box.x + box.w });
             for (const bar of system.bars) {
                 for (const beat of bar.bars.flatMap(b => b.beats)) {
                     // Grace notes share their time with the main note, so skip them.
