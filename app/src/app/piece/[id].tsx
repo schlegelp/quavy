@@ -7,7 +7,7 @@ import { changePiece, loadScore, saveScore, usePiece } from '../../library';
 import { usePlaysRepeats } from '../../repeats';
 import { ScoreScreen } from '../../ScoreScreen';
 import { ScoreView } from '../../ScoreView';
-import { chooseLook, useColours, useLook } from '../../theme';
+import { chooseLook, chooseMarker, useColours, useLook } from '../../theme';
 import { createDrawing } from '../../thumbnails';
 
 export default function Player() {
@@ -49,6 +49,8 @@ export default function Player() {
         else if (message.type === 'settings') attempt('Could not save the settings', () => changePiece(id, { settings: message.settings }));
         else if (message.type === 'look') {
             if (!attempt('Could not save the look', () => chooseLook(message.look))) reply({ type: 'look', look });
+        } else if (message.type === 'marker') {
+            if (!attempt('Could not save the marker', () => chooseMarker(message.marker))) reply({ type: 'look', look });
         } else if (message.type === 'favourite') {
             const { favourite } = message;
             const isSaved = attempt('Could not save the favourite', () => changePiece(id, { favourite }));

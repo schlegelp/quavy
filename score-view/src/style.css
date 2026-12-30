@@ -33,6 +33,12 @@ body {
   position: absolute; top: 0; left: 0; width: 3px; border-radius: 2px;
   background: var(--accent); opacity: .55; will-change: transform; pointer-events: none;
 }
+/* Notes that sound, if they are the marker. */
+.lit, .lit * { fill: var(--accent); }
+.lit [stroke] { stroke: var(--accent); }
+/* The outer part moves, and the inner one is pressed flat when it lands. */
+#ball { position: absolute; top: 0; left: 0; will-change: transform; pointer-events: none; }
+#ball div { width: 14px; height: 14px; margin: -14px 0 0 -7px; border-radius: 50%; background: var(--accent); transform-origin: 50% 100%; }
 #message {
   position: absolute; z-index: 2; inset: 0; margin: 0; padding: 24px; display: grid; place-content: center;
   text-align: center; background: var(--paper);

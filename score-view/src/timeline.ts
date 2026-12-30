@@ -5,6 +5,8 @@ interface Point {
     tick: number;
     x: number;
     line: number;
+    /** The top of the highest note on the upper staff. If only the others play, that of the note before, or else of the staff. */
+    top: number;
 }
 
 interface Line {
@@ -23,18 +25,25 @@ export class Timeline {
 
     constructor(bounds: alphaTab.rendering.BoundsLookup, readonly endTick: number) {
         const byTick = new Map<number, Point>();
+        const staffTops: number[] = [];
         bounds.staffSystems.forEach((system, line) => {
             const box = system.realBounds;
             this.lines.push({ left: box.x, top: box.y, height: box.h, right: box.x + box.w });
             for (const bar of system.bars) {
+                const [upper] = bar.bars;
+                staffTops[line] ??= upper?.visualBounds?.y ?? box.y;
                 for (const beat of bar.bars.flatMap(b => b.beats)) {
                     // Grace notes share their time with the main note, so skip them.
                     if (beat.beat.graceType !== 0) continue;
                     const tick = beat.beat.absolutePlaybackStart;
                     const x = beat.onNotesX;
+                    const top = beat.notes?.length && upper.beats.includes(beat) ? Math.min(...beat.notes.map(n => n.noteHeadBounds.y)) : Infinity;
                     const known = byTick.get(tick);
-                    if (!known) byTick.set(tick, { tick, x, line });
-                    else if (known.line === line) known.x = Math.min(known.x, x);
+                    if (!known) byTick.set(tick, { tick, x, line, top });
+                    else if (known.line === line) {
+                        known.x = Math.min(known.x, x);
+                        known.top = Math.min(known.top, top);
+                    }
                 }
             }
         });
@@ -42,6 +51,7 @@ export class Timeline {
         for (const point of [...byTick.values()].sort((a, b) => a.tick - b.tick)) {
             const last = this.points.at(-1);
             if (last && (point.line < last.line || (point.line === last.line && point.x <= last.x))) continue;
+            if (point.top === Infinity) point.top = last && last.line === point.line ? last.top : staffTops[point.line];
             this.points.push(point);
             if (point.line !== last?.line) this.starts.push(point);
         }
@@ -49,7 +59,7 @@ export class Timeline {
 
     at(tick: number): Point {
         const { points, lines } = this;
-        if (!points.length) return { tick, x: 0, line: 0 };
+        if (!points.length) return { tick, x: 0, line: 0, top: 0 };
         if (tick <= points[0].tick) return points[0];
         let low = 0;
         let high = points.length - 1;
@@ -63,7 +73,7 @@ export class Timeline {
         const toTick = next?.tick ?? this.endTick;
         const toX = next && next.line === from.line ? next.x : lines[from.line].right;
         const share = toTick > from.tick ? Math.min(1, (tick - from.tick) / (toTick - from.tick)) : 0;
-        return { tick, x: from.x + (toX - from.x) * share, line: from.line };
+        return { tick, x: from.x + (toX - from.x) * share, line: from.line, top: from.top };
     }
 
     /** How many lines have been played: 2.5 is in the middle of the third line, counted in time. */

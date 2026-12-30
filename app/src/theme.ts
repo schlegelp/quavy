@@ -1,6 +1,6 @@
 /** Colours, and styles that many screens share. */
 import { type Colours, type Look, type LookChoice, looks } from '@quavy/score-view/looks';
-import type { LookState } from '@quavy/score-view/messages';
+import type { LookState, Marker } from '@quavy/score-view/messages';
 import { useMemo } from 'react';
 import { Appearance, StyleSheet, useColorScheme } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,11 +26,22 @@ export function chooseLook(look: LookChoice) {
     tellPhone(look);
 }
 
+const markerFile = 'marker';
+const markers: readonly string[] = ['line', 'notes', 'ball'] satisfies Marker[];
+const savedMarker = storage.readTextNow(markerFile);
+const marker = createStore(savedMarker && markers.includes(savedMarker) ? (savedMarker as Marker) : 'line');
+
+export function chooseMarker(chosen: Marker) {
+    storage.write(markerFile, chosen);
+    marker.set(chosen);
+}
+
 export function useLook(): LookState {
     const chosen = choice.use();
+    const place = marker.use();
     const isDark = useColorScheme() === 'dark';
     const shown = chosen !== 'auto' ? chosen : isDark ? 'dark' : 'light';
-    return useMemo(() => ({ chosen, shown }), [chosen, shown]);
+    return useMemo(() => ({ chosen, shown, marker: place }), [chosen, shown, place]);
 }
 
 export const useColours = (): Colours => looks[useLook().shown];

@@ -1,0 +1,120 @@
+/** Two ways to show the place in the music besides a line: notes that light up, and a ball that bounces from note to note. */
+import type * as alphaTab from '@coderline/alphatab';
+import type { Timeline } from './timeline';
+
+// ------------------------------------------------------- Notes that light up
+
+/** What sounds from one moment to the next. The names are those of the groups in alphaTab's drawing. */
+export interface Moment {
+    tick: number;
+    names: string[];
+}
+
+/** Every time at which a note or rest begins or ends. */
+export function momentsOf(score: alphaTab.model.Score): Moment[] {
+    const changes = new Map<number, { on: string[]; off: string[] }>();
+    const at = (tick: number) => changes.get(tick) ?? changes.set(tick, { on: [], off: [] }).get(tick)!;
+    for (const track of score.tracks) {
+        for (const beat of track.staves.flatMap(s => s.bars).flatMap(b => b.voices).flatMap(v => v.beats)) {
+            if (beat.graceType !== 0 || beat.isEmpty) continue;
+            const start = beat.absolutePlaybackStart;
+            at(start).on.push(`b${beat.id}`);
+            at(start + beat.playbackDuration).off.push(`b${beat.id}`);
+        }
+    }
+    const sounding = new Set<string>();
+    return [...changes]
+        .sort(([a], [b]) => a - b)
+        .map(([tick, { on, off }]) => {
+            for (const name of off) sounding.delete(name);
+            for (const name of on) sounding.add(name);
+            return { tick, names: [...sounding] };
+        });
+}
+
+/** The last one that is not after this time, or -1. */
+export function lastBefore(all: { tick: number }[], tick: number): number {
+    let [low, high] = [-1, all.length - 1];
+    while (low < high) {
+        const middle = (low + high + 1) >> 1;
+        if (all[middle].tick <= tick) low = middle;
+        else high = middle - 1;
+    }
+    return low;
+}
+
+export class Lights {
+    private shown = -1;
+    private lit: Element[] = [];
+
+    constructor(private readonly surface: Element, private readonly moments: Moment[]) {}
+
+    show(tick: number) {
+        const now = lastBefore(this.moments, tick);
+        if (now === this.shown) return;
+        this.clear();
+        this.shown = now;
+        this.lit = (this.moments[now]?.names ?? []).flatMap(name => [...this.surface.getElementsByClassName(name)]);
+        for (const el of this.lit) el.classList.add('lit');
+    }
+
+    clear() {
+        for (const el of this.lit) el.classList.remove('lit');
+        this.lit = [];
+        this.shown = -1;
+    }
+}
+
+// -------------------------------------------------------- A ball that bounces
+
+/** Where the ball touches down. */
+export interface Landing {
+    tick: number;
+    x: number;
+    /** The top of the note there. */
+    y: number;
+    line: number;
+}
+
+/** Such as each quarter in 4/4, and each dotted quarter in 6/8. In ticks. */
+export function pulsesOf(bars: Pick<alphaTab.model.MasterBar, 'start' | 'timeSignatureNumerator' | 'timeSignatureDenominator' | 'calculateDuration'>[]): number[] {
+    return bars.flatMap(bar => {
+        const { timeSignatureNumerator: beats, timeSignatureDenominator: type } = bar;
+        const length = (3840 / type) * (type >= 8 && beats % 3 === 0 ? 3 : 1);
+        return Array.from({ length: Math.ceil(bar.calculateDuration() / length) }, (_, i) => bar.start + i * length);
+    });
+}
+
+/** The ball lands on each beat, and on the notes in between if there is time for it: "least" is the shortest hop, in ticks. */
+export function landingsOf(timeline: Timeline, pulses: number[], least: number): Landing[] {
+    const beats = new Set(pulses);
+    const ticks = [...new Set([...timeline.points.map(p => p.tick), ...pulses.filter(p => p >= (timeline.points[0]?.tick ?? Infinity))])].sort((a, b) => a - b);
+    const landings: Landing[] = [];
+    let next = 0;
+    for (const tick of ticks) {
+        while (next < pulses.length && pulses[next] <= tick) next++;
+        const last = landings.at(-1)?.tick ?? -Infinity;
+        if (!beats.has(tick) && (tick - last < least || (pulses[next] ?? Infinity) - tick < least)) continue;
+        const { x, line, top } = timeline.at(tick);
+        landings.push({ tick, x, y: top, line });
+    }
+    return landings;
+}
+
+/** Where the ball is, and how high above the line from one landing to the next. "share" is how much of the hop is over. */
+export function ballAt(landings: Landing[], tick: number, timeline: Timeline): { x: number; y: number; line: number; share: number; length: number } | null {
+    const i = Math.max(0, lastBefore(landings, tick));
+    const from = landings[i];
+    if (!from) return null;
+    const to = landings[i + 1];
+    const length = (to?.tick ?? timeline.endTick) - from.tick;
+    const share = length > 0 ? Math.max(0, Math.min(1, (tick - from.tick) / length)) : 0;
+    // It leaves the line at its end, and comes down on the next one.
+    const isSame = !!to && to.line === from.line;
+    const toX = isSame ? to.x : timeline.lines[from.line].right;
+    const toY = isSame ? to.y : from.y;
+    return { x: from.x + (toX - from.x) * share, y: from.y + (toY - from.y) * share, line: from.line, share, length };
+}
+
+/** How high a hop is, in pixels. As with a real ball, a short one is low. */
+export const hopHeight = (milliseconds: number) => Math.max(7, Math.min(42, milliseconds * 0.075));

@@ -10,12 +10,13 @@ import { endOf, pieceOf, playedStaves, practiceOf } from './piece';
 import type { Heard } from './follower';
 import { applyLook, makeSettingsForAll, setStartTempo } from './alphatab';
 import { $, audioSession, closest, send, sendFailure } from './page';
-import { type Arrangement, defaultSettings, type Eased, type Hand, hasStrings, type Instrument, type LookState, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
+import { type Arrangement, defaultSettings, type Eased, type Hand, hasStrings, type Instrument, type LookState, type Marker, type PlaySettings, type StringInstrument, type Strings, type Strumming, type ToView } from './messages';
 import { hasStrumming } from './musicxml';
 import { timeOf } from './signs';
 import { makeSounds, volumeFor } from './sounds';
 import { loadFor, setInstrument, setStringSound } from './strings';
 import { openStrummed, strumAgain } from './strum';
+import { ballAt, hopHeight, type Landing, landingsOf, Lights, momentsOf, pulsesOf } from './markers';
 import { Timeline } from './timeline';
 import { unfold } from './unfold';
 
@@ -23,6 +24,7 @@ const stage = $('stage');
 const scoreEl = $('score');
 const heading = $('heading');
 const cursor = $('cursor');
+const ball = $('ball');
 const message = $('message');
 const controls = $('bar');
 const progress = $('progress').firstElementChild as HTMLElement;
@@ -90,6 +92,8 @@ const state = {
 };
 
 const settings = makeSettingsForAll();
+// The ball lands on the heads of the notes.
+settings.core.includeNoteBounds = true;
 
 // ---------------------------------------------------------------- Clock
 
@@ -220,7 +224,7 @@ function drawRibbon(timeline: Timeline, tick: number) {
     const top = aboveFirst(freeHeight() - line.height) - line.top;
     const offset = width * MARKER - timeline.smoothX(tick, state.barTicks / 2);
     scoreEl.style.transform = `translate3d(${offset}px, ${top}px, 0)`;
-    placeCursor(offset + timeline.at(tick).x, top + line.top, line.height);
+    placeMarker(timeline, tick, offset, () => top);
     const { height, x, isBeside } = headingPlace;
     placeHeading(offset + x, top + line.top + (isBeside ? (line.height - height) / 2 : -height));
     // Hide what is far off screen: very wide drawings are slow on phones.
@@ -285,7 +289,45 @@ function drawLines(timeline: Timeline, tick: number, passed: number) {
         setStyle(tile.el, 'transform', `translateY(${shift}px)`);
         setStyle(tile.el, 'opacity', tile.line === position.line ? '1' : '0.6');
     }
-    placeCursor(position.x, topOf(position.line), timeline.lines[position.line].height);
+    placeMarker(timeline, tick, 0, line => topOf(line) - timeline.lines[line].top);
+}
+
+/** For the chosen marker. Made when it is first needed, and again after each drawing of the score. */
+let lights: Lights | null = null;
+let landings: { least: number; all: Landing[] } | null = null;
+/** How much the ball bounces. While nothing plays, it rests on its note. */
+let bounce = 0;
+/** In milliseconds. Shorter hops would only be a flicker. */
+const SHORTEST_HOP = 220;
+
+/** "x" and "yOf" say how far the drawing of a line is moved. */
+function placeMarker(timeline: Timeline, tick: number, x: number, yOf: (line: number) => number) {
+    const { marker } = opened.score.look;
+    cursor.hidden = marker !== 'line';
+    ball.hidden = marker !== 'ball';
+    if (marker === 'notes') (lights ??= new Lights(scoreEl, momentsOf(api.score!))).show(tick);
+    else lights?.clear();
+    if (marker === 'line') {
+        const at = timeline.at(tick);
+        const line = timeline.lines[at.line];
+        placeCursor(x + at.x, yOf(at.line) + line.top, line.height);
+    }
+    if (marker === 'ball') placeBall(timeline, tick, x, yOf);
+}
+
+function placeBall(timeline: Timeline, tick: number, x: number, yOf: (line: number) => number) {
+    const perMs = (tempo() * 960) / 60000;
+    const least = SHORTEST_HOP * perMs;
+    if (landings?.least !== least) landings = { least, all: landingsOf(timeline, pulsesOf(api.score!.masterBars), least) };
+    const at = ballAt(landings.all, tick, timeline);
+    if (!at) return;
+    const isMoving = clock.running || !!state.listener;
+    bounce += ((isMoving ? 1 : 0) - bounce) * 0.2;
+    const height = bounce * hopHeight(at.length / perMs) * 4 * at.share * (1 - at.share);
+    ball.style.transform = `translate3d(${x + at.x}px, ${yOf(at.line) + at.y - 1 - height}px, 0)`;
+    // Pressed flat for a moment at both ends of a hop.
+    const flat = bounce * Math.max(0, 1 - Math.min(at.share, 1 - at.share) * 8) * 0.35;
+    (ball.firstElementChild as HTMLElement).style.transform = `scale(${1 + flat * 0.7}, ${1 - flat})`;
 }
 
 function placeCursor(x: number, y: number, height: number) {
@@ -344,7 +386,8 @@ function afterRender() {
     state.timeline = timeline;
     readTiles();
     fitHeading(timeline);
-    cursor.hidden = false;
+    // The drawing is new, so the old notes are gone.
+    lights = landings = null;
     message.textContent = '';
     showNumbers();
 }
@@ -358,9 +401,10 @@ function showNumbers() {
 
 // ---------------------------------------------------------------- Loading
 
-function showLook({ chosen, shown }: LookState) {
+function showLook({ chosen, shown, marker }: LookState) {
     applyLook(settings, shown);
     showLookChoice(chosen);
+    showMarkerChoice(marker);
 }
 
 let lastTouch = 0;
@@ -997,6 +1041,7 @@ const showStrings = makeChoice<Strings>('strings', strings => {
     remember();
 });
 const showLookChoice = makeChoice<LookState['chosen']>('look', look => send({ type: 'look', look }));
+const showMarkerChoice = makeChoice<Marker>('marker', marker => send({ type: 'marker', marker }));
 const options = $('options');
 function showOptions(isOpen: boolean) {
     options.hidden = !isOpen;

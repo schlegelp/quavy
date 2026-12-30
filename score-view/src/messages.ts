@@ -120,8 +120,12 @@ export interface Eased {
 /** The size of the small pictures for the library. "above" is how far a staff is from the top, and "space" how far its lines are apart. Raise "drawing" after a change of how they look, so that the app has them drawn again. */
 export const THUMBNAIL = { drawing: 1, width: 154, height: 52, above: 16, space: 5 };
 
+/** What shows the place in the music: a line, notes that light up, or a ball that bounces from note to note. */
+export type Marker = 'line' | 'notes' | 'ball';
+
 /** What the user has chosen, and what this means now. */
 export interface LookState {
+    marker: Marker;
     chosen: LookChoice;
     shown: Look;
 }
@@ -153,6 +157,8 @@ export type FromView =
     | { type: 'settings'; settings: PlaySettings }
     /** The user tapped the star. The app saves it and answers. */
     | { type: 'favourite'; favourite: boolean }
+    /** The user wants another marker, for all pieces. The app saves it and answers with "look". */
+    | { type: 'marker'; marker: Marker }
     /** The user wants other colours, in the whole app. The app saves it and answers. */
     | { type: 'look'; look: LookChoice }
     /** The user wants to correct a bar. "bar" counts in the file, "shown" with repeats written out. */
