@@ -264,6 +264,20 @@ describe('making a piano piece easier', () => {
                 .replace('<score-part id="P1">', '<score-part id="P0"><part-name/></score-part><score-part id="P1">');
             expect(read(ease(drums, { ...asWritten, semitones: -1 }).xml).voices).toEqual([['0:38']]);
         });
+        it('gives a part without a key that of the piano', () => {
+            const singer = `<part id="P0">${['1', '2'].map(n => `<measure number="${n}"><attributes><divisions>2</divisions></attributes>${play('Bb4', 8, 1)}</measure>`).join('')}</part>`;
+            const song = minor.replace('<part id="P1">', `${singer}<part id="P1">`).replace('<score-part id="P1">', '<score-part id="P0"><part-name/></score-part><score-part id="P1">');
+            const { measure, voices } = read(ease(song, { ...asWritten, semitones: -1 }).xml);
+            expect([voices, all(measure, 'fifths').map(f => f.textContent)]).toEqual([[['0:69']], ['0']]);
+        });
+        it('moves the signs at trills, and leaves only bars with drums alone', () => {
+            const trill = '<notations><ornaments><trill-mark/><accidental-mark>natural</accidental-mark></ornaments></notations></note>';
+            const { xml } = ease(minor.replace('</note>', trill).replace('<measure number="2">', '<measure number="2"><attributes><clef number="2"><sign>percussion</sign></clef></attributes>'), { ...asWritten, semitones: -1 });
+            // E natural above D flat becomes D sharp above C.
+            expect(all(read(xml).measure, 'accidental-mark')[0].textContent).toBe('sharp');
+            expect(read(xml).voices).toEqual([['0:72', '4:68'], ['0:45']]);
+            expect(read(xml, 1).voices).toEqual([['0:69'], ['0:46']]);
+        });
         it('takes a piano that only rests', () => {
             const rests = minor.replace(/<pitch>.*?<\/pitch>/g, '<rest/>');
             const song = rests.replace('<staves>2</staves>', '<staves>3</staves>').replaceAll('<staff>2</staff>', '<staff>3</staff>').replaceAll('<staff>1</staff>', '<staff>2</staff>').replace('</attributes>', `</attributes>${play('Db5', 8, 1)}${back}`);

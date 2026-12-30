@@ -164,6 +164,14 @@ export function trebleClef(parent: Element, octaves = 0): Element {
 
 export const clefStaff = (clef: Element) => Number(clef.getAttribute('number')) || 1;
 
+export const isPercussion = (clef: Element) => textOf(clef, 'sign') === 'percussion';
+
+/** Whether a part is for drums alone. */
+export function isForDrums(part: Element[]): boolean {
+    const clefs = part.flatMap(m => all(m, 'clef'));
+    return clefs.length > 0 && clefs.every(isPercussion);
+}
+
 export const clefIn = (state: State, staff: number) => state.get(`clef#${staff}`);
 
 export function clefName(clef: Element | undefined): Clef {

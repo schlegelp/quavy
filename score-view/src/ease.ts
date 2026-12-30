@@ -10,7 +10,7 @@ import { easierKeys, findMode, keyAfter, moveScore } from './keys';
 import { linesIn, tidyCurves, tidyTies, tiesIn } from './lines';
 import type { Eased, Easing, Key } from './messages';
 import { isStrummed, parseScore, type Score, shortBars, writeScore } from './score';
-import { barLengthIn, beamBeatIn, beatsOf, clefIn, clefName, fifthsIn, readTime, type State, statesIn, wordsFor } from './signs';
+import { barLengthIn, beamBeatIn, beatsOf, clefIn, clefName, fifthsIn, isForDrums, readTime, type State, statesIn, wordsFor } from './signs';
 import { suggestTempo } from './tempo';
 import { all, child, children, make, textOf } from './xml';
 
@@ -45,7 +45,7 @@ function belongTogether({ doc, parts, bars }: Score, ...both: Element[][]): bool
 /** Next to a singer, only the piano gets easier. In some files and scans, each hand has a part of its own. */
 function findPlayers(score: Score): Player[] {
     // Chords to strum are for another instrument.
-    const parts = score.bars.slice(isStrummed(score.doc.documentElement) ? 1 : 0).filter(measures => measures.some(m => all(m, 'pitch').length));
+    const parts = score.bars.slice(isStrummed(score.doc.documentElement) ? 1 : 0).filter(measures => measures.some(m => all(m, 'pitch').length) && !isForDrums(measures));
     const pianos = parts.filter(measures => stavesIn(measures) > 1);
     // A singer can be on a staff above.
     if (pianos.length) return pianos.map(measures => ({ right: { measures, staff: stavesIn(measures) - 1 }, left: { measures, staff: stavesIn(measures) } }));
@@ -487,7 +487,7 @@ export function ease(source: string, { reach, notes, rhythm, semitones }: Easing
     const tempo = suggestTempo(score.bars, mark);
     const keys = keysFor(score, players);
     // First, so that the rest fits the pitches that will be played.
-    moveScore(score.bars, semitones);
+    moveScore(score.bars, semitones, keys.at(-1)!.fifths);
     const changed = new Set<number>();
     const short = shortBars(score.bars);
     for (const player of players) {

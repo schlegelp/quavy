@@ -3,7 +3,7 @@ import * as alphaTab from '@coderline/alphatab';
 import { loadScore } from './alphatab';
 import { barLength, isRest, midiOf, readBar, remove, staffOf, writeBar } from './bar';
 import { isStrummed } from './score';
-import { clefStaff, semitonesIn } from './signs';
+import { clefStaff, isPercussion, semitonesIn } from './signs';
 import { findPositions, LAST_FRET, type Position, type Times } from './fingering';
 import { hasStrings, type Instrument, type PlaySettings, type StringInstrument, type Strings } from './messages';
 import { all, child, children, make, textOf } from './xml';
@@ -245,7 +245,7 @@ export function addStrings(xml: string, instrument: StringInstrument): string {
     const own = (parts: Element[]) => (isStrummed(doc.documentElement) ? parts.slice(0, 1) : parts);
     for (const part of own(all(doc.documentElement, 'score-part'))) setProgram(part, program);
     for (const part of own(children(doc.documentElement, 'part'))) {
-        if (all(part, 'clef').some(c => textOf(c, 'sign') === 'percussion')) continue;
+        if (all(part, 'clef').some(isPercussion)) continue;
         mergeTablature(part);
         const measures = children(part, 'measure');
         const shift = shiftOf(part, instrument);

@@ -1,8 +1,8 @@
 /** Moves music to another key, and gives keys their names. */
-import { alterOf, isRest, lineOf, midiOfLine, remove, setPitch, steps } from './bar';
+import { alterOf, isRest, lineOf, midiOfLine, remove, setPitch, staffOf, steps } from './bar';
 import { inOctave, isInKey } from './chords';
 import type { Key } from './messages';
-import { semitonesIn, stateAtStart, writeSign } from './signs';
+import { clefStaff, isForDrums, isPercussion, semitonesIn, stateAtStart, writeSign } from './signs';
 import { all, child, children, make, textOf } from './xml';
 
 /** Null if there is no telling. */
@@ -57,10 +57,25 @@ export function moveChordName(harmony: Element, fifths: number, semitones: numbe
     remove(harmony, 'frame');
 }
 
+const signNames = ['flat-flat', 'flat', 'natural', 'sharp', 'double-sharp'];
+
+/** The small signs at a trill or a turn are for the note above or below, which moves too. */
+function moveOrnaments(note: Element, line: number, fifths: number, semitones: number) {
+    for (const mark of all(note, 'ornaments').flatMap(o => all(o, 'accidental-mark'))) {
+        const alter = signNames.indexOf(mark.textContent?.trim() ?? '') - 2;
+        const isBelow = mark.getAttribute('placement') === 'below' || mark.previousElementSibling?.tagName === 'mordent';
+        const name = alter < -2 ? undefined : signNames[transpose(line + (isBelow ? -1 : 1), alter, fifths, semitones).alter + 2];
+        if (name) mark.textContent = name;
+        else mark.remove();
+    }
+}
+
 /** Moves the bars of a part, with their keys and chord names. With "transposed", the distance changes wherever the file says that the notes sound elsewhere than written. */
 function move(measures: Element[], semitones: number, transposed: boolean) {
     /** As written. */
     let fifths = 0;
+    /** Staves where the pitches only tell which drum it is. */
+    const drums = new Set<number>();
     for (const el of measures.flatMap(m => [...m.getElementsByTagName('*')])) {
         if (el.tagName === 'attributes' && transposed) {
             // The standard puts the key first, which already needs this.
@@ -71,9 +86,14 @@ function move(measures: Element[], semitones: number, transposed: boolean) {
             el.textContent = String(moveKey(fifths, semitones));
             // It names the signs of the key before, which has moved too.
             if (semitones) remove(el.parentElement!, 'cancel');
-        } else if (el.tagName === 'note' && semitones && !isRest(el)) {
-            const { line, alter } = transpose(lineOf(el)!, alterOf(el), fifths, semitones);
+        } else if (el.tagName === 'clef') {
+            if (isPercussion(el)) drums.add(clefStaff(el));
+            else drums.delete(clefStaff(el));
+        } else if (el.tagName === 'note' && semitones && !isRest(el) && !drums.has(staffOf(el))) {
+            const was = lineOf(el)!;
+            const { line, alter } = transpose(was, alterOf(el), fifths, semitones);
             setPitch(el, line, alter);
+            moveOrnaments(el, was, fifths, semitones);
         } else if (el.tagName === 'harmony' && semitones) moveChordName(el, fifths, semitones);
     }
 }
@@ -81,16 +101,14 @@ function move(measures: Element[], semitones: number, transposed: boolean) {
 /** Writes the notes of a clarinet, for example, as they sound. "shift" counts until the file gives another one. */
 export const soundAsWritten = (measures: Element[], shift: number) => move(measures, shift, true);
 
-/** Moves all parts of a piece to another key. */
-export function moveScore(bars: Element[][], semitones: number) {
+/** Moves all parts of a piece to another key. "was" is the key at the beginning, for parts that do not have one. */
+export function moveScore(bars: Element[][], semitones: number, was: number) {
     if (!semitones) return;
     for (const measures of bars) {
-        // The pitches of drums only tell which one it is.
-        if (measures.some(m => all(m, 'clef').some(c => textOf(c, 'sign') === 'percussion'))) continue;
-        // Without a key, there are no sharps or flats. In the new key there can be.
-        if (!stateAtStart(measures[0]).has('key#')) {
+        if (!stateAtStart(measures[0]).has('key#') && !isForDrums(measures)) {
             const key = make(measures[0], 'key');
-            key.append(make(key, 'fifths', '0'));
+            const [sign] = all(measures[0], 'transpose');
+            key.append(make(key, 'fifths', String(sign ? moveKey(was, -semitonesIn(sign)) : was)));
             writeSign(measures[0], key, null);
         }
         move(measures, semitones, false);
