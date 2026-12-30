@@ -73,12 +73,12 @@ body {
 /* They fade while a finger folds them away. */
 #bar > :not(#grip, #options) { opacity: var(--shown, 1); }
 /* Folded away, only a notch is left, above the line that shows the progress. */
-.folded #bar { left: calc(50% - var(--half)); right: auto; bottom: calc(3px + env(safe-area-inset-bottom)); width: calc(2 * var(--half)); height: 22px; padding: 0; border-radius: 12px 12px 0 0; }
-.folded #bar > :not(#grip) { display: none; }
-.folded #bar #grip { left: 0; height: 100%; }
-.folded #grip::before { top: 9px; opacity: 1; }
+#bar.folded { left: calc(50% - var(--half)); right: auto; bottom: calc(3px + env(safe-area-inset-bottom)); width: calc(2 * var(--half)); height: 22px; padding: 0; border-radius: 12px 12px 0 0; }
+#bar.folded > :not(#grip) { display: none; }
+#bar.folded #grip { left: 0; height: 100%; }
+#bar.folded #grip::before { top: 9px; opacity: 1; }
 /* Easier to hit than it looks. */
-.folded #grip::after { content: ''; position: absolute; inset: -18px -28px -3px; }
+#bar.folded #grip::after { content: ''; position: absolute; inset: -18px -28px -3px; }
 #bar button { min-width: 48px; min-height: 48px; padding: 0; border: 0; border-radius: 24px; background: none; color: var(--text); }
 #bar button:active { background: var(--line); }
 #bar svg { display: block; width: 24px; height: 24px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

@@ -1068,14 +1068,16 @@ followButton.addEventListener('pointerdown', e => {
     pressTimer = window.setTimeout(() => {
         // The finger is pulling at the controls.
         if (!pull.isTap()) return;
-        // Letting go must not start it.
+        // Letting go must not start it, also if the controls were still gliding.
         isAnswered = true;
+        touched = null;
         // The one of the two that is not chosen.
         $('waits').querySelector<HTMLElement>('[aria-checked=false]')!.click();
         showStatus(state.settings.waits ? 'Now it waits for the right notes' : 'Now it moves along as you play', false, 3);
     }, LONG);
 });
-for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) followButton.addEventListener(type, () => clearTimeout(pressTimer));
+// Anywhere, because the button can move away under the finger.
+for (const type of ['pointerup', 'pointercancel'] as const) document.addEventListener(type, () => clearTimeout(pressTimer), true);
 followButton.addEventListener('contextmenu', e => e.preventDefault());
 const showHand = makeChoice<'both' | Hand>('hand', hand => {
     state.settings.hand = hand === 'both' ? undefined : hand;
@@ -1100,10 +1102,10 @@ function showOptions(isOpen: boolean) {
 }
 settingsButton.addEventListener('click', () => showOptions(settingsButton.ariaExpanded !== 'true'));
 
-const isFolded = () => document.body.classList.contains('folded');
+const isFolded = () => controls.classList.contains('folded');
 /** Leaves only a notch of the controls, for those who turn the pages by hand. */
 function fold(isAway: boolean) {
-    document.body.classList.toggle('folded', isAway);
+    controls.classList.toggle('folded', isAway);
     grip.ariaExpanded = String(!isAway);
 }
 grip.addEventListener('click', () => {
@@ -1157,7 +1159,10 @@ const pull = createDrag(() => 'y', beginPull);
 controls.addEventListener('pointerdown', e => {
     if (!e.isPrimary || e.button) return;
     // This moves the controls to their place at once, so the finger may no longer be on the same button.
-    touched = controls.style.bottom ? (e.target as Element).closest<HTMLElement>('button, label') : null;
+    const isGliding = !!controls.style.bottom;
+    touched = isGliding ? (e.target as Element).closest<HTMLElement>('button, label') : null;
+    // Between the buttons it only stops them, whatever comes to lie under the finger.
+    isAnswered = isGliding && !touched;
     pull.finish();
     // The slider needs the finger for itself.
     if (e.target !== seek) pull.down(fingerOf(e));
