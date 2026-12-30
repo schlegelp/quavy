@@ -85,8 +85,26 @@ export function pulsesOf(bars: Pick<alphaTab.model.MasterBar, 'start' | 'timeSig
     });
 }
 
-/** The ball lands on each beat, and on the notes in between if there is time for it: "least" is the shortest hop, in ticks. */
-export function landingsOf(timeline: Timeline, pulses: number[], least: number): Landing[] {
+/** How fast the music goes from some time on, in ticks per millisecond. */
+export interface Speed {
+    tick: number;
+    perMs: number;
+}
+
+/** "factor" is how much faster the user plays it than written. */
+export function speedsOf(score: alphaTab.model.Score, factor: number): Speed[] {
+    const perMs = (tempo: number) => (tempo * factor * 960) / 60000;
+    const changes = score.masterBars.flatMap(bar => bar.tempoAutomations.map(a => ({ tick: bar.start + a.ratioPosition * bar.calculateDuration(), perMs: perMs(a.value) })));
+    return [{ tick: 0, perMs: perMs(score.tempo) }, ...changes];
+}
+
+export const speedAt = (speeds: Speed[], tick: number) => speeds[Math.max(0, lastBefore(speeds, tick))].perMs;
+
+/** In milliseconds. Shorter hops would only be a flicker. */
+const SHORTEST_HOP = 125;
+
+/** The ball lands on each beat, and on every note in between unless they are too fast. */
+export function landingsOf(timeline: Timeline, pulses: number[], speeds: Speed[]): Landing[] {
     const beats = new Set(pulses);
     const ticks = [...new Set([...timeline.points.map(p => p.tick), ...pulses.filter(p => p >= (timeline.points[0]?.tick ?? Infinity))])].sort((a, b) => a - b);
     const landings: Landing[] = [];
@@ -94,6 +112,8 @@ export function landingsOf(timeline: Timeline, pulses: number[], least: number):
     for (const tick of ticks) {
         while (next < pulses.length && pulses[next] <= tick) next++;
         const last = landings.at(-1)?.tick ?? -Infinity;
+        // Triplets can be off by a tick.
+        const least = SHORTEST_HOP * speedAt(speeds, tick) - 2;
         if (!beats.has(tick) && (tick - last < least || (pulses[next] ?? Infinity) - tick < least)) continue;
         const { x, line, top } = timeline.at(tick);
         landings.push({ tick, x, y: top, line });
@@ -101,20 +121,25 @@ export function landingsOf(timeline: Timeline, pulses: number[], least: number):
     return landings;
 }
 
-/** Where the ball is, and how high above the line from one landing to the next. "share" is how much of the hop is over. */
-export function ballAt(landings: Landing[], tick: number, timeline: Timeline): { x: number; y: number; line: number; share: number; length: number } | null {
+/** The ball is a little early, in milliseconds, and waits on the note until it sounds. Otherwise it would always seem to be late. */
+const EARLY = 45;
+
+/** Where the ball is on the way from one landing to the next. "share" is how much of the hop is over, and "time" how long it takes, in milliseconds. */
+export function ballAt(landings: Landing[], tick: number, timeline: Timeline, speeds: Speed[]): { x: number; y: number; line: number; share: number; time: number } | null {
     const i = Math.max(0, lastBefore(landings, tick));
     const from = landings[i];
     if (!from) return null;
     const to = landings[i + 1];
-    const length = (to?.tick ?? timeline.endTick) - from.tick;
-    const share = length > 0 ? Math.max(0, Math.min(1, (tick - from.tick) / length)) : 0;
+    const perMs = speedAt(speeds, from.tick);
+    const whole = ((to?.tick ?? timeline.endTick) - from.tick) / perMs;
+    const time = Math.max(whole - EARLY, whole * 0.7);
+    const share = time > 0 ? Math.max(0, Math.min(1, (tick - from.tick) / perMs / time)) : 0;
     // It leaves the line at its end, and comes down on the next one.
     const isSame = !!to && to.line === from.line;
     const toX = isSame ? to.x : timeline.lines[from.line].right;
     const toY = isSame ? to.y : from.y;
-    return { x: from.x + (toX - from.x) * share, y: from.y + (toY - from.y) * share, line: from.line, share, length };
+    return { x: from.x + (toX - from.x) * share, y: from.y + (toY - from.y) * share, line: from.line, share, time };
 }
 
 /** How high a hop is, in pixels. As with a real ball, a short one is low. */
-export const hopHeight = (milliseconds: number) => Math.max(7, Math.min(42, milliseconds * 0.075));
+export const hopHeight = (milliseconds: number) => Math.max(5, Math.min(42, milliseconds * 0.075));

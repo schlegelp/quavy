@@ -1,6 +1,6 @@
 import type * as alphaTab from '@coderline/alphatab';
 import { describe, expect, it } from 'vitest';
-import { ballAt, hopHeight, landingsOf, Lights, momentsOf, pulsesOf } from '../src/markers';
+import { ballAt, hopHeight, landingsOf, Lights, momentsOf, pulsesOf, type Speed, speedsOf } from '../src/markers';
 import { Timeline } from '../src/timeline';
 import { bar, piano, play } from './piano';
 import { load } from './scores';
@@ -14,6 +14,8 @@ function timelineOf(end: number, ...lines: number[][]) {
     return new Timeline({ staffSystems } as unknown as alphaTab.rendering.BoundsLookup, end);
 }
 const quarters = [0, 960, 1920, 2880];
+/** Quarter notes per minute. */
+const speed = (tempo: number, tick = 0): Speed => ({ tick, perMs: (tempo * 960) / 60000 });
 
 describe('notes that light up', () => {
     const score = load(piano([bar(play('E5', 4, 1) + play('D5', 4, 1), play('C3', 8, 2))]));
@@ -45,18 +47,34 @@ describe('the ball', () => {
         // An upbeat.
         expect(time(4, 4, 480)).toEqual([100]);
     });
-    it('lands on beats, and on notes in between if there is time', () => {
-        const ticks = (points: number[], least: number) => landingsOf(timelineOf(3840, points), quarters, least).map(l => l.tick);
-        expect(ticks([0, 480, 720, 960], 300)).toEqual([0, 480, 960, 1920, 2880]);
-        expect(ticks([0, 480, 960], 500)).toEqual(quarters);
+    it('lands on beats, and on notes in between that are not too fast', () => {
+        const ticks = (points: number[], ...speeds: Speed[]) => landingsOf(timelineOf(3840, points), quarters, speeds).map(l => l.tick);
+        const sixteenths = [0, 240, 480, 720, 960];
+        // An eighth of a second each.
+        expect(ticks(sixteenths, speed(120))).toEqual([0, 240, 480, 720, 960, 1920, 2880]);
+        expect(ticks(sixteenths, speed(140))).toEqual([0, 480, 960, 1920, 2880]);
+        expect(ticks([...sixteenths, 1200, 1440], speed(60), speed(140, 960))).toEqual([0, 240, 480, 720, 960, 1440, 1920, 2880]);
+    });
+    it('knows how fast a piece is, also after a change', () => {
+        const words = '<direction><sound tempo="120"/></direction>';
+        const whole = bar(play('E5', 8, 1), play('C3', 8, 2));
+        const speeds = speedsOf(load(piano([`<direction><sound tempo="60"/></direction>${whole}`, words + whole])), 0.5);
+        expect(speeds.at(-1)).toEqual(speed(60, 3840));
+        expect(speeds[0]).toEqual(speed(30));
     });
     it('goes from note to note, and to the end of a line', () => {
         const timeline = timelineOf(3840, [0, 960], [1920, 2880]);
-        const landings = landingsOf(timeline, quarters, 300);
-        expect(ballAt(landings, 480, timeline)).toMatchObject({ x: 48, y: 20, line: 0, share: 0.5 });
-        expect(ballAt(landings, 1440, timeline)).toMatchObject({ x: 248, line: 0, share: 0.5 });
-        expect(ballAt(landings, 1920, timeline)).toMatchObject({ x: 0, y: 120, line: 1, share: 0 });
-        expect(ballAt([], 0, timeline)).toBeNull();
+        const speeds = [speed(60)];
+        const landings = landingsOf(timeline, quarters, speeds);
+        const at = (tick: number) => ballAt(landings, tick, timeline, speeds)!;
+        expect(at(480 * 0.955)).toMatchObject({ y: 20, line: 0, time: 955 });
+        expect(at(480 * 0.955).x).toBeCloseTo(48);
+        // On the note a little before it sounds.
+        expect(at(950)).toMatchObject({ x: 96, share: 1 });
+        expect(at(960)).toMatchObject({ x: 96, share: 0 });
+        expect(at(1910)).toMatchObject({ x: 400, line: 0, share: 1 });
+        expect(at(1920)).toMatchObject({ x: 0, y: 120, line: 1, share: 0 });
+        expect(ballAt([], 0, timeline, speeds)).toBeNull();
     });
     it('hops higher if it has more time', () => expect([100, 400, 5000].map(hopHeight)).toEqual([7.5, 30, 42]));
 });

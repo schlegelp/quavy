@@ -16,7 +16,7 @@ import { timeOf } from './signs';
 import { makeSounds, volumeFor } from './sounds';
 import { loadFor, setInstrument, setStringSound } from './strings';
 import { openStrummed, strumAgain } from './strum';
-import { ballAt, hopHeight, type Landing, landingsOf, Lights, momentsOf, pulsesOf } from './markers';
+import { ballAt, hopHeight, type Landing, landingsOf, Lights, momentsOf, pulsesOf, type Speed, speedsOf } from './markers';
 import { Timeline } from './timeline';
 import { unfold } from './unfold';
 
@@ -294,11 +294,9 @@ function drawLines(timeline: Timeline, tick: number, passed: number) {
 
 /** For the chosen marker. Made when it is first needed, and again after each drawing of the score. */
 let lights: Lights | null = null;
-let landings: { least: number; all: Landing[] } | null = null;
+let landings: { tempo: number; speeds: Speed[]; all: Landing[] } | null = null;
 /** How much the ball bounces. While nothing plays, it rests on its note. */
 let bounce = 0;
-/** In milliseconds. Shorter hops would only be a flicker. */
-const SHORTEST_HOP = 220;
 
 /** "x" and "yOf" say how far the drawing of a line is moved. */
 function placeMarker(timeline: Timeline, tick: number, x: number, yOf: (line: number) => number) {
@@ -316,14 +314,15 @@ function placeMarker(timeline: Timeline, tick: number, x: number, yOf: (line: nu
 }
 
 function placeBall(timeline: Timeline, tick: number, x: number, yOf: (line: number) => number) {
-    const perMs = (tempo() * 960) / 60000;
-    const least = SHORTEST_HOP * perMs;
-    if (landings?.least !== least) landings = { least, all: landingsOf(timeline, pulsesOf(api.score!.masterBars), least) };
-    const at = ballAt(landings.all, tick, timeline);
+    if (landings?.tempo !== tempo()) {
+        const speeds = speedsOf(api.score!, tempo() / state.baseTempo);
+        landings = { tempo: tempo(), speeds, all: landingsOf(timeline, pulsesOf(api.score!.masterBars), speeds) };
+    }
+    const at = ballAt(landings.all, tick, timeline, landings.speeds);
     if (!at) return;
     const isMoving = clock.running || !!state.listener;
     bounce += ((isMoving ? 1 : 0) - bounce) * 0.2;
-    const height = bounce * hopHeight(at.length / perMs) * 4 * at.share * (1 - at.share);
+    const height = bounce * hopHeight(at.time) * 4 * at.share * (1 - at.share);
     ball.style.transform = `translate3d(${x + at.x}px, ${yOf(at.line) + at.y - 1 - height}px, 0)`;
     // Pressed flat for a moment at both ends of a hop.
     const flat = bounce * Math.max(0, 1 - Math.min(at.share, 1 - at.share) * 8) * 0.35;
