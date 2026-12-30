@@ -158,8 +158,9 @@ function drawFrame(now: number) {
     const timeline = state.timeline;
     if (timeline) {
         const tick = currentTick(now);
-        // The controls have changed their height. While playing there are none, and the heading stays as it is.
-        if (!isShownPlaying() && roomAtFirst(timeline) !== headingPlace.room) fitHeading(timeline);
+        // The controls have changed their height. Without them, while playing, the heading only changes if it has to.
+        const room = roomAtFirst(timeline);
+        if (room !== headingPlace.room && (!isShownPlaying() || (!headingPlace.isBeside && room < headingPlace.height))) fitHeading(timeline);
         if (state.layout === 'ribbon') drawRibbon(timeline, tick);
         else drawLines(timeline, tick, now - lastFrame);
         progress.style.transform = `scaleX(${Math.min(1, tick / timeline.endTick)})`;

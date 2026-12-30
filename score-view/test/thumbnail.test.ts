@@ -43,6 +43,16 @@ describe('the small picture of a piece', () => {
             expect(codes(piano(bars)).filter(c => c === 0xe07c)).toHaveLength(1);
         }
     });
+    it('writes notes below an octave line as in the score', () => {
+        const line = (type: string) => `<direction><direction-type><octave-shift type="${type}" size="8"/></direction-type><staff>1</staff></direction>`;
+        const xml = piano([bar(line('down') + play('G6', 4, 1) + line('stop') + play('G4', 4, 1), whole)]);
+        expect(heads(xml)).toEqual([-0.5, 3]);
+    });
+    it('leaves out notes that go to the other staff, and moves high ones into view', () => {
+        expect(heads(piano([bar(play('G4', 4, 1) + play('C2', 4, 1).replace('<staff>1', '<staff>2'), whole)]))).toEqual([3]);
+        const [high] = heads(piano([bar(play('A6', 8, 1), whole)]));
+        expect(high * THUMBNAIL.space + THUMBNAIL.above).toBeGreaterThan(0);
+    });
     it('also finds notes that begin late', () => {
         const empty = Array.from({ length: 40 }, () => bar(rest, whole));
         expect(heads(piano([...empty, bar(play('E4', 8, 1), whole)]))).toEqual([4]);

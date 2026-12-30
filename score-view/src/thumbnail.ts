@@ -5,7 +5,7 @@
  * to it, which has no room there.
  */
 import { musicFont } from './alphatab';
-import { alterOf, type Bar, barLength, type Event, flagsOf, hasTie, isBarRest, keyAlter, lineOf, meanPitch, QUARTER, readBar, readLength, restSign, sounding, staffOf, type Voice } from './bar';
+import { alterOf, type Bar, barLength, type Event, flagsOf, hasTie, isBarRest, isRest, keyAlter, lineOf, meanPitch, QUARTER, readBar, readLength, restSign, sounding, staffOf, type Voice } from './bar';
 import { SLACK } from './check';
 import { chordName } from './chords';
 import { hasStrings, type Instrument, type StringInstrument, THUMBNAIL } from './messages';
@@ -14,7 +14,7 @@ import { isStrummed, parseScore } from './score';
 import { beamBeatIn, bottomLine, clefIn, clefPlace, clefsIn, clefStaff, fifthsIn, readTime, type State, statesIn } from './signs';
 import { addStrings, instruments, readPosition } from './strings';
 import { shapeFor, strummingIn } from './strum';
-import { textOf } from './xml';
+import { all, textOf } from './xml';
 
 /** All places are in spaces between two lines, from the left end of the top line. */
 export interface Sketch {
@@ -67,10 +67,23 @@ interface MelodyBar {
     /** Null if only others play. */
     voice: Voice | null;
     clefs: { at: number; clef: Element }[];
+    /** Where "8va" lines begin and end: how many steps higher than written the notes sound from there. */
+    octaves: { at: number; steps: number }[];
+}
+
+function octavesIn(measure: Element): MelodyBar['octaves'] {
+    return readBar(measure).extras.flatMap(({ at, node }) => {
+        const el = node as Element;
+        const shift = el.tagName === 'direction' && (Number(textOf(el, 'staff')) || 1) === 1 && all(el, 'octave-shift')[0];
+        if (!shift) return [];
+        const steps = shift.getAttribute('size') === '15' ? 14 : 7;
+        // In MusicXML, "down" means that the notes are written lower than they sound.
+        return [{ at, steps: { down: steps, up: -steps }[shift.getAttribute('type') ?? ''] ?? 0 }];
+    });
 }
 
 /** Two staves have a melody in the upper one. In a piece to strum, it is in the second part. */
-function melodyOf(source: string): { state: State; bars: MelodyBar[] } | null {
+function melodyOf(source: string): { state: State; steps: number; bars: MelodyBar[] } | null {
     const { doc, bars: parts } = parseScore(source);
     const firstNotes = (voice: Voice) => voice.events.find(e => sounding(e).length)?.notes[0];
     /** The upper voice of a bar. */
@@ -83,8 +96,10 @@ function melodyOf(source: string): { state: State; bars: MelodyBar[] } | null {
     if (!measures || first < 0) return null;
     return {
         state: statesIn(measures.slice(0, first + 1))[first],
+        // From a line that began earlier.
+        steps: measures.slice(0, first).flatMap(octavesIn).at(-1)?.steps ?? 0,
         // No picture has room for more.
-        bars: measures.slice(first, first + 8).map(measure => ({ voice: upper(measure), clefs: clefsIn(measure).filter(c => clefStaff(c.clef) === 1) }))
+        bars: measures.slice(first, first + 8).map(measure => ({ voice: upper(measure), clefs: clefsIn(measure).filter(c => clefStaff(c.clef) === 1), octaves: octavesIn(measure) }))
     };
 }
 
@@ -140,8 +155,8 @@ function addStems(sketch: Sketch, notes: Stemmed[], beat: number) {
 }
 
 function addGroup({ signs, lines, beams }: Sketch, group: Stemmed[]) {
-    const all = group.flatMap(n => n.ys);
-    const isUp = Math.max(...all) + Math.min(...all) > 4;
+    const heads = group.flatMap(n => n.ys);
+    const isUp = Math.max(...heads) + Math.min(...heads) > 4;
     const stemX = ({ x }: Stemmed) => x + (isUp ? HEAD_WIDTH - 0.06 : 0.06);
     const [from, to] = [group[0], group[group.length - 1]];
     const outer = ({ ys }: Stemmed) => (isUp ? ys[0] - STEM : ys[ys.length - 1] + STEM);
@@ -178,11 +193,12 @@ function sketchMelody(source: string, width: number): Sketch | null {
     addStaff(result, width, 5, 0, 1);
     let x = addOpening(result, state);
     let bottom = bottomLine(clefIn(state, 1));
-    const yOf = (note: Element) => (8 - (lineOf(note)! - bottom)) / 2;
+    let raised = melody.steps;
+    const yOf = (note: Element) => (8 - (lineOf(note)! - raised - bottom)) / 2;
     const fifths = fifthsIn(state);
     const beat = beamBeatIn(state);
 
-    for (const { voice, clefs } of bars) {
+    for (const { voice, clefs, octaves } of bars) {
         /** Signs last until the end of the bar. */
         const heard = new Map<number, number>();
         const stemmed: Stemmed[] = [];
@@ -198,9 +214,11 @@ function sketchMelody(source: string, width: number): Sketch | null {
             if (x > width) break;
             if (event.isGrace || !event.notes.length) continue;
             changeClef(event.start);
-            const notes = sounding(event);
+            raised = octaves.findLast(o => o.at <= event.start + SLACK)?.steps ?? raised;
+            // The left hand can take over a voice for a while.
+            const notes = sounding(event).filter(n => staffOf(n) === 1);
             const { kind, dots } = isBarRest(event.notes[0]) ? { kind: 'whole' as const, dots: 0 } : readLength(event);
-            if (!notes.length) signs.push({ x, y: kind === 'whole' ? 1 : 2, code: restSign(kind) });
+            if (isRest(event.notes[0]) && staffOf(event.notes[0]) === 1) signs.push({ x, y: kind === 'whole' ? 1 : 2, code: restSign(kind) });
             const accidentals = notes.filter(n => {
                 const line = lineOf(n)!;
                 const isNew = alterOf(n) !== (heard.get(line) ?? keyAlter(line, fifths)) && !hasTie(n, 'stop');
@@ -215,7 +233,7 @@ function sketchMelody(source: string, width: number): Sketch | null {
             for (let y = -1; y >= ys[0]; y--) ledger(y);
             for (let y = 5; y <= ys[ys.length - 1]; y++) ledger(y);
             // Dots stand between the lines.
-            for (let i = 0; i < dots; i++) for (const y of ys.length ? ys : [1.5]) signs.push({ x: x + (ys.length ? 1.6 : 1.4) + i * 0.6, y: Number.isInteger(y) ? y - 0.5 : y, code: DOT });
+            for (let i = 0; i < dots; i++) for (const y of ys.length ? ys : isRest(event.notes[0]) ? [1.5] : []) signs.push({ x: x + (ys.length ? 1.6 : 1.4) + i * 0.6, y: Number.isInteger(y) ? y - 0.5 : y, code: DOT });
             if (ys.length && kind !== 'whole') stemmed.push({ event, x, ys, flags: flagsOf(kind) });
             x += 2.3 + 1.05 * doublings(event.length) + dots * 0.3;
         }
@@ -223,12 +241,32 @@ function sketchMelody(source: string, width: number): Sketch | null {
         if (x > width) break;
         // At the end of the bar, for the next one.
         changeClef(Infinity);
+        raised = octaves.at(-1)?.steps ?? raised;
         if (voice) {
             lines.push({ x: x + 0.1, y: 0, toX: x + 0.1, toY: 4, width: 0.16 });
             x += 1.2;
         }
     }
+    moveIntoView(result);
     return result;
+}
+
+/** Very high or low notes move the staff, as far as there is room. */
+function moveIntoView({ signs, lines, beams }: Sketch) {
+    // Half a head, and a little air.
+    const margin = 0.7;
+    const [from, to] = [-THUMBNAIL.above / THUMBNAIL.space + margin, (THUMBNAIL.height - THUMBNAIL.above) / THUMBNAIL.space - margin];
+    const right = THUMBNAIL.width / THUMBNAIL.space;
+    const ys = [...signs.filter(s => s.x < right).map(s => s.y), ...lines.filter(l => l.x < right).flatMap(l => [l.y, l.toY])];
+    const [highest, lowest] = [Math.min(...ys), Math.max(...ys)];
+    const down = highest < from ? Math.min(from - highest, Math.max(0, to - lowest)) : 0;
+    const by = down || (lowest > to ? -Math.min(lowest - to, Math.max(0, highest - from)) : 0);
+    if (!by) return;
+    for (const sign of signs) sign.y += by;
+    for (const line of [...lines, ...beams]) {
+        line.y += by;
+        line.toY += by;
+    }
 }
 
 /** The middle of the picture. */
