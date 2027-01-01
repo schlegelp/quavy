@@ -102,3 +102,14 @@ it('offers a look at uncertain notes before printing', async () => {
     await printPiece(piece);
     expect(push.mock.lastCall![0].pathname).toBe('/print/[id]');
 });
+
+it('shows the tips for photos until they have been closed once', async () => {
+    const { photoTips } = await import('../src/reminders');
+    expect(photoTips.areNew()).toBe(true);
+    // Agreeing to the reminder of copyright is something else.
+    const { startScan } = await import('../src/actions');
+    await startScan();
+    expect(photoTips.areNew()).toBe(true);
+    photoTips.markSeen();
+    expect(photoTips.areNew()).toBe(false);
+});

@@ -13,7 +13,9 @@ import { InstrumentField } from '../InstrumentField';
 import { addScan, lastInstrument, photosOf, removePiece, usePiece } from '../library';
 import { PagesDialog } from '../PagesDialog';
 import { FEW_PAGES } from '../pdf';
+import { PhotoTips } from '../PhotoTips';
 import { type PageState, readAhead, readWaiting, usePageStates } from '../reader';
+import { photoTips } from '../reminders';
 import { storage } from '../storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles, useColours, usePagePadding, useTexts } from '../theme';
@@ -60,6 +62,13 @@ export default function Scan() {
     };
     /** While the user chooses pages of a long PDF: how many it has, and what to do with the answer. */
     const [choice, setChoice] = useState<{ count: number; done(pages: number[]): void } | null>(null);
+
+    /** They come by themselves once, but not to someone who has chosen a PDF or looks at an earlier scan. */
+    const [showsTips, setShowsTips] = useState(() => !id && !pdf && photoTips.areNew());
+    const closeTips = () => {
+        setShowsTips(false);
+        photoTips.markSeen();
+    };
 
     useEffect(() => {
         if (!isSaving) return;
@@ -229,6 +238,9 @@ export default function Scan() {
                         <Button kind="main" label="Take a photo" disabled={!!busy} onPress={() => void add('camera')} />
                         <Button label="Choose existing photos" disabled={!!busy} onPress={() => void add('photos')} />
                         <Button label="Choose a PDF" disabled={!!busy} onPress={() => void choosePdf()} />
+                        <Pressable accessibilityRole="button" onPress={() => setShowsTips(true)} style={styles.tips}>
+                            <Text style={styles.actionText}>Tips for good photos</Text>
+                        </Pressable>
                         {/* While the pages of a long PDF are being drawn, there may be nothing else to see. */}
                         {busy === 'adding' && <Text style={texts.hint}>Adding pages…</Text>}
                     </>
@@ -249,6 +261,7 @@ export default function Scan() {
                     </View>
                 </View>
             )}
+            {showsTips && <PhotoTips onClose={closeTips} />}
             {choice && <PagesDialog count={choice.count} onDone={choice.done} onCancel={() => choice.done([])} />}
         </View>
     );
@@ -307,6 +320,7 @@ const useStyles = makeStyles(colours => ({
     photo: { width: 154, height: 154 },
     state: { minHeight: 28, paddingTop: 8, textAlign: 'center' },
     problem: { color: colours.accent },
+    tips: { minHeight: 46, paddingHorizontal: 20, alignSelf: 'center', justifyContent: 'center' },
     retake: { minHeight: 46, alignItems: 'center', justifyContent: 'center' },
     actions: { flexDirection: 'row' },
     action: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center' },

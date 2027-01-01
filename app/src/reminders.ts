@@ -1,4 +1,4 @@
-/** Reminders of copyright. Each is shown only until the user has agreed to it once. */
+/** What is shown only once: reminders of copyright, until the user has agreed, and the tips for taking photos. */
 import { ask } from './dialogs';
 import { storage } from './storage';
 
@@ -23,3 +23,16 @@ export async function remind(of: keyof typeof reminders): Promise<boolean> {
     }
     return agreed;
 }
+
+const tipsSeen = 'photo-tips-seen';
+
+export const photoTips = {
+    areNew: () => storage.readTextNow(tipsSeen) === null,
+    markSeen() {
+        try {
+            storage.write(tipsSeen, 'yes');
+        } catch {
+            // On a full phone, they simply come again.
+        }
+    }
+};
