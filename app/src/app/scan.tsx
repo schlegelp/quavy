@@ -238,7 +238,8 @@ export default function Scan() {
                         <Button kind="main" label="Take a photo" disabled={!!busy} onPress={() => void add('camera')} />
                         <Button label="Choose existing photos" disabled={!!busy} onPress={() => void add('photos')} />
                         <Button label="Choose a PDF" disabled={!!busy} onPress={() => void choosePdf()} />
-                        <Pressable accessibilityRole="button" onPress={() => setShowsTips(true)} style={styles.tips}>
+                        {/* Not while a PDF is being opened, because the question for its pages may come next. */}
+                        <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => setShowsTips(true)} style={styles.tips}>
                             <Text style={styles.actionText}>Tips for good photos</Text>
                         </Pressable>
                         {/* While the pages of a long PDF are being drawn, there may be nothing else to see. */}
