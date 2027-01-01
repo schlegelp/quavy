@@ -12,7 +12,7 @@ import { InstrumentField } from '../../InstrumentField';
 import { changePiece, type Details, hasEmptyPages, isUnclear, keep, type Piece, readScore, restoreOriginal, usePiece } from '../../library';
 import { NameDialog } from '../../NameDialog';
 import { PhotoPreview } from '../../PhotoPreview';
-import { checkInstrument, readAgain } from '../../reader';
+import { checkInstrument, readAgain, useShareRead } from '../../reader';
 import { pagesText, ReadingStatus } from '../../ReadingStatus';
 import { usePagePadding, useTexts } from '../../theme';
 
@@ -50,6 +50,15 @@ function Form({ piece }: { piece: Piece }) {
     /** Another kind of instrument needs another reading, because printed tablature is left out only for some. */
     const isOtherKind = hasStrings(instrument) !== hasStrings(piece.instrument);
     const isReadDifferently = !!piece.scan && !piece.unread && !piece.corrected && isOtherKind;
+    const isBeingRead = useShareRead(piece.id) !== null;
+    /** What saving does without asking. For a piece that has been read, there is a question instead. */
+    const warning = !isOtherKind
+        ? null
+        : piece.unread?.problem
+          ? 'When you save, Quavy tries to read the photos again for this instrument.'
+          : piece.unread && isBeingRead
+            ? 'When you save, reading starts again from the first page, because this instrument is read differently.'
+            : null;
     const checkPhotos = () => {
         // The score is still the one for the old instrument if the user comes back without reading.
         if (save(isReadDifferently ? { instrument: piece.instrument } : {})) router.push({ pathname: '/scan', params: { id: piece.id, instrument } });
@@ -127,7 +136,14 @@ function Form({ piece }: { piece: Piece }) {
             <PhotoPreview piece={piece} onPress={() => router.push({ pathname: '/photos/[id]', params: { id: piece.id } })} />
             <Field label="Title" {...title.input} />
             <Field label="Composer" {...composer.input} />
-            <InstrumentField value={instrument} onChange={setInstrument} />
+            <View style={styles.field}>
+                <InstrumentField value={instrument} onChange={setInstrument} />
+                {warning && (
+                    <Text accessibilityLiveRegion="polite" style={texts.quiet}>
+                        {warning}
+                    </Text>
+                )}
+            </View>
             <ChipField label="Collections">
                 {known.map(({ name }) => {
                     const isIn = collections.includes(name);
