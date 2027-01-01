@@ -43,6 +43,12 @@ export function useShareRead(id: string): number | null {
     return useSyncExternalStore(listen, share, share);
 }
 
+/** Unlike useShareRead, this does not render again with every bit of progress. */
+export function useIsBeingRead(id: string): boolean {
+    const isBeingRead = () => current?.id === id;
+    return useSyncExternalStore(listen, isBeingRead, isBeingRead);
+}
+
 /** Never goes back: the engine starts from 0, but passes the pages that it knows in no time. */
 function advance(share: number) {
     // The engine may have missed it, if it was only just beginning.

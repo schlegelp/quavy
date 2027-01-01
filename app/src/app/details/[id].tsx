@@ -12,7 +12,7 @@ import { InstrumentField } from '../../InstrumentField';
 import { changePiece, type Details, hasEmptyPages, isUnclear, keep, type Piece, readScore, restoreOriginal, usePiece } from '../../library';
 import { NameDialog } from '../../NameDialog';
 import { PhotoPreview } from '../../PhotoPreview';
-import { checkInstrument, readAgain, useShareRead } from '../../reader';
+import { checkInstrument, readAgain, useIsBeingRead } from '../../reader';
 import { pagesText, ReadingStatus } from '../../ReadingStatus';
 import { usePagePadding, useTexts } from '../../theme';
 
@@ -50,23 +50,23 @@ function Form({ piece }: { piece: Piece }) {
     /** Another kind of instrument needs another reading, because printed tablature is left out only for some. */
     const isOtherKind = hasStrings(instrument) !== hasStrings(piece.instrument);
     const isReadDifferently = !!piece.scan && !piece.unread && !piece.corrected && isOtherKind;
-    const isBeingRead = useShareRead(piece.id) !== null;
+    /** The problem may have been the instrument, as for a page with only words and chords. */
+    const isTriedAgain = !!piece.unread?.problem && isOtherKind;
+    const isBeingRead = useIsBeingRead(piece.id);
+    const startsAgain = !!piece.unread && isBeingRead && isOtherKind;
     /** What saving does without asking. For a piece that has been read, there is a question instead. */
-    const warning = !isOtherKind
-        ? null
-        : piece.unread?.problem
-          ? 'When you save, Quavy tries to read the photos again for this instrument.'
-          : piece.unread && isBeingRead
-            ? 'When you save, reading starts again from the first page, because this instrument is read differently.'
-            : null;
+    const warning = isTriedAgain
+        ? 'When you save, Quavy tries to read the photos again for this instrument.'
+        : startsAgain
+          ? 'When you save, reading starts again from the first page, because this instrument is read differently.'
+          : null;
     const checkPhotos = () => {
         // The score is still the one for the old instrument if the user comes back without reading.
         if (save(isReadDifferently ? { instrument: piece.instrument } : {})) router.push({ pathname: '/scan', params: { id: piece.id, instrument } });
     };
     /** After saving. A change of the instrument can make it worth reading the photos again before that. */
     const leave = async (next: () => void) => {
-        // The problem may have been the instrument, as for a page with only words and chords.
-        if (piece.unread?.problem && isOtherKind) void readAgain(piece.id);
+        if (isTriedAgain) void readAgain(piece.id);
         const text = 'Quavy leaves out printed tablature when it reads music for guitar or ukulele. It is worth reading the photos again if they show tablature.';
         if (isReadDifferently && (await ask('Read the photos again?', text, 'Read again'))) {
             void readAgain(piece.id);
