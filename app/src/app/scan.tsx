@@ -116,6 +116,8 @@ export default function Scan() {
     const addPdf = async (picked: string) => {
         try {
             setBusy('adding');
+            // They can still be opened just before the phone shows its files, and would be in the way of the question for the pages.
+            setShowsTips(false);
             const { uri, pages: count } = await engine!.openPdf(picked);
             try {
                 if (!count) throw new Error('This PDF has no pages.');
