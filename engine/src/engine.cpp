@@ -91,13 +91,16 @@ Page Engine::findStaves(cv::Mat photo, bool strings) {
     cv::dilate(masks.stemsRests, upright, cv::Mat::ones(5, 3, CV_8U));
     auto lines = findBoxes(upright, {.minWidth = 1, .minHeight = 5}, false);
 
+    // The bar lines and the rhythm of a tablature can't be read, so the chords above it would make no song. Diagrams of chords are smaller.
+    bool isWide = std::count_if(fragments.begin(), fragments.end(), [&](const Shape& f) { return f.width > 0.4 * page.image.cols; }) > 3;
+
     fragments = splitWideFragments(fragments);
     const auto headStems = stemsOf(heads, stems);
     std::vector<double> headHeights;
     for (const auto& h : heads) headHeights.push_back(h.height);
     const double unit = heads.empty() ? unitFromClefs(fragments, clefs) : median(headHeights);
     if (unit <= 0) {
-        findChords(page);
+        if (!isWide) findChords(page);
         return page;
     }
 
@@ -107,8 +110,7 @@ Page Engine::findStaves(cv::Mat photo, bool strings) {
     addBarLines(staves, barLines);
     Model pieces = models->load("staff_pieces"), relations = models->load("staff_relations");
     page.systems = groupStaves(relations, joinPieces(pieces, staves, masks, page.image), masks, page.image);
-    // The bar lines and the rhythm of a tablature can't be read, so the chords above it would make no song. Diagrams of chords are smaller.
-    const bool isWide = std::any_of(page.systems.begin(), page.systems.end(), [&](const System& system) { return std::any_of(system.staves.begin(), system.staves.end(), [&](const Staff& s) { return s.maxX - s.minX > 0.4 * page.image.cols; }); });
+    isWide = isWide || std::any_of(page.systems.begin(), page.systems.end(), [&](const System& system) { return std::any_of(system.staves.begin(), system.staves.end(), [&](const Staff& s) { return s.maxX - s.minX > 0.4 * page.image.cols; }); });
     if (strings) removeTablature(page);
     if (page.systems.empty() && !isWide) findChords(page);
     return page;

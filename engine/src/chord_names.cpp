@@ -221,7 +221,9 @@ void addNames(std::vector<std::vector<PrintedChord>>& result, TextReader& reader
     if (const auto missed = readPieces(all); isThorough && !missed.empty()) readPieces(missed);
 
     for (size_t i = 0; i < systems.size(); i++) {
-        const auto& found = strips[i];
+        auto& found = strips[i];
+        // The letter of a section can stand above a chord. The name closest to the staff comes first.
+        sortBy(found, [](const FoundText& f) { return -middleOf(f.corners); });
         auto& names = result[i];
         const Staff& staff = systems[i].staves.front();
         const double unit = staff.unit;

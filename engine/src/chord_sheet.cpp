@@ -37,6 +37,14 @@ size_t labelAt(const std::string& text) {
     return end;
 }
 
+/** Strokes of the hand, such as "D DU UDU", or how to tune the strings. Those letters are no chords. */
+bool isAdvice(const std::string& text) {
+    static const std::set<std::string> tunings{"tuning", "tuned", "stimmung", "accordage"};
+    for (const auto& [_, word] : wordsOf(text))
+        if (tunings.contains(lettersOf(word))) return true;
+    return text.find('U') != std::string::npos && text.find_first_not_of("DU .,-_|") == std::string::npos;
+}
+
 struct NamedPlace {
     ChordName name;
     double x = 0, y = 0;
@@ -60,12 +68,15 @@ std::vector<std::pair<size_t, std::string>> namesIn(const std::string& word) {
         from = end;
         while (isBetween(from)) from++;
     }
+    // Only letters, such as "ABBA" or "CAGED".
+    if (result.size() > 2 && result.size() == word.size()) return {};
     return result;
 }
 
 /** The chords in a line of text. Empty if it is about something else. */
 std::vector<NamedPlace> chordsIn(const FoundText& found, size_t from = 0) {
     std::vector<NamedPlace> result;
+    if (isAdvice(found.text)) return result;
     std::string text = found.text;
     std::fill_n(text.begin(), from, ' ');
     const bool isBracketed = text.find('[') != std::string::npos || text.find(']') != std::string::npos;
@@ -352,14 +363,22 @@ std::optional<ChordSheet> readChordSheet(TextReader& reader, const cv::Mat& imag
     // The names of sections stand beside the first line, or above it.
     std::vector<std::pair<double, std::string>> labels;
     std::vector<FoundText> words;
+    /** How many letters are such a name. A song can begin with the same word, such as "Bridge" or "Break". */
+    const auto labelIn = [](const FoundText& f) {
+        const size_t length = labelAt(f.text);
+        return length == f.text.size() || f.text.substr(0, length).find_first_of(":])") != std::string::npos || !chordsIn(f, length).empty() ? length : 0;
+    };
     for (const auto& f : text.lines) {
         // The number of a fret beside a diagram, and the signs above it.
-        if (flatText(f) > foot || lettersOf(f.text) == "fr" || areStringSigns(f, height)) continue;
-        const size_t length = labelAt(f.text);
-        if (length && (length == f.text.size() || !chordsIn(f, length).empty())) {
+        if (flatText(f) > foot || lettersOf(f.text) == "fr" || areStringSigns(f, height) || isAdvice(f.text)) continue;
+        const size_t length = labelIn(f);
+        if (length) {
             const size_t first = f.text.find_first_not_of(" [("), last = f.text.find_last_not_of(" :.])", length - 1);
             labels.emplace_back(flatText(f), f.text.substr(first, last - first + 1));
-        } else words.push_back(f);
+            if (length == f.text.size() || !chordsIn(f, length).empty()) continue;
+        }
+        // Words can follow, as in "Chorus: Let it be".
+        std::fill_n(words.emplace_back(f).text.begin(), length, ' ');
     }
     const auto lines = levelsOf(words, 0.5 * height, flatText);
 
@@ -369,6 +388,11 @@ std::optional<ChordSheet> readChordSheet(TextReader& reader, const cv::Mat& imag
         return y > foot || std::any_of(words.begin(), words.end(), [&](const FoundText& f) { return lettersIn(f.text) > 3 && std::abs(flatText(f) - y) < 0.3 * height && leftOf(f) < c.x + 3 * height && rightOf(f) > c.x - 3 * height; });
     });
     auto rows = levelsOf(text.chords, 0.8 * height, [&](const NamedPlace& c) { return tilt.flat(c.x, c.y); });
+    // Strokes of the hand that were read one by one.
+    std::erase_if(rows, [&](const Level<NamedPlace>& row) {
+        return std::all_of(row.items.begin(), row.items.end(), [](const NamedPlace& c) { return c.name.root == ChordName::Tone{'D', 0} && c.name.kind == "major" && c.name.text.empty() && !c.name.bass; }) &&
+               std::any_of(text.lines.begin(), text.lines.end(), [&](const FoundText& f) { return f.text.find('U') != std::string::npos && isAdvice(f.text) && std::abs(flatText(f) - row.y()) < 0.5 * height; });
+    });
     // Names above diagrams at the top only show how to hold the chords. In faint print, some of the diagrams are not found.
     const auto isSong = [&](const Level<NamedPlace>& row) {
         const auto isNear = [&](double y, double from, double to) { return y > row.y() + from * height && y < row.y() + to * height; };
@@ -413,9 +437,10 @@ std::optional<ChordSheet> readChordSheet(TextReader& reader, const cv::Mat& imag
             used.insert(below[r][v]);
         }
     }
-    // Lines between them without a chord of their own.
+    // Lines between them without a chord of their own. Further below, the song is over.
+    const double end = places.back() + 4 * height;
     for (const auto& line : lines) {
-        if (used.contains(&line) || line.y() < places.front() || line.y() > places.back() + 4 * height) continue;
+        if (used.contains(&line) || line.y() < places.front() || line.y() > end) continue;
         size_t letters = 0;
         for (const auto& f : line.items) letters += lettersIn(f.text);
         if (letters < 4) continue;
@@ -425,19 +450,19 @@ std::optional<ChordSheet> readChordSheet(TextReader& reader, const cv::Mat& imag
         sheet.rows.insert(sheet.rows.begin() + at, std::move(extra));
         places.insert(places.begin() + at, line.y());
     }
+    const auto hasChords = [](const SheetRow& row) { return std::any_of(row.items.begin(), row.items.end(), [](const SheetItem& i) { return i.kind == SheetItem::Chord; }); };
     for (const auto& p : drawn.barLines) {
         const double y = tilt.flat(p.x, p.y);
         const auto closest = std::min_element(places.begin(), places.end(), [&](double a, double b) { return std::abs(a - y) < std::abs(b - y); });
         auto& row = sheet.rows[static_cast<size_t>(closest - places.begin())];
-        const bool hasChords = std::any_of(row.items.begin(), row.items.end(), [](const SheetItem& i) { return i.kind == SheetItem::Chord; });
-        if (hasChords && std::abs(*closest - y) < 0.55 * height) row.items.push_back({.kind = SheetItem::BarLine, .x = p.x});
+        if (hasChords(row) && std::abs(*closest - y) < 0.55 * height) row.items.push_back({.kind = SheetItem::BarLine, .x = p.x});
     }
     for (const auto& [y, label] : labels) {
-        for (size_t i = 0; i < places.size(); i++) {
-            if (places[i] < y - 1.6 * height) continue;
-            sheet.rows[i].label = label;
-            break;
-        }
+        const bool isBeside = std::any_of(lines.begin(), lines.end(), [&](const auto& l) { return std::abs(l.y() - y) < 0.7 * height; });
+        auto i = static_cast<size_t>(std::lower_bound(places.begin(), places.end(), y - 0.6 * height) - places.begin());
+        // Beside words, it belongs to the chords above them. So it does if nothing is close below.
+        if (i > 0 && places[i - 1] > y - 1.6 * height && hasChords(sheet.rows[i - 1]) && (isBeside || i == places.size() || places[i] > y + 2 * height)) i--;
+        if (i < places.size()) sheet.rows[i].label = label;
     }
     for (auto& row : sheet.rows) {
         // A word that starts below a chord may seem to start a little before it.
@@ -449,7 +474,7 @@ std::optional<ChordSheet> readChordSheet(TextReader& reader, const cv::Mat& imag
         // A bar line can touch the chord after it.
         sortBy(row.items, [&](const SheetItem& i) { return i.kind == SheetItem::BarLine ? i.x - 0.1 * height : i.x; });
     }
-    std::erase_if(text.lines, [&](const FoundText& f) { return !chordsIn(f).empty() || lettersIn(f.text) < 3 || labelAt(f.text); });
+    std::erase_if(text.lines, [&](const FoundText& f) { return !chordsIn(f).empty() || lettersIn(f.text) < 3 || labelIn(f); });
     sheet.heading = headingOf(text.lines, flatText, places.front() - 0.5 * height);
     return sheet;
 }
@@ -534,12 +559,14 @@ std::vector<SheetBar> barsOf(const std::vector<std::shared_ptr<const ChordSheet>
             for (const auto& i : row.items) (i.kind == SheetItem::BarLine ? lines : chords) += i.kind != SheetItem::Word;
     }
     // Many songbooks have none. Then each chord gets a bar.
-    const bool hasBars = 4 * lines > chords;
+    const bool areDrawn = 4 * lines > chords;
 
     std::vector<SheetBar> bars;
     for (size_t p = 0; p < pages.size(); p++) {
         if (!pages[p]) continue;
         for (const auto& row : pages[p]->rows) {
+            // So it does in a single row without them, such as an intro.
+            const bool hasBars = areDrawn && std::any_of(row.items.begin(), row.items.end(), [](const SheetItem& i) { return i.kind == SheetItem::BarLine; });
             /** What is between two bar lines. */
             struct Cell {
                 double left = -1, right = -1;

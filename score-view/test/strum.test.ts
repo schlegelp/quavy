@@ -266,6 +266,14 @@ describe('a page with only words and chords', () => {
         expect(readStrumming(xml)!.chords.map(p => p.bar)).toEqual([1, 1, 2]);
         expect(names(readStrumming(changeTime(xml, 'guitar', { beats: 4, beatType: 4 }))!.chords)).toEqual(['1/0 G', '1/2 D', '2/0 Em']);
     });
+    it('joins syllables with a hyphen, and goes on with a chord that had no room', () => {
+        const syllable = (text: string, syllabic: string) => word(1, text).replace('single', syllabic);
+        const close = ['G', 'C', 'D', 'A', 'E'].map(c => harmony(c) + strumNote(2)).join('') + strumNote(6);
+        const words = Array.from({ length: 13 }, (_, i) => word(1, `w${i}`)).join('') + syllable('won', 'begin') + syllable('der', 'middle') + syllable('ful', 'end');
+        const xml = changeTime(sheet([[close, words], [harmony('E') + strumNote(16), silent]]), 'guitar', { beats: 2, beatType: 4 });
+        expect(wordsIn(xml)[0].at(-1)).toMatch(/w12 won-der-ful$/);
+        expect(names(readStrumming(xml)!.chords)).toEqual(['0/0 G', '0/0.5 C', '0/1 D', '0/1.5 A', '1/0 E']);
+    });
     it('can move to an easier key', () => {
         const hard = sheet([[harmony('B') + strumNote(16), word(16, 'la')], [harmony('E') + strumNote(8) + harmony('F') + strumNote(8), silent], [harmony('B') + strumNote(16), silent]]);
         const { xml, semitones, keys } = arrange(hard, 'guitar', 'strum', null);
