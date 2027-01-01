@@ -89,5 +89,5 @@ homr itself uses a newer version. The two can differ by rounding, which now and 
 | `src/chord_names.cpp`, `src/place_chords.cpp` | Reads the names of chords, and finds the beat for each |
 | `src/lyrics.cpp`, `src/place_lyrics.cpp` | Reads the words below the staves, and finds the note for each syllable |
 | `src/chord_sheet.cpp` | Reads pages that have only words and chords |
-| `src/tablature.cpp` | Leaves out tablature and chord diagrams, for guitar and ukulele |
+| `src/tablature.cpp` | Leaves out tablature, for guitar and ukulele, and chord diagrams |
 | `src/engine.cpp` | Runs all the steps |

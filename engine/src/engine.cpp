@@ -183,6 +183,7 @@ std::shared_ptr<const PageReading> Engine::readPage(const Page& page, const Prog
             result->isComplete = false;
         }
     }
+    const cv::Mat music = withoutDiagrams(page.image, systems);
     Model encoder = models->load("reading_encoder"), decoder = models->load("reading_decoder"), numbers = models->load("numbers");
     size_t staves = 0;
     result->parts = readParts(systems, [&](const Staff& staff, const std::vector<System>& all, size_t row) {
@@ -199,7 +200,7 @@ std::shared_ptr<const PageReading> Engine::readPage(const Page& page, const Prog
                 result->chords.push_back(std::move(chord));
             }
         }
-        const StaffImage image = flattenStaff(staff, all, page.image);
+        const StaffImage image = flattenStaff(staff, all, music);
         auto symbols = readStaff(encoder, decoder, image.image);
         if (!staff.grand) std::erase_if(symbols, [](const Symbol& s) { return s.isLower(); });
         symbols = readNumbers(numbers, image, std::move(symbols));
