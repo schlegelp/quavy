@@ -659,12 +659,19 @@ function showMark() {
     mark.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-stage.addEventListener('click', e => {
-    const tapped = arrows.find(([arrow]) => {
+const arrowAt = ({ clientX }: MouseEvent) =>
+    arrows.find(([arrow]) => {
         // Nothing has a width while it is hidden.
         const { left, right } = arrow.getBoundingClientRect();
-        return e.clientX >= left && e.clientX < right;
+        return clientX >= left && clientX < right;
     });
+
+// The field for a word keeps the keyboard. Without it, the bar would be drawn again and go back to the word.
+stage.addEventListener('mousedown', e => {
+    if (arrowAt(e)) e.preventDefault();
+});
+stage.addEventListener('click', e => {
+    const tapped = arrowAt(e);
     if (tapped) return showNext(tapped[1]);
     const at = sheet.getBoundingClientRect();
     const [x, y] = [(e.clientX - at.left) / scale, (e.clientY - at.top) / scale];

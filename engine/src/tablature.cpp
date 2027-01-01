@@ -138,17 +138,19 @@ cv::Mat withoutDiagrams(const cv::Mat& image, const std::vector<System>& systems
     cv::Mat ink, labels, stats, centres, result = image;
     cv::adaptiveThreshold(image, ink, 255, cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY_INV, 2 * static_cast<int>(1.5 * unit) + 1, 8);
     const int count = cv::connectedComponentsWithStats(ink, labels, stats, centres);
+    /** Also just above a staff, or up to "below" spaces under it. */
+    const auto isOnStaff = [&](const cv::Rect& shape, double below) {
+        return std::any_of(systems.begin(), systems.end(), [&](const System& system) {
+            return std::any_of(system.staves.begin(), system.staves.end(), [&](const Staff& staff) {
+                const StaffPoint* p = staff.at(shape.x + shape.width / 2.0);
+                return p && shape.br().y > p->y.front() - 0.3 * unit && shape.y < p->y.back() + below * unit;
+            });
+        });
+    };
     for (int i = 1; i < count; i++) {
         const cv::Rect box = boxOf(stats, i);
         if (box.width < 2 * unit || box.width > 8 * unit || box.height < 2 * unit || box.height > 9 * unit) continue;
-        const double x = box.x + box.width / 2.0;
-        const bool isOnStaff = std::any_of(systems.begin(), systems.end(), [&](const System& system) {
-            return std::any_of(system.staves.begin(), system.staves.end(), [&](const Staff& staff) {
-                const StaffPoint* p = staff.at(x);
-                return p && box.y + box.height > p->y.front() - 0.3 * unit && box.y < p->y.back() + 0.3 * unit;
-            });
-        });
-        if (isOnStaff || !isGrid(labels(box) == i, unit)) continue;
+        if (isOnStaff(box, 0.3) || !isGrid(labels(box) == i, unit)) continue;
         // Most pages have none, and phones have little memory.
         if (result.data == image.data) result = image.clone();
         const cv::Scalar paper = cv::mean(image(box), ink(box) == 0);
@@ -157,12 +159,14 @@ cv::Mat withoutDiagrams(const cv::Mat& image, const std::vector<System>& systems
             result(wider & page).setTo(paper);
         };
         paint(box);
-        // The signs for open strings above it are smaller than notes.
+        // The signs for open strings above it are smaller than notes. Those of a large diagram are larger.
+        const double largest = std::clamp(0.27 * box.width, 0.95 * unit, 1.15 * unit);
         for (int k = 1; k < count; k++) {
             const cv::Rect sign = boxOf(stats, k);
             const double middle = sign.x + sign.width / 2.0;
             const bool isAbove = middle > box.x - 0.5 * unit && middle < box.br().x + 0.5 * unit && sign.y > box.y - 1.3 * unit && sign.br().y < box.y + 0.5 * unit;
-            if (isAbove && std::max(sign.width, sign.height) < 0.95 * unit) paint(sign);
+            // A dot of the staff above looks the same.
+            if (isAbove && std::max(sign.width, sign.height) < largest && !isOnStaff(sign, 1.6)) paint(sign);
         }
     }
     return result;
