@@ -4,7 +4,7 @@
  * under one hand fills the space between them.
  */
 import { alterOf, barLength, beamAgain, canBeWritten, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, keepNotes, lineOf, meanPitch, midiOf, type Place, put, readBar, remove, removeNotation, setLength, setPitch, silence, sounding, stavesIn, unitsOf, type Voice, writeBar } from './bar';
-import { chordsOf, moveChord, keyOfChords } from './chords';
+import { chordsOf, moveChord } from './chords';
 import { findPositions, handFor, LAST_FRET, type Times } from './fingering';
 import { findMode, keyAfter, type Mode, moveChordName, moveKey, soundAsWritten, transpose } from './keys';
 import { linesIn, tidyCurves } from './lines';
@@ -692,9 +692,10 @@ const addMoved = (doc: Document, instrument: StringInstrument, { pattern, chords
 function arrangeWords(source: string, instrument: StringInstrument, printed: Strumming, semitones: number | null, mark: string, strumming?: Strumming): Arrangement {
     const { doc, bars } = parseScore(source);
     const strummed = strumming ?? printed;
-    const fifths = keyOfChords(strummed.chords);
+    const fifths = fifthsIn(statesIn(bars[0])[0]);
     const keys = keysToStrum(strummed, instrument, strumming ? semitones : null).map(semitones => keyAfter(fifths, semitones, null));
     const chosen = pickKey(keys, semitones);
+    for (const el of all(doc.documentElement, 'fifths')) el.textContent = String(chosen.fifths);
     addMoved(doc, instrument, strummed, chosen.semitones);
     return { xml: writeScore(doc), keys, semitones: chosen.semitones, tempo: suggestTempo(bars, mark), ...(strumming && { strumming }) };
 }

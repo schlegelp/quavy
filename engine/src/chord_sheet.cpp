@@ -63,7 +63,7 @@ std::vector<std::pair<size_t, std::string>> namesIn(const std::string& word) {
     return result;
 }
 
-/** The chords in a line of text. Empty if anything else is in it. */
+/** The chords in a line of text. Empty if it is about something else. */
 std::vector<NamedPlace> chordsIn(const FoundText& found, size_t from = 0) {
     std::vector<NamedPlace> result;
     std::string text = found.text;
@@ -75,17 +75,26 @@ std::vector<NamedPlace> chordsIn(const FoundText& found, size_t from = 0) {
     // A large C alone is easily taken for a small one.
     if (text == "c") text = "C";
     size_t strange = 0, others = 0;
+    std::string last;
     for (const auto& [at, word] : wordsOf(text)) {
-        if (!lettersIn(word) || static_cast<unsigned char>(word[0]) >= 0x80) continue;
+        // The model takes some drawn signs for Chinese characters, which have three bytes.
+        if (!lettersIn(word) || static_cast<unsigned char>(word[0]) >= 0xE2) continue;
         const auto names = namesIn(word);
+        // Some print has a little room within a name, such as "C (add9)".
+        if (const auto whole = names.empty() && !last.empty() ? parseChordName(last + word) : std::nullopt) {
+            result.back().name = *whole;
+            last.clear();
+            continue;
+        }
         // Bits of something else.
         if (names.empty()) (lettersIn(word) == 1 ? strange : others)++;
         for (const auto& [start, printed] : names) {
             const double x = leftOf(found) + (rightOf(found) - leftOf(found)) * found.places[at + start];
             result.push_back({*parseChordName(printed), x, middleAt(found, x), found.confidence, isBracketed});
+            last = printed;
         }
     }
-    return others || (strange && result.size() < 2) ? std::vector<NamedPlace>{} : result;
+    return result.size() < 3 * others || (strange && result.size() < 2) ? std::vector<NamedPlace>{} : result;
 }
 
 bool isSmallPrint(const FoundText& f) {
@@ -287,11 +296,15 @@ void addWords(std::vector<SheetItem>& to, const FoundText& found, int verse, con
     }
     for (char& c : text)
         if (c == '|') c = ' ';
+    bool isStart = true;
     for (const auto& [at, whole] : wordsOf(text, " -_")) {
-        // The number of a verse.
-        const size_t first = std::min(whole.find_first_not_of("0123456789.,)"), whole.size());
+        // The number of a verse. Others are sung, as in "9 to 5".
+        size_t first = whole.find_first_not_of("0123456789");
+        if (isStart && first && first != std::string::npos && (whole[first] == '.' || whole[first] == ')')) first = std::min(whole.find_first_not_of("0123456789.,)"), whole.size());
+        else first = 0;
+        isStart = false;
         const std::string word = whole.substr(first);
-        if (!lettersIn(word)) continue;
+        if (std::none_of(word.begin(), word.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)) || isLetter(static_cast<unsigned char>(c)); })) continue;
         const double x = leftOf(found) + (rightOf(found) - leftOf(found)) * found.places[at + first];
         const size_t next = text.find_first_not_of(' ', at + whole.size());
         to.push_back({.kind = SheetItem::Word, .x = x, .text = word, .goesOn = next != std::string::npos && text[next] == '-', .verse = verse});
@@ -371,22 +384,33 @@ std::optional<ChordSheet> readChordSheet(TextReader& reader, const cv::Mat& imag
     for (const auto& row : rows) count += row.items.size();
     if (count < fewest) return std::nullopt;
 
+    /** The lines of words below each row of chords: the closest one, and those close to it. */
+    std::vector<std::vector<const Level<FoundText>*>> below;
+    for (size_t r = 0; r < rows.size(); r++) {
+        auto& own = below.emplace_back();
+        double last = rows[r].y() + 0.2 * height;
+        for (const auto& line : lines) {
+            if (line.y() < last || line.y() > last + 1.5 * height || (r + 1 < rows.size() && line.y() > rows[r + 1].y())) continue;
+            own.push_back(&line);
+            last = line.y() + 0.5 * height;
+        }
+    }
+    // Several verses share their chords on most rows. Otherwise, these are lines without a chord of their own.
+    const auto sung = std::count_if(below.begin(), below.end(), [](const auto& own) { return !own.empty(); });
+    const bool hasVerses = 3 * std::count_if(below.begin(), below.end(), [](const auto& own) { return own.size() > 1; }) > 2 * sung;
+
     ChordSheet sheet;
     std::vector<double> places;
     std::set<const Level<FoundText>*> used;
-    for (const auto& row : rows) {
+    for (size_t r = 0; r < rows.size(); r++) {
+        const auto& row = rows[r];
         SheetRow& result = sheet.rows.emplace_back();
         places.push_back(row.y());
         for (const auto& c : row.items) result.items.push_back({.kind = SheetItem::Chord, .x = c.x, .place = {c.x, c.y}, .name = c.name});
-        // The closest line below, and further verses close to it.
-        double last = row.y() + 0.2 * height;
-        int verse = 1;
-        for (const auto& line : lines) {
-            if (line.y() < last || line.y() > last + 1.5 * height || (verse > 1 && std::any_of(rows.begin(), rows.end(), [&](const auto& o) { return o.y() > row.y() && o.y() < line.y(); }))) continue;
-            for (const auto& f : line.items) addWords(result.items, f, verse, drawn.barLines);
-            used.insert(&line);
-            last = line.y() + 0.5 * height;
-            verse++;
+        if (!hasVerses && below[r].size() > 1) below[r].resize(1);
+        for (size_t v = 0; v < below[r].size(); v++) {
+            for (const auto& f : below[r][v]->items) addWords(result.items, f, static_cast<int>(v) + 1, drawn.barLines);
+            used.insert(below[r][v]);
         }
     }
     // Lines between them without a chord of their own.
@@ -415,9 +439,17 @@ std::optional<ChordSheet> readChordSheet(TextReader& reader, const cv::Mat& imag
             break;
         }
     }
-    // A bar line can touch the chord after it.
-    for (auto& row : sheet.rows) sortBy(row.items, [&](const SheetItem& i) { return i.kind == SheetItem::BarLine ? i.x - 0.1 * height : i.x; });
-    std::erase_if(text.lines, [&](const FoundText& f) { return !chordsIn(f).empty() || lettersIn(f.text) < 3; });
+    for (auto& row : sheet.rows) {
+        // A word that starts below a chord may seem to start a little before it.
+        for (auto& word : row.items) {
+            if (word.kind != SheetItem::Word) continue;
+            const auto chord = std::find_if(row.items.begin(), row.items.end(), [&](const SheetItem& i) { return i.kind == SheetItem::Chord && i.x > word.x && i.x < word.x + 0.5 * height; });
+            if (chord != row.items.end()) word.x = chord->x;
+        }
+        // A bar line can touch the chord after it.
+        sortBy(row.items, [&](const SheetItem& i) { return i.kind == SheetItem::BarLine ? i.x - 0.1 * height : i.x; });
+    }
+    std::erase_if(text.lines, [&](const FoundText& f) { return !chordsIn(f).empty() || lettersIn(f.text) < 3 || labelAt(f.text); });
     sheet.heading = headingOf(text.lines, flatText, places.front() - 0.5 * height);
     return sheet;
 }
@@ -589,10 +621,52 @@ std::vector<int> lengthsFor(int from, int to) {
     return result;
 }
 
-void writeStart(xml::Writer& out) {
+/** The notes of a chord, in semitones above its root, with the steps of the scale that they are on. */
+std::vector<std::pair<int, int>> tonesOf(const std::string& kind) {
+    const auto has = [&](const char* part) { return kind.find(part) != std::string::npos; };
+    if (kind == "power") return {{0, 0}, {7, 4}};
+    std::vector<std::pair<int, int>> tones{{0, 0}};
+    if (has("suspended-fourth")) tones.emplace_back(5, 3);
+    else if (has("suspended-second")) tones.emplace_back(2, 1);
+    else tones.emplace_back(kind.starts_with("minor") || has("dimin") || kind == "major-minor" ? 3 : 4, 2);
+    tones.emplace_back(has("dimin") ? 6 : has("augm") ? 8 : 7, 4);
+    if (has("sixth")) tones.emplace_back(9, 5);
+    else if (kind == "diminished-seventh") tones.emplace_back(9, 6);
+    else if (kind.starts_with("major-") || kind == "major-minor") tones.emplace_back(11, 6);
+    else if (has("dominant") || has("seventh") || kind.starts_with("minor-") || has("half")) tones.emplace_back(10, 6);
+    return tones;
+}
+
+constexpr std::array<int, 7> semitonesOf{0, 2, 4, 5, 7, 9, 11};
+int stepOf(char letter) { return (letter - 'C' + 7) % 7; }
+
+/** How many sharps the key has that fits the chords best. Below 0, how many flats. */
+int keyOf(const std::vector<SheetBar>& bars) {
+    double most = -1;
+    int best = 0;
+    // Keys with few signs come first, because they are more common.
+    for (const int fifths : {0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6}) {
+        double fit = 0;
+        for (const auto& bar : bars) {
+            for (const auto& c : bar.chords) {
+                if (c.name.kind == "none") continue;
+                const auto [letter, sign] = c.name.root;
+                const int root = semitonesOf[static_cast<size_t>(stepOf(letter))] + sign;
+                // The notes of a key are seven fifths in a row.
+                for (const auto& [semitones, _] : tonesOf(c.name.kind)) fit += ((root + semitones) * 7 - fifths + 1 + 1200) % 12 < 7;
+                // As it is printed: G sharp or A flat.
+                fit += 0.5 * (sign * fifths > 0);
+            }
+        }
+        if (fit > most) most = fit, best = fifths;
+    }
+    return best;
+}
+
+void writeStart(xml::Writer& out, int fifths) {
     out.element("attributes", {}, [&] {
         out.value("divisions", full / 4);
-        out.element("key", {}, [&] { out.value("fifths", 0); });
+        out.element("key", {}, [&] { out.value("fifths", fifths); });
         out.element("time", {}, [&] {
             out.value("beats", 4);
             out.value("beat-type", 4);
@@ -620,19 +694,27 @@ void writeChords(xml::Writer& out, const SheetBar& bar, std::optional<SheetBar::
         const auto& c = changes[i];
         const bool isSilent = c.name.kind == "none";
         if (!isSilent) xml::writeHarmony(out, c.name);
+        // The score view makes the strums from the names. Other programs, and a piano, play these notes.
+        const auto tones = isSilent ? std::vector<std::pair<int, int>>{{0, 0}} : tonesOf(c.name.kind);
         for (const int length : lengthsFor(c.time, i + 1 < changes.size() ? changes[i + 1].time : full)) {
-            out.element("note", {}, [&] {
-                // Only a stand-in until the chord is known to the score view.
-                if (isSilent) out.empty("rest");
-                else out.element("pitch", {}, [&] {
-                    out.value("step", "B");
-                    out.value("octave", 4);
+            for (const auto& [semitones, steps] : tones) {
+                out.element("note", {}, [&] {
+                    if (steps) out.empty("chord");
+                    if (isSilent) out.empty("rest");
+                    else out.element("pitch", {}, [&] {
+                        const int root = stepOf(c.name.root.first), step = root + steps;
+                        const int natural = semitonesOf[static_cast<size_t>(step % 7)] + 12 * (step / 7);
+                        const int alter = semitonesOf[static_cast<size_t>(root)] + c.name.root.second + semitones - natural;
+                        out.value("step", std::string(1, "CDEFGAB"[step % 7]));
+                        if (alter) out.value("alter", alter);
+                        out.value("octave", 3 + step / 7);
+                    });
+                    out.value("duration", length);
+                    out.value("voice", 1);
+                    out.value("type", xml::nameOf(full / length));
+                    if (!steps) xml::writePlace(out, cv::Point(cvRound(c.place.x), cvRound(c.place.y)), c.page);
                 });
-                out.value("duration", length);
-                out.value("voice", 1);
-                out.value("type", xml::nameOf(full / length));
-                xml::writePlace(out, cv::Point(cvRound(c.place.x), cvRound(c.place.y)), c.page);
-            });
+            }
         }
     }
     if (!changes.empty()) now = changes.back();
@@ -670,8 +752,13 @@ void writeWords(xml::Writer& out, const SheetBar& bar, std::vector<bool>& isOpen
 }  // namespace
 
 std::string toMusicXml(const std::vector<std::shared_ptr<const ChordSheet>>& pages) {
-    const auto bars = barsOf(pages);
+    auto bars = barsOf(pages);
     if (bars.empty()) return "";
+    std::vector<ChordName*> names;
+    for (auto& bar : bars)
+        for (auto& c : bar.chords) names.push_back(&c.name);
+    translateGermanNames(names);
+    const int fifths = keyOf(bars);
     xml::Writer out;
     out.text = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
     out.element("score-partwise", {{"version", "4.0"}}, [&] {
@@ -689,7 +776,7 @@ std::string toMusicXml(const std::vector<std::shared_ptr<const ChordSheet>>& pag
                 for (size_t b = 0; b < bars.size(); b++) {
                     out.text += '\n';
                     out.element("measure", {{"number", std::to_string(b + 1)}}, [&] {
-                        if (b == 0) writeStart(out);
+                        if (b == 0) writeStart(out, fifths);
                         write(bars[b]);
                     });
                 }

@@ -91,7 +91,7 @@ enum class Meaning { Word, Either, Instruction };
 
 Meaning meaningOf(const std::string& text) {
     static const std::set<std::string> sure{"p", "pp", "ppp", "mp", "mf", "f", "ff", "fff", "fp", "sf", "sfz", "sfp", "fz", "rf", "rfz", "cresc", "decresc", "rit", "ritard", "rall", "accel", "tr", "ped", "legato", "leggiero", "espr", "stacc", "lh", "rh"};
-    static const std::set<std::string> either{"dim", "ten", "dolce", "simile", "sim", "cantabile", "sonoro", "marcato", "instrumental", "tempo", "rubato", "poco", "sempre", "subito", "intro", "verse", "chorus", "bridge", "interlude", "outro", "coda"};
+    static const std::set<std::string> either{"dim", "ten", "dolce", "simile", "sim", "cantabile", "sonoro", "marcato", "instrumental", "tempo", "rubato", "poco", "sempre", "subito"};
     const std::string word = lettersOf(text);
     return sure.contains(word) ? Meaning::Instruction : either.contains(word) ? Meaning::Either : Meaning::Word;
 }
@@ -104,6 +104,12 @@ void removeLongInstructions(Line& line) {
         const auto last = std::find_if(first, first + std::min<std::ptrdiff_t>(5, line.end() - first), [&](const Word& w) { return names.contains(text += lettersOf(w.text)); });
         first = names.contains(text) ? line.erase(first, last + 1) : first + 1;
     }
+}
+
+/** Whether there is nothing but the name of a section. Among other words, such as "London Bridge", it is sung. */
+bool isSectionName(const Line& line) {
+    static const std::set<std::string> names{"intro", "verse", "chorus", "bridge", "interlude", "outro", "coda"};
+    return line.size() == 1 && names.contains(lettersOf(line.front().text));
 }
 
 /** Whether this is the small print at the foot of a page. */
@@ -201,7 +207,7 @@ void keepLyrics(std::vector<Line>& lines, const Row& row) {
     for (const Line& line : lines)
         if (isSmallPrint(line)) foot = std::min(foot, line.front().y - row.unit);
     std::erase_if(lines, [&](Line& line) {
-        if (line.front().y > foot) return true;
+        if (line.front().y > foot || isSectionName(line)) return true;
         removeLongInstructions(line);
         // By their letters, because of "a tempo" and "ten years".
         size_t all = 0, instructed = 0;

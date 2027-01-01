@@ -302,7 +302,7 @@ export function openStrummed(source: string, instrument: StringInstrument): Open
 
 /**
  * The same piece without a melody in another time signature, which the page with its words and chords does not tell.
- * All chords and words stay in their bars, and keep their places as far as the new beats allow.
+ * Chords and words stay in their bars, and keep their places as far as the new beats allow. Only chords beyond one for each eighth note are lost.
  */
 export function changeTime(source: string, instrument: StringInstrument, time: Time): string {
     const score = parseScore(source);
@@ -324,8 +324,10 @@ export function changeTime(source: string, instrument: StringInstrument, time: T
             if (at < length) placed.push({ at, lyrics });
             // In a very full bar, the last ones share a place.
             else for (const lyric of lyrics) {
-                const last = placed.at(-1)!.lyrics.find(l => verseOf(l) === verseOf(lyric));
-                if (last) child(last, 'text')!.append(` ${textOf(lyric, 'text')}`);
+                const last = placed.at(-1)!.lyrics;
+                const same = last.find(l => verseOf(l) === verseOf(lyric));
+                if (same) child(same, 'text')!.append(` ${textOf(lyric, 'text')}`);
+                else last.push(lyric);
             }
         }
         if (placed[0]?.at !== 0) placed.unshift({ at: 0, lyrics: [] });
@@ -340,7 +342,17 @@ export function changeTime(source: string, instrument: StringInstrument, time: T
         child(el, 'beats')!.textContent = String(time.beats);
         child(el, 'beat-type')!.textContent = String(time.beatType);
     }
-    addStrumming(score.doc, instrument, { pattern, chords: chords.map(p => ({ ...p, at: Math.round(((p.at / before[p.bar]) * length) / GRID) * GRID })) });
+    const moved = words.flatMap((_, bar) => {
+        const own = chords.filter(p => p.bar === bar);
+        let next = 0;
+        return own.flatMap((p, k): Placed[] => {
+            // As with the words, each has a place of its own.
+            const at = Math.max(next, Math.min(length - GRID * (own.length - k), Math.round(((p.at / before[bar]) * length) / GRID) * GRID));
+            next = at + GRID;
+            return next <= length ? [{ ...p, at }] : [];
+        });
+    });
+    addStrumming(score.doc, instrument, { pattern, chords: moved });
     return writeScore(score.doc);
 }
 

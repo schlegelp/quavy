@@ -45,4 +45,7 @@ std::vector<std::vector<PrintedChord>> readChordNames(TextReader& reader, const 
 /** Looks at all names of a piece, in their order. Removes what is something else, and understands German names, in which B is H. */
 void checkChordNames(std::vector<PrintedChord>& names);
 
+/** Understands German names, in which B is H. Needs all names of a piece. */
+void translateGermanNames(const std::vector<ChordName*>& names);
+
 }  // namespace quavy

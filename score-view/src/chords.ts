@@ -74,14 +74,6 @@ export function chordsOf(parts: Element[][]): Placed[] {
     return tidy([...chords.filter(p => p.bar > 0), ...(first ? [{ bar: 1, at: 0, chord: first }] : [])]);
 }
 
-/** How many sharps the key has that fits some chords best. Below 0, how many flats. */
-export function keyOfChords(placed: Placed[]): number {
-    const notes = placed.flatMap(p => (p.chord ? notesOf(p.chord) : []));
-    const fit = (fifths: number) => notes.filter(n => isInKey(n, fifths)).length;
-    // With few sharps and flats first, because those keys are more common.
-    return [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6].reduce((best, fifths) => (fit(fifths) > fit(best) ? fifths : best));
-}
-
 // --------------------------------------------------------- Printed names
 
 /** Files know many more kinds. These come closest. */

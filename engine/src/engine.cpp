@@ -107,17 +107,20 @@ Page Engine::findStaves(cv::Mat photo, bool strings) {
     addBarLines(staves, barLines);
     Model pieces = models->load("staff_pieces"), relations = models->load("staff_relations");
     page.systems = groupStaves(relations, joinPieces(pieces, staves, masks, page.image), masks, page.image);
+    // The bar lines and the rhythm of a tablature can't be read, so the chords above it would make no song. Diagrams of chords are smaller.
+    const bool isWide = std::any_of(page.systems.begin(), page.systems.end(), [&](const System& system) { return std::any_of(system.staves.begin(), system.staves.end(), [&](const Staff& s) { return s.maxX - s.minX > 0.4 * page.image.cols; }); });
     if (strings) removeTablature(page);
-    if (page.systems.empty()) findChords(page);
+    if (page.systems.empty() && !isWide) findChords(page);
     return page;
 }
 
-/** Most pages without staves are covers. If this fails, for example because of too little memory, the page counts as one. */
+/** Most pages without staves are covers. */
 void Engine::findChords(Page& page) {
     try {
         TextReader reader([&](const char* name) { return models->load(name); });
         if (auto sheet = readChordSheet(reader, page.image)) page.sheet = std::make_shared<ChordSheet>(std::move(*sheet));
     } catch (const std::exception&) {
+        page.hasFailed = true;
     }
 }
 
@@ -145,6 +148,7 @@ std::shared_ptr<const PageReading> Engine::readPage(const Page& page, const Prog
     const std::vector<System> systems = divideIfUneven(repairSystems(page.systems));
     for (const auto& s : systems) result->staves += static_cast<int>(s.staves.size());
     if (!result->staves) {
+        result->isComplete = !page.hasFailed;
         if (!page.sheet) return result;
         auto sheet = std::make_shared<ChordSheet>(*page.sheet);
         for (auto& row : sheet->rows)

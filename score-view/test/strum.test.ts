@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { arrange } from '../src/arrange';
 import { barLength, isRest, midiOf, QUARTER, readBar } from '../src/bar';
-import { chordAt, chordName, chordsOf, keyOfChords, kinds, notesOf, placeAllNames, placeNames, printedChords } from '../src/chords';
+import { chordAt, chordName, chordsOf, kinds, notesOf, placeAllNames, placeNames, printedChords } from '../src/chords';
 import type { Kind, Placed, StringInstrument } from '../src/messages';
 import { hasMelody, hasStrumming, nameStrums, readInstrument } from '../src/musicxml';
 import { parseScore } from '../src/score';
@@ -275,10 +275,20 @@ describe('a page with only words and chords', () => {
         expect(wordsIn(xml)[0]).toEqual(['0 la']);
         expect(() => arrange(hard, 'guitar', 'full', null)).toThrow('no notes');
     });
-    it('finds the key of some chords', () => {
-        const placed = (...chords: [number, Kind][]) => chords.map(([root, kind], bar) => ({ bar, at: 0, chord: { root, kind } }));
-        expect(keyOfChords(placed([7, 'major'], [0, 'major'], [2, 'dominant'], [4, 'minor']))).toBe(1);
-        expect(keyOfChords(placed([5, 'major'], [10, 'major'], [0, 'dominant']))).toBe(-1);
-        expect(keyOfChords([])).toBe(0);
+    it('keeps the key of the page', () => {
+        const inB = sheet([[harmony('B') + strumNote(16), word(16, 'la')], [harmony('E') + strumNote(16), silent]]).replaceAll('<fifths>0<', '<fifths>5<');
+        const { xml, keys, semitones } = arrange(inB, 'guitar', 'strum', null);
+        expect(keys[0]).toMatchObject({ semitones: 0, fifths: 5 });
+        const { fifths } = keys.find(k => k.semitones === semitones)!;
+        expect(fifths).not.toBe(5);
+        expect(all(parseScore(xml).doc.documentElement, 'fifths').map(e => e.textContent)).toEqual([String(fifths), String(fifths)]);
+    });
+    it('loses neither a second verse nor a chord in shorter bars', () => {
+        const both = word(1, 'x').replace('</lyric>', '</lyric><lyric number="2"><syllabic>single</syllabic><text>second</text></lyric>');
+        const close = ['G', 'C', 'D', 'A'].map(c => harmony(c) + strumNote(2)).join('') + strumNote(8);
+        const full = sheet([[close, Array.from({ length: 15 }, (_, i) => word(1, `w${i}`)).join('') + both]]);
+        const xml = changeTime(full, 'guitar', { beats: 2, beatType: 4 });
+        expect(names(readStrumming(xml)!.chords)).toEqual(['0/0 G', '0/0.5 C', '0/1 D', '0/1.5 A']);
+        expect(all(parseScore(xml).doc.documentElement, 'lyric').filter(l => l.getAttribute('number') === '2').map(l => textOf(l, 'text'))).toEqual(['second']);
     });
 });

@@ -278,17 +278,24 @@ void checkChordNames(std::vector<PrintedChord>& names) {
     if (std::all_of(names.begin(), names.end(), canBeFret) && (numbers.size() > 1 || numbers.contains(""))) names.clear();
     if (names.size() < 2) names.clear();
 
+    std::vector<ChordName*> all;
+    for (auto& p : names) all.push_back(&p.name);
+    translateGermanNames(all);
+}
+
+void translateGermanNames(const std::vector<ChordName*>& names) {
     // In German, H is B, and B is B flat. But one plain H can be a letter that was read wrong, and some write "Bb" to be clear.
-    const auto hasH = [](const PrintedChord& p) { return p.name.root.first == 'H' || (p.name.bass && p.name.bass->first == 'H'); };
-    const bool isGerman = std::count_if(names.begin(), names.end(), hasH) > 1 || std::any_of(names.begin(), names.end(), [&](const PrintedChord& p) { return hasH(p) && !isLetter(p); });
-    const bool hasFlat = std::any_of(names.begin(), names.end(), [](const PrintedChord& p) { return p.name.root == ChordName::Tone{'B', -1}; });
+    const auto isLetter = [](const ChordName* n) { return n->kind == "major" && n->text.empty() && !n->root.second && !n->bass; };
+    const auto hasH = [](const ChordName* n) { return n->root.first == 'H' || (n->bass && n->bass->first == 'H'); };
+    const bool isGerman = std::count_if(names.begin(), names.end(), hasH) > 1 || std::any_of(names.begin(), names.end(), [&](const ChordName* n) { return hasH(n) && !isLetter(n); });
+    const bool hasFlat = std::any_of(names.begin(), names.end(), [](const ChordName* n) { return n->root == ChordName::Tone{'B', -1}; });
     const auto translate = [&](ChordName::Tone& tone) {
         if (tone.first == 'H') tone.first = 'B';
         else if (tone == ChordName::Tone{'B', 0} && isGerman && !hasFlat) tone.second = -1;
     };
-    for (auto& p : names) {
-        translate(p.name.root);
-        if (p.name.bass) translate(*p.name.bass);
+    for (ChordName* n : names) {
+        translate(n->root);
+        if (n->bass) translate(*n->bass);
     }
 }
 

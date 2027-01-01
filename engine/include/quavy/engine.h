@@ -61,6 +61,8 @@ struct Page {
     std::vector<System> systems;
     /** On a page without staves, the words of a song with chords above them. Null if there are none. */
     std::shared_ptr<const ChordSheet> sheet;
+    /** Looking for that failed, such as with too little memory. Another try may work. */
+    bool hasFailed = false;
 
     /** From places in the image to places on the photo. */
     double photoX(double x) const { return x * scaleX + cropOrigin.x; }
