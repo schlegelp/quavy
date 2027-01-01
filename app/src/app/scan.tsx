@@ -63,7 +63,7 @@ export default function Scan() {
     /** While the user chooses pages of a long PDF: how many it has, and what to do with the answer. */
     const [choice, setChoice] = useState<{ count: number; done(pages: number[]): void } | null>(null);
 
-    /** They come by themselves once, but not to someone who has chosen a PDF or looks at an earlier scan. */
+    /** The tips open by themselves once, but not for someone who has chosen a PDF or looks at an earlier scan. */
     const [showsTips, setShowsTips] = useState(() => !id && !pdf && photoTips.areNew());
     const closeTips = () => {
         setShowsTips(false);

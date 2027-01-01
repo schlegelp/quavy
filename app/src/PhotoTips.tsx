@@ -19,7 +19,8 @@ export function PhotoTips({ onClose }: { onClose(): void }) {
     const styles = useStyles();
     const texts = useTexts();
     const { top, bottom } = useSafeAreaInsets();
-    // Clear of the system bars. The 24 is the space at the edge, which the dialog has only at the other sides, because it makes room for the keyboard below.
+    // Clear of the system bars. Dialog has a padding of 24, but its KeyboardAvoidingView replaces the one at the
+    // bottom with the height of the keyboard, so it is added here.
     const style = { flexShrink: 1, marginTop: top, marginBottom: 24 + bottom };
     return (
         <Dialog title="Tips for good photos" closeLabel="Close the tips" style={style} onClose={onClose}>
