@@ -133,6 +133,8 @@ cv::Mat withoutDiagrams(const cv::Mat& image, const std::vector<System>& systems
             for (const auto& p : staff.grid) units.push_back((p.y[4] - p.y[0]) / 4);
     if (units.empty()) return image;
     const double unit = median(units);
+    const int margin = cvRound(0.15 * unit);
+    const cv::Rect page(0, 0, image.cols, image.rows);
     cv::Mat ink, labels, stats, centres, result = image;
     cv::adaptiveThreshold(image, ink, 255, cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY_INV, 2 * static_cast<int>(1.5 * unit) + 1, 8);
     const int count = cv::connectedComponentsWithStats(ink, labels, stats, centres);
@@ -149,9 +151,11 @@ cv::Mat withoutDiagrams(const cv::Mat& image, const std::vector<System>& systems
         if (isOnStaff || !isGrid(labels(box) == i, unit)) continue;
         // Most pages have none, and phones have little memory.
         if (result.data == image.data) result = image.clone();
-        const int margin = cvRound(0.15 * unit);
         const cv::Scalar paper = cv::mean(image(box), ink(box) == 0);
-        const auto paint = [&](const cv::Rect& drawn) { result((drawn - cv::Point(margin, margin) + cv::Size(2 * margin, 2 * margin)) & cv::Rect(0, 0, image.cols, image.rows)).setTo(paper); };
+        const auto paint = [&](const cv::Rect& drawn) {
+            const cv::Rect wider(drawn.x - margin, drawn.y - margin, drawn.width + 2 * margin, drawn.height + 2 * margin);
+            result(wider & page).setTo(paper);
+        };
         paint(box);
         // The signs for open strings above it are smaller than notes.
         for (int k = 1; k < count; k++) {

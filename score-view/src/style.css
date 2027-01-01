@@ -85,7 +85,8 @@ body {
 #bar.folded #grip::after { inset: -18px -28px -3px; }
 #bar button { min-width: 48px; min-height: 48px; padding: 0; border: 0; border-radius: 24px; background: none; color: var(--text); }
 #bar button:active { background: var(--line); }
-#bar svg { display: block; width: 24px; height: 24px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#bar svg, .more svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#bar svg { display: block; margin: auto; }
 #bar svg .full { fill: currentColor; }
 .place { display: flex; align-items: center; }
 #close { margin-left: -10px; }
@@ -188,9 +189,9 @@ body:not(.player) > :is(#stage, #progress, #bar), body:not(.correcting) > #edito
 #e-problem button { padding: 0 12px; color: var(--text); }
 #e-stage { grid-area: stage; min-height: 0; overflow: auto; scroll-padding-inline: 48px; display: grid; }
 /* The bar goes on beyond the edge of the screen. Touches go through to the stage, so that a swipe can begin here. */
-#editor .more { grid-area: stage; position: relative; pointer-events: none; width: 48px; padding: 0; display: flex; align-items: center; border: 0; border-radius: 0; color: var(--accent); background: linear-gradient(to right, var(--paper) 35%, transparent); }
-#editor #e-after { justify-self: end; justify-content: flex-end; background: linear-gradient(to left, var(--paper) 35%, transparent); }
-.more svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.more { grid-area: stage; position: relative; pointer-events: none; width: 48px; padding: 0; display: flex; align-items: center; border: 0; border-radius: 0; color: var(--accent); background: linear-gradient(to right, var(--paper) 35%, transparent); }
+/* The same, mirrored. */
+#e-after { justify-self: end; transform: scaleX(-1); }
 #e-sheet { position: relative; margin: auto; }
 /* alphaTab draws only into something with a width; the real one is set after drawing. */
 #e-score { position: absolute; top: 0; left: 0; width: 300px; transform-origin: 0 0; }

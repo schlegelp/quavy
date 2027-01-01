@@ -9,11 +9,13 @@ interface Props {
     /** A button starts something, the others can be chosen. */
     role: 'checkbox' | 'radio' | 'button';
     isChosen?: boolean;
+    /** With the icon above the label. Several share the width of the screen. */
+    isLarge?: boolean;
     disabled?: boolean;
     onPress(): void;
 }
 
-export function Chip({ label, icon, role, isChosen = false, disabled, onPress }: Props) {
+export function Chip({ label, icon, role, isChosen = false, isLarge, disabled, onPress }: Props) {
     const styles = useStyles();
     const colours = useColours();
     return (
@@ -21,10 +23,10 @@ export function Chip({ label, icon, role, isChosen = false, disabled, onPress }:
             accessibilityRole={role}
             accessibilityState={role === 'button' ? undefined : { checked: isChosen }}
             disabled={disabled}
-            style={[styles.chip, role === 'button' && styles.start, isChosen && styles.chosen]}
+            style={[styles.chip, isLarge && styles.large, role === 'button' && styles.start, isChosen && styles.chosen]}
             onPress={onPress}
         >
-            {icon && <Icon name={icon} colour={isChosen ? colours.onTint : colours.quiet} size={20} />}
+            {icon && <Icon name={icon} colour={isChosen ? colours.onTint : colours.quiet} size={isLarge ? 40 : 20} />}
             <Text style={[styles.text, isChosen && styles.chosenText]}>{label}</Text>
         </Pressable>
     );
@@ -37,7 +39,7 @@ export function ChipField({ label, isChoice = false, children }: { label: string
     return (
         <View style={styles.field}>
             <Text style={texts.quiet}>{label}</Text>
-            <View accessibilityRole={isChoice ? 'radiogroup' : undefined} style={styles.chips}>
+            <View accessibilityRole={isChoice ? 'radiogroup' : undefined} accessibilityLabel={isChoice ? label : undefined} style={styles.chips}>
                 {children}
             </View>
         </View>
@@ -66,6 +68,7 @@ const useStyles = makeStyles(colours => ({
     field: { gap: 6 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, borderRadius: 21, borderWidth: 1, borderColor: colours.line, backgroundColor: colours.card },
+    large: { flex: 1, minHeight: 98, flexDirection: 'column', paddingVertical: 8, paddingHorizontal: 8, borderRadius: 14 },
     start: { borderStyle: 'dashed', backgroundColor: 'transparent' },
     chosen: { borderColor: colours.accent, backgroundColor: colours.tint },
     text: { fontSize: 15, color: colours.text },

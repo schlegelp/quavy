@@ -184,7 +184,7 @@ const shareOf = (pages: Ahead[]) => pages.reduce((sum, page) => sum + shareOfPag
 
 androidEngine?.addListener('progressAhead', ({ share }) => {
     shareAhead = share;
-    // As above.
+    // The engine may have missed the stop, if it was only just beginning.
     if (ahead && ahead === givenUp) engine?.stop();
     // This may go back, when a page has to be read again.
     if (current?.pages.length) show({ ...current, share: shareOf(current.pages) });

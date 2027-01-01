@@ -16,6 +16,8 @@ const stage = $('e-stage');
 const sheet = $('e-sheet');
 const scoreEl = $('e-score');
 const mark = $('e-mark');
+const before = $('e-before');
+const after = $('e-after');
 const canvas = $('e-photo').querySelector('canvas')!;
 const listen = $<HTMLButtonElement>('e-listen');
 const timeSelect = $<HTMLSelectElement>('e-time');
@@ -615,14 +617,14 @@ function fitSheet() {
 
 /** Arrows at the edges behind which the bar goes on. */
 function showMore() {
-    const rest = stage.scrollWidth - stage.clientWidth - stage.scrollLeft;
+    const { scrollLeft, scrollWidth, clientWidth } = stage;
     // Less than this is only the space around the notes.
-    $('e-before').hidden = stage.scrollLeft < 8;
-    $('e-after').hidden = rest < 8;
+    before.hidden = scrollLeft < 8;
+    after.hidden = scrollWidth - clientWidth - scrollLeft < 8;
 }
 
 stage.addEventListener('scroll', showMore, { passive: true });
-const arrows = [[$('e-before'), -1], [$('e-after'), 1]] as const;
+const arrows = [[before, -1], [after, 1]] as const;
 const showNext = (way: number) => stage.scrollBy({ left: way * 0.7 * stage.clientWidth, behavior: 'smooth' });
 // Only screen readers and keyboards reach the arrows themselves.
 for (const [arrow, way] of arrows) arrow.addEventListener('click', () => showNext(way));

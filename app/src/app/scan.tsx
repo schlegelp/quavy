@@ -9,7 +9,7 @@ import { Button } from '../Button';
 import { replaceInOrders } from '../collections';
 import { attempt, messageOf, tell } from '../dialogs';
 import type { Names } from '../heading';
-import { InstrumentField, instrumentNames, InstrumentQuestion } from '../InstrumentField';
+import { InstrumentField, instrumentNames } from '../InstrumentField';
 import { addScan, lastInstrument, photosOf, removePiece, usePiece } from '../library';
 import { PagesDialog } from '../PagesDialog';
 import { FEW_PAGES } from '../pdf';
@@ -203,7 +203,7 @@ export default function Scan() {
                 onContentSizeChange={showNewPage}
                 contentContainerStyle={[styles.form, padding, photos.length > 0 && styles.aboveControls]}
             >
-                {!photos.length && <InstrumentQuestion value={instrument} disabled={!!busy} onChange={setInstrument} />}
+                {!photos.length && <InstrumentField isLarge value={instrument} disabled={!!busy} onChange={setInstrument} />}
                 <Text style={texts.hint}>
                     {photos.length
                         ? 'Turn pages that are not upright. All pages together become one piece, in this order.'
