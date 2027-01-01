@@ -186,7 +186,11 @@ body:not(.player) > :is(#stage, #progress, #bar), body:not(.correcting) > #edito
 #e-wide { position: absolute; right: 6px; bottom: 6px; padding: 0 10px; opacity: .92; }
 #e-problem { grid-area: problem; margin: 0; padding: 0 10px; min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--accent); }
 #e-problem button { padding: 0 12px; color: var(--text); }
-#e-stage { grid-area: stage; min-height: 0; overflow: auto; display: grid; }
+#e-stage { grid-area: stage; min-height: 0; overflow: auto; scroll-padding-inline: 48px; display: grid; }
+/* The bar goes on beyond the edge of the screen. Touches go through to the stage, so that a swipe can begin here. */
+#editor .more { grid-area: stage; position: relative; pointer-events: none; width: 48px; padding: 0; display: flex; align-items: center; border: 0; border-radius: 0; color: var(--accent); background: linear-gradient(to right, var(--paper) 35%, transparent); }
+#editor #e-after { justify-self: end; justify-content: flex-end; background: linear-gradient(to left, var(--paper) 35%, transparent); }
+.more svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 #e-sheet { position: relative; margin: auto; }
 /* alphaTab draws only into something with a width; the real one is set after drawing. */
 #e-score { position: absolute; top: 0; left: 0; width: 300px; transform-origin: 0 0; }

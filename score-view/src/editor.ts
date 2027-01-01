@@ -610,7 +610,22 @@ function fitSheet() {
     sheet.style.width = `${width * scale}px`;
     sheet.style.height = `${height * scale}px`;
     showMark();
+    showMore();
 }
+
+/** Arrows at the edges behind which the bar goes on. */
+function showMore() {
+    const rest = stage.scrollWidth - stage.clientWidth - stage.scrollLeft;
+    // Less than this is only the space around the notes.
+    $('e-before').hidden = stage.scrollLeft < 8;
+    $('e-after').hidden = rest < 8;
+}
+
+stage.addEventListener('scroll', showMore, { passive: true });
+const arrows = [[$('e-before'), -1], [$('e-after'), 1]] as const;
+const showNext = (way: number) => stage.scrollBy({ left: way * 0.7 * stage.clientWidth, behavior: 'smooth' });
+// Only screen readers and keyboards reach the arrows themselves.
+for (const [arrow, way] of arrows) arrow.addEventListener('click', () => showNext(way));
 
 /** Puts a box around something that was drawn. */
 function surround(box: HTMLElement, { x, y, w, h }: Box, pad: number) {
@@ -643,6 +658,12 @@ function showMark() {
 }
 
 stage.addEventListener('click', e => {
+    const tapped = arrows.find(([arrow]) => {
+        // Nothing has a width while it is hidden.
+        const { left, right } = arrow.getBoundingClientRect();
+        return e.clientX >= left && e.clientX < right;
+    });
+    if (tapped) return showNext(tapped[1]);
     const at = sheet.getBoundingClientRect();
     const [x, y] = [(e.clientX - at.left) / scale, (e.clientY - at.top) / scale];
     const near = drawn.filter(d => Math.abs(d.x + d.w / 2 - x) < 24).map(d => d.y);
