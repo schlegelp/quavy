@@ -43,7 +43,7 @@ The homr models are licensed CC BY-SA 4.0 by the homr authors. This version foll
 build/out/bin/quavy-engine --clean models photo.jpg score.musicxml
 ```
 
-`--clean` removes print that shows through from the back of the page. Leave it out for clean scans. `--heading` prints the text above the first staff. `--strings` is for guitar and ukulele: it skips tablature and chord diagrams. `--no-text` leaves out the names of chords and the lyrics, which homr does not read. For a piece with several pages, add `--next page2.jpg` for each further page. To compare every step with homr on a folder of photos, run this with the Python of a homr installation:
+`--clean` removes print that shows through from the back of the page. Leave it out for clean scans. `--heading` prints the text above the first staff. `--strings` is for guitar and ukulele: it skips tablature, and chord diagrams that were taken for staves. Other chord diagrams are always skipped. `--no-text` leaves out the names of chords and the lyrics, which homr does not read. For a piece with several pages, add `--next page2.jpg` for each further page. To compare every step with homr on a folder of photos, run this with the Python of a homr installation:
 
 ```bash
 python tools/compare.py HOMR_FOLDER build/out/bin/quavy-engine models PHOTO_FOLDER
