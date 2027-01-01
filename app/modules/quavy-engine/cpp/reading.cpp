@@ -116,7 +116,8 @@ std::string readAhead(const std::string& models, const PhotoFile& photo, bool st
     Engine engine(models);
     const auto page = readOrRecall(engine, photo, strings, isFirst, progress, reportHeading);
     progress(recall(keyOf(photo, strings)) ? 1 : 0);
-    return Engine::join({page});
+    // Only a guitar or ukulele can play those, see readPiece().
+    return !strings && Engine::hasOnlyChords({page}) ? "" : Engine::join({page});
 }
 
 std::string readPiece(const std::string& models, const std::vector<PhotoFile>& photos, bool strings,
@@ -130,9 +131,10 @@ std::string readPiece(const std::string& models, const std::vector<PhotoFile>& p
         pages.push_back(readOrRecall(engine, photo, strings, pages.empty(), [&](double share) { progress((done + share) / count); }, reportHeading));
         progress((done + 1) / count);
     }
+    if (!strings && Engine::hasOnlyChords(pages)) throw std::runtime_error("There are only words and chords, but no notes. To strum the chords, choose guitar or ukulele as the instrument.");
     std::string score = Engine::join(pages);
     if (score.empty()) {
-        throw std::runtime_error(strings ? "No notes were found. Tablature alone cannot be read yet. If there are notes, is the page upright, sharp and well lit?"
+        throw std::runtime_error(strings ? "No notes or chords were found. Tablature alone cannot be read yet. If there are notes, is the page upright, sharp and well lit?"
                                          : "No staves were found. Is the page upright, sharp and well lit?");
     }
     return score;

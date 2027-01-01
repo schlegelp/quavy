@@ -218,7 +218,7 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 | Tablature worked out from the notes, shown below them or alone | Built. Positions printed in an imported file are kept |
 | Arranging piano music for guitar or ukulele, and guitar music for ukulele, as a new piece | First version built: melody and bass, as full as one hand can hold, or chords to strum, in the original or an easier key. See [below](#arranging-piano-music-for-guitar-and-ukulele-status-on-25-december-2026) |
 | Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on 60 clean or drawn pages, some altered to look like photos, and on nine photos of ukulele books (1 January 2027): all 72 bars were found, and no tablature or diagram was taken for notes |
-| Pages with only words and chord names | Not yet. A first test went well, see [below](#pages-with-only-words-and-chords-first-test) |
+| Pages with only words and chord names | Built, see [below](#pages-with-only-words-and-chords-status-on-1-january-2027) |
 | Fingering numbers beside the notes, which are read as flats | Not yet |
 | Chord names above the staff | Built, see [below](#printed-chord-names-status-on-26-december-2026) |
 | Pages with tablature only | Not yet, and the app says so. See the [draft plan](#pages-with-only-tablature-draft-plan) |
@@ -302,14 +302,18 @@ The third version of an arrangement has two parts: chords to strum, with their n
 - **Printed names:** if the page has chord names, those are used instead of a guess from the notes.
 - **Not yet:** lyrics, patterns of one's own, a capo, and other shapes for a chord. No guitarist has judged the results yet.
 
-### Pages with only words and chords: first test
+### Pages with only words and chords: status on 1 January 2027
 
-Status on 1 January 2027: a test outside the app. Songbooks for guitar and ukulele often print only the words, with chord names and short bar lines above them, and a row of chord diagrams at the top.
+Songbooks for guitar and ukulele often print only the words, with chord names and sometimes short bar lines above them. The engine reads such pages when it finds no staves, and the result is a piece with chords to strum and the words below them. Strumming patterns, changing chords, "Follow me" and printing work as for other strummed pieces.
 
-- **Reading:** the two text models that are already in the app are enough. On four photos from one book, they found 162 of 163 chords.
-- **Putting it together:** the tilt of the words shows how the page bends. After straightening, each chord and each bar line goes to the line of words below it. A prototype found practically all of the bar lines. 41 of 55 lines had every chord and every bar line in the right order, and most of the others had one swapped.
-- **What it could become:** a piece with chords to strum and the words below them, which the player, the strumming patterns and "Follow me" already know. The page does not print the time signature or when each word is sung, so the time signature would be 4/4 unless the user changes it, and words would be spread over their bar.
-- **Open:** books without bar lines, other fonts, and how to correct such a piece.
+- **How** ([chord_sheet.cpp](engine/src/chord_sheet.cpp)): the two text models that the app already has read the page at three sizes. The tilt of the words shows how the page bends. After straightening, each chord and each bar line goes to the line of words below it. This needs no new model.
+- **Guitar and ukulele:** only the names of the chords are read, not the diagrams, so both work the same. The diagrams in the player are our own, and may show another way to hold a chord than the book. With "Piano" as the instrument, the app says that there are only words and chords.
+- **How often this is right:** on four photos from one ukulele book, all 142 printed bars were found with the right chords. Guitar was tested with twelve drawn pages of three old songs in four layouts (with and without bar lines and diagrams, and with names in square brackets), altered to look like photos: 311 of 312 chords, 261 of 262 bars and 99% of the words. The rules were made with these pages, so other books will do worse. No photo of a guitar book was tested.
+- **Time signature:** the page does not tell it, so it is 4/4 until the user changes "Beats in a bar" in the player's settings.
+- **When words are sung:** not printed either. They are spread between the chords and bar lines, by their places on the page.
+- **Without bar lines**, each chord gets a bar.
+- **Words before the first bar line of a row** belong to the end of the bar before, unless that was closed by a bar line. Then they get a bar of their own, which is right for some songs and one too many for others.
+- **Not yet:** correcting the words, adding and removing bars, repeat signs, pages with two columns, and a capo.
 
 ### Pages with only tablature: draft plan
 

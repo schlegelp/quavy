@@ -73,7 +73,7 @@ const rowsOf = ({ width, lines }: Heading) =>
 export function tempoMarkIn(heading: Heading): string {
     const { width } = heading;
     const rows = rowsOf(heading);
-    const title = findTitle(rows, width);
+    const title = findTitle(rows, heading);
     // Titles such as "The Slow Train" are larger, and the names of books stand further up.
     const isMark = (r: TextLine) => r.left < 0.35 * width && r.above < 0.13 * width && r.height < 0.052 * width && isTempoMark(r.text);
     const marks = rows.filter(r => r.confidence >= CERTAIN && !title.includes(r) && !creditsIn(r.text).length && isMark(r));
@@ -85,7 +85,7 @@ export function tempoMarkIn(heading: Heading): string {
 export function namesIn(heading: Heading): Names {
     const { width } = heading;
     const rows = rowsOf(heading);
-    const title = findTitle(rows, width);
+    const title = findTitle(rows, heading);
     const rest = rows.filter(r => r.confidence >= CERTAIN && !title.includes(r));
     return {
         // Half a title would look like a whole one.
@@ -119,12 +119,12 @@ function joinRows(lines: TextLine[]): TextLine[] {
     return rows;
 }
 
-function findTitle(rows: TextLine[], width: number): TextLine[] {
+function findTitle(rows: TextLine[], { width, isSheet }: Heading): TextLine[] {
     const candidates = rows.filter(
         r =>
             letters(r.text) >= 0.5 * r.text.replace(/\s/g, '').length &&
             r.height >= MIN_TITLE * width &&
-            Math.abs(middle(r) - width / 2) < 0.2 * width &&
+            (isSheet || Math.abs(middle(r) - width / 2) < 0.2 * width) &&
             // A subtitle, unless the title only begins with brackets.
             !/^\s*\([^)]*\)?\P{L}*$/u.test(r.text) &&
             !creditsIn(r.text).length

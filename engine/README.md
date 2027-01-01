@@ -2,7 +2,7 @@
 
 A C++ library that reads sheet music from a photo. It is a port of the parts of [homr](https://github.com/liebharc/homr) (AGPL-3.0) that the app needs, because Python is hard to ship on phones.
 
-It goes all the way from one or more photos to a MusicXML score. It can tell when a photo lies on its side, but not when it is upside down. It also reads the names of chords above the music, the lyrics below it, and the text above the first staff, from which [the app](../app/src/heading.ts) picks the title and the composer.
+It goes all the way from one or more photos to a MusicXML score. It can tell when a photo lies on its side, but not when it is upside down. On pages without staves, it reads the words of a song and the chords above them. It also reads the names of chords above the music, the lyrics below it, and the text above the first staff, from which [the app](../app/src/heading.ts) picks the title and the composer.
 
 ## Build
 
@@ -88,5 +88,6 @@ homr itself uses a newer version. The two can differ by rounding, which now and 
 | `src/heading.cpp` | Reads the text above the first staff |
 | `src/chord_names.cpp`, `src/place_chords.cpp` | Reads the names of chords, and finds the beat for each |
 | `src/lyrics.cpp`, `src/place_lyrics.cpp` | Reads the words below the staves, and finds the note for each syllable |
+| `src/chord_sheet.cpp` | Reads pages that have only words and chords |
 | `src/tablature.cpp` | Leaves out tablature and chord diagrams, for guitar and ukulele |
 | `src/engine.cpp` | Runs all the steps |

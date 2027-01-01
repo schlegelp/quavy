@@ -8,6 +8,7 @@
 
 #include "blank_bars.h"
 #include "chord_names.h"
+#include "chord_sheet.h"
 #include "heading.h"
 #include "lyrics.h"
 #include "maths.h"
@@ -95,7 +96,10 @@ Page Engine::findStaves(cv::Mat photo, bool strings) {
     std::vector<double> headHeights;
     for (const auto& h : heads) headHeights.push_back(h.height);
     const double unit = heads.empty() ? unitFromClefs(fragments, clefs) : median(headHeights);
-    if (unit <= 0) return page;
+    if (unit <= 0) {
+        findChords(page);
+        return page;
+    }
 
     std::erase_if(lines, [&](const Shape& l) { return l.touchesAny(heads) || l.touchesAny(headStems); });
     const auto barLines = pickBarLines(lines, unit);
@@ -104,7 +108,17 @@ Page Engine::findStaves(cv::Mat photo, bool strings) {
     Model pieces = models->load("staff_pieces"), relations = models->load("staff_relations");
     page.systems = groupStaves(relations, joinPieces(pieces, staves, masks, page.image), masks, page.image);
     if (strings) removeTablature(page);
+    if (page.systems.empty()) findChords(page);
     return page;
+}
+
+/** Most pages without staves are covers. If this fails, for example because of too little memory, the page counts as one. */
+void Engine::findChords(Page& page) {
+    try {
+        TextReader reader([&](const char* name) { return models->load(name); });
+        if (auto sheet = readChordSheet(reader, page.image)) page.sheet = std::make_shared<ChordSheet>(std::move(*sheet));
+    } catch (const std::exception&) {
+    }
 }
 
 Heading Engine::readHeading(const Page& page) {
@@ -119,6 +133,8 @@ struct PageReading {
     std::vector<Syllable> syllables;
     int rows = 0, staves = 0;
     bool isComplete = true;
+    /** With places on the photo. Only if there are no staves. */
+    std::shared_ptr<const ChordSheet> sheet;
 };
 
 bool Engine::isComplete(const PageReading& page) { return page.isComplete; }
@@ -128,7 +144,14 @@ std::shared_ptr<const PageReading> Engine::readPage(const Page& page, const Prog
     // Divided already here, because the names of chords and the lyrics belong to a system too.
     const std::vector<System> systems = divideIfUneven(repairSystems(page.systems));
     for (const auto& s : systems) result->staves += static_cast<int>(s.staves.size());
-    if (!result->staves) return result;
+    if (!result->staves) {
+        if (!page.sheet) return result;
+        auto sheet = std::make_shared<ChordSheet>(*page.sheet);
+        for (auto& row : sheet->rows)
+            for (auto& item : row.items) item.place = {page.photoX(item.place.x), page.photoY(item.place.y)};
+        result->sheet = std::move(sheet);
+        return result;
+    }
 
     // For each system, and before the other models need the memory.
     std::vector<std::vector<PrintedChord>> names;
@@ -200,6 +223,10 @@ std::shared_ptr<const PageReading> Engine::readPage(const Page& page, const Prog
     return result;
 }
 
+bool Engine::hasOnlyChords(const std::vector<std::shared_ptr<const PageReading>>& pages) {
+    return std::none_of(pages.begin(), pages.end(), [](const auto& p) { return p->staves > 0; }) && std::any_of(pages.begin(), pages.end(), [](const auto& p) { return !!p->sheet; });
+}
+
 std::string Engine::join(const std::vector<std::shared_ptr<const PageReading>>& pages) {
     std::vector<std::vector<Part>> parts;
     std::vector<PrintedChord> chords;
@@ -224,7 +251,11 @@ std::string Engine::join(const std::vector<std::shared_ptr<const PageReading>>& 
         rows += page.rows;
         staves += page.staves;
     }
-    if (!staves) return "";
+    if (!staves) {
+        std::vector<std::shared_ptr<const ChordSheet>> sheets;
+        for (const auto& page : pages) sheets.push_back(page->sheet);
+        return toMusicXml(sheets);
+    }
     checkChordNames(chords);
     checkLyrics(syllables);
     return toMusicXml(joinPages(parts), chords, syllables);

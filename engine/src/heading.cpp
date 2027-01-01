@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "chord_sheet.h"
 #include "strip.h"
 #include "text.h"
 
@@ -21,7 +22,7 @@ std::string quoted(const std::string& text) {
 }  // namespace
 
 Heading readHeading(TextReader& reader, const Page& page) {
-    if (page.systems.empty()) return {};
+    if (page.systems.empty()) return page.sheet ? page.sheet->heading : Heading{};
     const Staff& staff = page.systems.front().staves.front();
     const double unit = staff.unit;
     // Finding text needs memory for every pixel. Half the width is about 10 cm on paper, enough for any heading.
@@ -54,7 +55,7 @@ std::string toJson(const Heading& heading) {
         json += "{\"text\":" + quoted(l.text) + ",\"confidence\":" + number(l.confidence) + ",\"left\":" + number(l.left) + ",\"right\":" + number(l.right) +
                 ",\"above\":" + number(l.above) + ",\"height\":" + number(l.height) + ",\"slope\":" + number(l.slope) + "}";
     }
-    return json + "]}";
+    return json + "]" + (heading.isSheet ? ",\"isSheet\":true" : "") + "}";
 }
 
 }  // namespace quavy

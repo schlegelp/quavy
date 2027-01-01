@@ -15,7 +15,7 @@ import { hasStrumming } from './musicxml';
 import { timeOf } from './signs';
 import { delayOf, makeSounds, volumeFor } from './sounds';
 import { loadFor, setInstrument, setStringSound } from './strings';
-import { openStrummed, strumAgain } from './strum';
+import { changeTime, openStrummed, strumAgain } from './strum';
 import { ballAt, hopHeight, landingsOf, Lights, momentsOf, pulsesOf, type Speed, speedsOf } from './markers';
 import { type Point, Timeline } from './timeline';
 import { unfold } from './unfold';
@@ -556,7 +556,11 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         if (hasStrings(instrument)) setStringSound(score, strings, !!state.strumming);
         showStrings(strings);
         $('strings-option').hidden = instrument !== 'guitar';
-        $('melody-option').hidden = !state.strumming;
+        // A page with only words and chords doesn't tell it.
+        $('time-option').hidden = !strummed || strummed.hasMelody || !!what.asked;
+        const { timeSignatureNumerator, timeSignatureDenominator } = score.masterBars[0];
+        showTime(`${timeSignatureNumerator}/${timeSignatureDenominator}` as TimeChoice);
+        $('melody-option').hidden = !strummed?.hasMelody;
         document.body.classList.toggle('strummed', !!state.strumming);
         $('change-chords').hidden = !state.strumming;
         // The preview has more room for it, and the user does not know it yet.
@@ -1042,6 +1046,17 @@ const showStaves = makeChoice<NonNullable<PlaySettings['staves']>>('staves', sta
     setInstrument(api.score, opened.score.instrument, staves);
     redraw();
     remember();
+});
+type TimeChoice = '4/4' | '3/4' | '2/4' | '6/8';
+const showTime = makeChoice<TimeChoice>('time', choice => {
+    const { score } = opened;
+    const [beats, beatType] = choice.split('/').map(Number);
+    const bar = state.order[barAt(clock.tick)];
+    const xml = changeTime(score.xml, score.instrument as StringInstrument, { beats, beatType });
+    showAgain({ xml }, { bar });
+    // Showing the piece again closes the settings.
+    showOptions(true);
+    send({ type: 'changed', xml });
 });
 const showLyricsChoice = makeChoice<'show' | 'hide'>('lyrics', choice => {
     state.settings.lyrics = choice === 'show';

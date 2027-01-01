@@ -32,6 +32,8 @@ export interface Heading {
     /** Length of the staff. */
     width: number;
     lines: TextLine[];
+    /** From a page without staves, with only the words of a song and its chords. Then it is the width of the text. */
+    isSheet?: boolean;
 }
 
 /** A file from another app. The name is empty and the size is -1 if that app does not tell. */

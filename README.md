@@ -8,7 +8,7 @@ Quavy lets you take your sheet music everywhere you go. It turns photos and PDFs
 
 ## What it can do
 
-1. **Scan your music.** Take photos of the pages or open a PDF. Quavy reads the notes, chord names and lyrics on the phone itself.
+1. **Scan your music.** Take photos of the pages or open a PDF. Quavy reads the notes, chord names and lyrics on the phone itself. Song sheets for guitar and ukulele with only words and chords work too.
 2. **Check it against the photo.** No reader is perfect. Quavy marks notes it isn't sure of and shows each bar next to your photo, so mistakes are quick to fix.
 3. **Play at your own speed.** The score scrolls at the tempo you choose, with sound, a metronome and a count-in if you like. You can repeat the bars you are working on.
 4. **"Follow me".** Quavy listens to you play and moves the score along. It stops when you stop.

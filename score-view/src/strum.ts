@@ -278,16 +278,69 @@ export function readStrumming(source: string): Strumming | null {
     return hasStrumming(source) ? strummingIn(parseScore(source)) : null;
 }
 
-/** The same with the file, in which the chords are for this instrument. The user may have chosen another one since it was written. */
-export function openStrummed(source: string, instrument: StringInstrument): { xml: string; strumming: Strumming } | null {
+interface Opened {
+    xml: string;
+    strumming: Strumming;
+    /** False if the second part has only words, as from a page without notes. */
+    hasMelody: boolean;
+}
+
+/** The same with the file, in which the chords are for this instrument. The user may have chosen another one since it was written, and the engine writes only the names of chords. */
+export function openStrummed(source: string, instrument: StringInstrument): Opened | null {
     if (!hasStrumming(source)) return null;
     const score = parseScore(source);
     const strumming = strummingIn(score);
     if (!strumming) return null;
     const [entry] = all(score.doc.documentElement, 'score-part');
-    if (textOf(entry, 'part-name') === instruments[instrument].name) return { xml: source, strumming };
+    const isReady = textOf(entry, 'part-name') === instruments[instrument].name && all(score.parts[0], 'frame').length > 0;
+    const opened = { strumming, hasMelody: all(score.parts[1], 'pitch').length > 0 };
+    if (isReady) return { ...opened, xml: source };
     addStrumming(score.doc, instrument, strumming);
-    return { xml: writeScore(score.doc), strumming };
+    return { ...opened, xml: writeScore(score.doc) };
+}
+
+/**
+ * The same piece without a melody in another time signature, which the page with its words and chords does not tell.
+ * All chords and words stay in their bars, and keep their places as far as the new beats allow.
+ */
+export function changeTime(source: string, instrument: StringInstrument, time: Time): string {
+    const score = parseScore(source);
+    const { pattern, chords } = strummingIn(score)!;
+    const [, words] = score.bars;
+    const length = (QUARTER * 4 * time.beats) / time.beatType;
+    const unit = QUARTER / 4;
+    const before = words.map(measure => barLength(readBar(measure)));
+    for (const [i, measure] of words.entries()) {
+        const bar = readBar(measure);
+        const sung = bar.voices.flatMap(v => v.events).filter(e => e.notes.some(n => child(n, 'lyric')));
+        const placed: { at: number; lyrics: Element[] }[] = [];
+        for (const [k, { start, notes }] of sung.entries()) {
+            const next = placed.length ? placed.at(-1)!.at + unit : 0;
+            // Those that follow need room too.
+            const latest = length - unit * (sung.length - k);
+            const at = Math.max(next, Math.min(latest, Math.round(((start / before[i]) * length) / unit) * unit));
+            const lyrics = children(notes[0], 'lyric');
+            if (at < length) placed.push({ at, lyrics });
+            // In a very full bar, the last ones share a place.
+            else for (const lyric of lyrics) {
+                const last = placed.at(-1)!.lyrics.find(l => l.getAttribute('number') === lyric.getAttribute('number'));
+                if (last) child(last, 'text')!.append(` ${textOf(lyric, 'text')}`);
+            }
+        }
+        if (placed[0]?.at !== 0) placed.unshift({ at: 0, lyrics: [] });
+        const events = placed.flatMap(({ at, lyrics }, k) => {
+            const rests = silence(at, placed[k + 1]?.at ?? length, measure);
+            for (const lyric of lyrics) insert(rests[0].notes[0], lyric);
+            return rests;
+        });
+        writeBar(measure, { voices: [{ name: '1', events }], extras: bar.extras });
+    }
+    for (const el of all(words[0], 'time')) {
+        child(el, 'beats')!.textContent = String(time.beats);
+        child(el, 'beat-type')!.textContent = String(time.beatType);
+    }
+    addStrumming(score.doc, instrument, { pattern, chords: chords.map(p => ({ ...p, at: Math.round(((p.at / before[p.bar]) * length) / GRID) * GRID })) });
+    return writeScore(score.doc);
 }
 
 /** As readStrumming(), for a score that has already been read. */

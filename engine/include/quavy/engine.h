@@ -46,6 +46,8 @@ struct System {
 /** What the model sees at each pixel. */
 enum PixelClass : unsigned char { Nothing, StemOrRest, NoteHeadPixel, ClefOrKey, StaffLine, OtherSymbol };
 
+struct ChordSheet;
+
 struct Page {
     /** Grey image that all positions refer to: cropped, 1920 pixels wide, contrast evened out. */
     cv::Mat image;
@@ -57,6 +59,8 @@ struct Page {
     double scaleX = 1, scaleY = 1;
     /** From top to bottom. Empty when no staff was found. */
     std::vector<System> systems;
+    /** On a page without staves, the words of a song with chords above them. Null if there are none. */
+    std::shared_ptr<const ChordSheet> sheet;
 
     /** From places in the image to places on the photo. */
     double photoX(double x) const { return x * scaleX + cropOrigin.x; }
@@ -82,6 +86,8 @@ struct Heading {
     /** Length of the staff. */
     double width = 0;
     std::vector<TextLine> lines;
+    /** Whether it is from a page without staves. There, titles often stand at the left. */
+    bool isSheet = false;
 };
 
 /** For the app, which chooses the title and the composer. In UTF-8. */
@@ -119,7 +125,7 @@ public:
      */
     Page findStaves(cv::Mat photo, bool strings = false);
 
-    /** Reads the text above the first staff. */
+    /** Reads the text above the first staff, or above the first line of a song without staves. */
     Heading readHeading(const Page& page);
 
     /** The staves with the note-reading model's symbols, one per line. For finding mistakes. */
@@ -134,10 +140,15 @@ public:
     /** False if an error kept the names of chords or the lyrics from being read, such as too little memory. Another try may work. */
     static bool isComplete(const PageReading& page);
 
-    /** Joins the pages of one piece, in this order. Returns MusicXML, or an empty text when there are no staves. */
+    /** Joins the pages of one piece, in this order. Returns MusicXML, or an empty text when there is no music. Only if there are no staves at all, it has chords and words. */
     static std::string join(const std::vector<std::shared_ptr<const PageReading>>& pages);
 
+    /** Whether join() has only chords and words to write. They are for strumming, so a piano can't play them. */
+    static bool hasOnlyChords(const std::vector<std::shared_ptr<const PageReading>>& pages);
+
 private:
+    void findChords(Page& page);
+
     struct Models;
     std::unique_ptr<Models> models;
 };

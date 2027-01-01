@@ -52,15 +52,17 @@ export function loadScore(source: string, settings: alphaTab.Settings): alphaTab
 
 /** Hides the rests that only carry the names of chords, see placeAllNames(). */
 function hideNameRests(score: alphaTab.model.Score, named: { part: number; bar: number }[]) {
-    const { BeatStyle, BeatSubElement, Color } = alphaTab.model;
     for (const { part, bar } of named) {
         // All names of the bar are in this voice.
         const voice = score.tracks[part].staves[0].bars[bar].voices.findLast(v => v.beats.some(b => b.hasChord));
-        for (const beat of voice?.beats ?? []) {
-            beat.style = new BeatStyle();
-            for (const element of [BeatSubElement.StandardNotationRests, BeatSubElement.GuitarTabRests]) beat.style.colors.set(element, new Color(0, 0, 0, 0));
-        }
+        voice?.beats.forEach(hideRest);
     }
+}
+
+export function hideRest(beat: alphaTab.model.Beat) {
+    const { BeatStyle, BeatSubElement, Color } = alphaTab.model;
+    beat.style = new BeatStyle();
+    for (const element of [BeatSubElement.StandardNotationRests, BeatSubElement.GuitarTabRests, BeatSubElement.SlashRests]) beat.style.colors.set(element, new Color(0, 0, 0, 0));
 }
 
 /** For all instruments, with a tablature for the staves that have one. */

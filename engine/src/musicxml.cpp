@@ -6,52 +6,11 @@
 #include "bars.h"
 #include "maths.h"
 #include "score.h"
+#include "xml_writer.h"
 
 namespace quavy {
 namespace xml {
 namespace {
-
-/** Adds elements to a text. Closing tags follow from the nesting of the calls. */
-class Writer {
-public:
-    std::string text;
-
-    using Attributes = std::vector<std::pair<const char*, std::string>>;
-
-    template <typename Content>
-    void element(const std::string& name, const Attributes& attributes, Content content) {
-        open(name, attributes);
-        text += '>';
-        content();
-        text += "</" + name + ">";
-    }
-    void value(const std::string& name, const std::string& value, const Attributes& attributes = {}) {
-        element(name, attributes, [&] { text += escaped(value); });
-    }
-    void value(const std::string& name, int number, const Attributes& attributes = {}) { value(name, std::to_string(number), attributes); }
-    void empty(const std::string& name, const Attributes& attributes = {}) {
-        open(name, attributes);
-        text += "/>";
-    }
-
-private:
-    /** Some signs have a meaning of their own in XML. */
-    static std::string escaped(const std::string& plain) {
-        std::string result;
-        for (char c : plain) {
-            if (c == '&') result += "&amp;";
-            else if (c == '<') result += "&lt;";
-            else if (c == '>') result += "&gt;";
-            else if (c == '"') result += "&quot;";
-            else result += c;
-        }
-        return result;
-    }
-    void open(const std::string& name, const Attributes& attributes) {
-        text += "<" + name;
-        for (const auto& [key, v] : attributes) text += std::string(" ") + key + "=\"" + escaped(v) + "\"";
-    }
-};
 
 const char* nameOf(int kind) {
     switch (kind) {
@@ -136,9 +95,7 @@ void writeNote(Writer& out, const Note& n) {
                 out.value("text", l.text);
             });
         }
-        // Lets the app find the note on the photo.
-        if (n.onPhoto) out.text += "<!-- imgpos: " + std::to_string(n.onPhoto->x) + ", " + std::to_string(n.onPhoto->y) +
-                                     (n.page ? " page: " + std::to_string(n.page + 1) : "") + " -->";
+        if (n.onPhoto) writePlace(out, *n.onPhoto, n.page);
         // Right after the place, see checkPages() in the score view.
         if (n.isUncertain) out.text += "<!-- uncertain -->";
     });
@@ -262,22 +219,8 @@ private:
                 out.element("direction-type", {}, [&] { out.empty("octave-shift", {{"type", o->type}, {"size", "8"}, {"number", std::to_string(o->staff)}}); });
                 out.value("staff", o->staff);
             });
-        } else if (const auto* h = std::get_if<Harmony>(&first)) writeHarmony(h->name);
+        } else if (const auto* h = std::get_if<Harmony>(&first)) writeHarmony(out, h->name);
         else writeAttributes(items);
-    }
-
-    void writeHarmony(const ChordName& name) {
-        const auto writeTone = [&](const std::string& kind, const ChordName::Tone& tone) {
-            out.element(kind, {}, [&] {
-                out.value(kind + "-step", std::string(1, tone.first));
-                if (tone.second) out.value(kind + "-alter", tone.second);
-            });
-        };
-        out.element("harmony", {}, [&] {
-            writeTone("root", name.root);
-            out.value("kind", name.kind, {{"text", name.text}});
-            if (name.bass) writeTone("bass", *name.bass);
-        });
     }
 
     void writeAttributes(const std::vector<const Item*>& items) {

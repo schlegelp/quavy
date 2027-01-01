@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { arrange } from '../src/arrange';
 import { barLength, isRest, midiOf, QUARTER, readBar } from '../src/bar';
-import { chordAt, chordName, chordsOf, kinds, notesOf, placeAllNames, placeNames, printedChords } from '../src/chords';
+import { chordAt, chordName, chordsOf, keyOfChords, kinds, notesOf, placeAllNames, placeNames, printedChords } from '../src/chords';
 import type { Kind, Placed, StringInstrument } from '../src/messages';
-import { hasStrumming, readInstrument } from '../src/musicxml';
+import { hasMelody, hasStrumming, nameStrums, readInstrument } from '../src/musicxml';
 import { parseScore } from '../src/score';
 import { addStrings, instruments } from '../src/strings';
-import { changeChord, openStrummed, patterns, readStrumming, shapeFor, strokesOf, strumAgain } from '../src/strum';
+import { changeChord, changeTime, openStrummed, patterns, readStrumming, shapeFor, strokesOf, strumAgain } from '../src/strum';
 import { unfold } from '../src/unfold';
 import { all, child, textOf } from '../src/xml';
 
@@ -212,5 +212,73 @@ describe('showing printed names', () => {
         placeNames(measure);
         expect(all(measure, 'kind').map(k => k.getAttribute('text'))).toEqual(['m/F#', 'N.C.']);
         expect(all(measure, 'root')).toHaveLength(1);
+    });
+});
+
+describe('a page with only words and chords', () => {
+    const harmony = (root: string, kind = 'major') => `<harmony><root><root-step>${root}</root-step></root><kind text="">${kind}</kind></harmony>`;
+    const strumNote = (length: number) => `<note><pitch><step>B</step><octave>4</octave></pitch><duration>${length}</duration><voice>1</voice></note>`;
+    const word = (length: number, text = '') => `<note><rest/><duration>${length}</duration><voice>1</voice>${text && `<lyric number="1"><syllabic>single</syllabic><text>${text}</text></lyric>`}</note>`;
+    /** As the engine writes it, in sixteenth notes. */
+    const sheet = (bars: [string, string][]) => {
+        const part = (id: string, which: 0 | 1) => `<part id="${id}">${bars.map((b, i) => `<measure number="${i + 1}">${i ? '' : '<attributes><divisions>4</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time></attributes>'}${b[which]}</measure>`).join('')}</part>`;
+        return `<score-partwise><identification><miscellaneous><miscellaneous-field name="quavy-strumming">folk</miscellaneous-field></miscellaneous></identification><part-list><score-part id="strum"><part-name>Chords</part-name></score-part><score-part id="words"><part-name>Words</part-name></score-part></part-list>${part('strum', 0)}${part('words', 1)}</score-partwise>`;
+    };
+    const silent = '<note><rest/><duration>16</duration><voice>1</voice></note>';
+    const song = sheet([
+        [silent, word(8) + word(8, 'Oh')],
+        [harmony('G') + strumNote(8) + harmony('D') + strumNote(8), word(4, 'one') + word(4, 'two') + word(8, 'three')],
+        [harmony('E', 'minor') + strumNote(16), Array.from({ length: 16 }, (_, i) => word(1, `w${i}`)).join('')]
+    ]);
+    const wordsIn = (xml: string) => parseScore(xml).bars[1].map(m => readBar(m).voices.flatMap(v => v.events).flatMap(e => all(e.notes[0], 'text').map(t => `${e.start / QUARTER} ${t.textContent}`)));
+
+    it.each(['guitar', 'ukulele'] as const)('gets strums and diagrams for %s', instrument => {
+        const { xml, hasMelody: found, strumming } = openStrummed(song, instrument)!;
+        expect(found).toBe(false);
+        expect(names(strumming.chords)).toEqual(['1/0 G', '1/2 D', '2/0 Em']);
+        const [strums] = parseScore(xml).bars;
+        const strings = instruments[instrument].tuning.length;
+        expect(all(strums[1], 'frame-strings').map(e => e.textContent)).toEqual([String(strings), String(strings)]);
+        expect(readBar(strums[0]).voices.flatMap(v => v.events).every(e => e.notes.every(isRest))).toBe(true);
+        expect(wordsIn(xml)[1]).toEqual(['0 one', '1 two', '2 three']);
+        // The chords stay when the user changes the instrument.
+        const other = instrument === 'guitar' ? 'ukulele' : 'guitar';
+        expect(names(openStrummed(xml, other)!.strumming.chords)).toEqual(['1/0 G', '1/2 D', '2/0 Em']);
+    });
+    it('says for which instrument it is, also before it was opened', () => {
+        for (const instrument of ['guitar', 'ukulele'] as const) {
+            const named = nameStrums(song, instrument);
+            expect(readInstrument(named)).toBe(instrument);
+            expect(all(parseScore(openStrummed(named, instrument)!.xml).doc.documentElement, 'frame').length).toBeGreaterThan(0);
+        }
+        expect(hasStrumming(song)).toBe(true);
+        expect(hasMelody(song)).toBe(false);
+        expect(hasMelody(strum(piano([C, G])).xml)).toBe(true);
+    });
+    it.each([[3, 4, 3], [6, 8, 3], [2, 4, 2]])('changes to %i/%i', (beats, beatType, length) => {
+        const xml = changeTime(song, 'guitar', { beats, beatType });
+        const { bars } = parseScore(xml);
+        for (const measure of bars.flat()) expect(barLength(readBar(measure)) / QUARTER).toBe(length);
+        const all = wordsIn(xml);
+        expect(all[1].map(w => w.split(' ')[1])).toEqual(['one', 'two', 'three']);
+        // No word is lost, although there are more than places.
+        expect(all[2].map(w => w.slice(w.indexOf(' ') + 1)).join(' ')).toBe(Array.from({ length: 16 }, (_, i) => `w${i}`).join(' '));
+        expect(readStrumming(xml)!.chords.map(p => p.bar)).toEqual([1, 1, 2]);
+        expect(names(readStrumming(changeTime(xml, 'guitar', { beats: 4, beatType: 4 }))!.chords)).toEqual(['1/0 G', '1/2 D', '2/0 Em']);
+    });
+    it('can move to an easier key', () => {
+        const hard = sheet([[harmony('B') + strumNote(16), word(16, 'la')], [harmony('E') + strumNote(8) + harmony('F') + strumNote(8), silent], [harmony('B') + strumNote(16), silent]]);
+        const { xml, semitones, keys } = arrange(hard, 'guitar', 'strum', null);
+        expect(keys[0].semitones).toBe(0);
+        expect(semitones).not.toBe(0);
+        expect(readStrumming(xml)!.chords).toHaveLength(readStrumming(hard)!.chords.length);
+        expect(wordsIn(xml)[0]).toEqual(['0 la']);
+        expect(() => arrange(hard, 'guitar', 'full', null)).toThrow('no notes');
+    });
+    it('finds the key of some chords', () => {
+        const placed = (...chords: [number, Kind][]) => chords.map(([root, kind], bar) => ({ bar, at: 0, chord: { root, kind } }));
+        expect(keyOfChords(placed([7, 'major'], [0, 'major'], [2, 'dominant'], [4, 'minor']))).toBe(1);
+        expect(keyOfChords(placed([5, 'major'], [10, 'major'], [0, 'dominant']))).toBe(-1);
+        expect(keyOfChords([])).toBe(0);
     });
 });

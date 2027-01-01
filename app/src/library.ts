@@ -4,8 +4,8 @@
  * been read. All details are kept in memory, which is fast enough for a
  * personal library, so there is no database to keep in step with the folders.
  */
-import { type Instrument, type PlaySettings, THUMBNAIL } from '@quavy/score-view/messages';
-import { checkPages, readHeader, readInstrument, readMusicXml, writeMxl } from '@quavy/score-view/musicxml';
+import { hasStrings, type Instrument, type PlaySettings, THUMBNAIL } from '@quavy/score-view/messages';
+import { checkPages, nameStrums, readHeader, readInstrument, readMusicXml, writeMxl } from '@quavy/score-view/musicxml';
 import type { Photo, Reading } from '../modules/quavy-engine';
 import type { Names } from './heading';
 import { storage } from './storage';
@@ -249,7 +249,7 @@ export function finishScan(id: string, { musicXml, ...result }: Reading) {
     if (!piece?.scan) return;
     // From an earlier reading of the same photos.
     storage.removeFile(`${folder(id)}/original.mxl`);
-    writeScore(id, writeMxl(musicXml));
+    writeScore(id, writeMxl(hasStrings(piece.instrument) ? nameStrums(musicXml, piece.instrument) : musicXml));
     changePiece(id, { scan: { mark: '', ...piece.scan, ...result, ...checkPages(musicXml, piece.scan.photos) }, unread: undefined, corrected: undefined, replaces: undefined });
 }
 

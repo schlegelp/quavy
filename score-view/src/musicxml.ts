@@ -110,6 +110,12 @@ export function hasStrumming(xml: string): boolean {
     return head.match(/<score-part[\s>]/g)?.length === 2 && new RegExp(`<miscellaneous-field[^>]*name\\s*=\\s*["'](?:${STRUMMING}|${OLD_STRUMMING})["']`).test(head);
 }
 
+/** Whether a piece with chords to strum also has a melody. From a page with only words and chords, there is none. */
+export const hasMelody = (xml: string) => xml.slice(xml.lastIndexOf('<part ')).includes('<pitch>');
+
+/** The engine doesn't know for which instrument the chords are, but other apps and phones read it from the name of the part. */
+export const nameStrums = (xml: string, instrument: StringInstrument) => xml.replace('<part-name>Chords</part-name>', `<part-name>${instrument === 'guitar' ? 'Guitar' : 'Ukulele'}</part-name>`);
+
 /** Guitar or ukulele, if the file says so. */
 export function readInstrument(xml: string): StringInstrument | undefined {
     const list = /<part-list[\s>][\s\S]*?<\/part-list>/.exec(xml)?.[0].replace(/<!--[\s\S]*?-->/g, '') ?? '';

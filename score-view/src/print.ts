@@ -21,7 +21,8 @@ interface Line {
 
 export async function layOut({ xml, mark, title, composer, instrument, settings }: Extract<ToView, { type: 'print' }>): Promise<string> {
     const strummed = hasStrings(instrument) ? openStrummed(xml, instrument) : null;
-    const isChordsOnly = !!strummed && settings.melody === false;
+    // The words of a piece without a melody stay.
+    const isChordsOnly = !!strummed?.hasMelody && settings.melody === false;
     const prepared = forPaper(strummed?.xml ?? xml, mark, isChordsOnly);
     const display = makeSettingsForAll();
     setColours(display, { text: '#000000', staffLine: '#000000', barNumber: '#000000' });

@@ -1,6 +1,6 @@
 /** Prepares a score for guitar or ukulele: its octave, its strings and its tablature. */
 import * as alphaTab from '@coderline/alphatab';
-import { loadScore } from './alphatab';
+import { hideRest, loadScore } from './alphatab';
 import { barLength, isRest, midiOf, readBar, remove, staffOf, writeBar } from './bar';
 import { isStrummed } from './score';
 import { clefStaff, isPercussion, semitonesIn } from './signs';
@@ -353,7 +353,7 @@ export function loadFor(source: string, instrument: Instrument, settings: alphaT
     const xml = hasStrings(instrument) ? addStrings(source, instrument) : source;
     const score = loadScore(xml, settings);
     setInstrument(score, instrument, staves);
-    if (isStrummed) setStrumming(score);
+    placeWords(settings, isStrummed && setStrumming(score));
     return { score, xml };
 }
 
@@ -372,8 +372,20 @@ export function setStringSound(score: alphaTab.model.Score, strings: Strings, is
     for (const track of isStrummed ? score.tracks.slice(0, 1) : score.tracks) if (track.staves.every(s => !s.isPercussion)) setSound(track, programs[strings]);
 }
 
-/** Shows chords to strum as slashes with arrows, below their names and diagrams. The melody has a normal staff. */
-export function setStrumming(score: alphaTab.model.Score) {
+/** The invisible staff above the words of a piece without a melody needs no room, so it goes behind the strums. Otherwise everything is as alphaTab has it. */
+function placeWords({ display }: alphaTab.Settings, isCloser: boolean) {
+    const usual = new alphaTab.DisplaySettings();
+    const closer = 40;
+    // Long words at the start of a line reach further to the left than the first note.
+    display.padding[0] = display.padding[1] + (isCloser ? 20 : 4);
+    display.trackStaffPaddingBetween = isCloser ? -closer : usual.trackStaffPaddingBetween;
+    // The least distance, which it would add again.
+    const { engravingSettings } = display.resources;
+    engravingSettings.staffContentPadding = engravingSettings.oneStaffSpace - (isCloser ? closer : 0);
+}
+
+/** Shows chords to strum as slashes with arrows, below their names and diagrams. The melody has a normal staff. Returns whether there are only words in its place. */
+export function setStrumming(score: alphaTab.model.Score): boolean {
     const { None, BrushDown, BrushUp } = alphaTab.model.BrushType;
     const { Up } = alphaTab.model.PickStroke;
     score.stylesheet.globalDisplayChordDiagramsInScore = true;
@@ -392,5 +404,21 @@ export function setStrumming(score: alphaTab.model.Score) {
         beat.text = isUp ? '↑' : '↓';
         Object.assign(beat, { pickStroke: alphaTab.model.PickStroke.None, brushType: beat.notes.length > 1 ? (isUp ? BrushUp : BrushDown) : None, brushDuration: 60 });
     }
-    for (const staff of melody.staves) Object.assign(staff, { showStandardNotation: true, showTablature: false });
+    const isSilent = melody.staves.every(s => s.bars.every(bar => bar.voices.every(v => v.beats.every(b => b.isRest))));
+    for (const staff of melody.staves) {
+        if (isSilent) showOnlyWords(staff);
+        else Object.assign(staff, { showStandardNotation: true, showTablature: false });
+    }
+    return isSilent;
+}
+
+/** For a piece without a melody. Of all kinds of staves, this one takes the least room, and nothing of it is drawn. */
+function showOnlyWords(staff: alphaTab.model.Staff) {
+    const { BarStyle, BarSubElement, Color } = alphaTab.model;
+    Object.assign(staff, { showSlash: true, showStandardNotation: false, showTablature: false });
+    for (const bar of staff.bars) {
+        bar.style = new BarStyle();
+        for (const element of Object.values(BarSubElement)) if (typeof element === 'number') bar.style.colors.set(element, new Color(0, 0, 0, 0));
+        for (const beat of bar.voices.flatMap(v => v.beats)) hideRest(beat);
+    }
 }

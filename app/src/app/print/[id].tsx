@@ -1,5 +1,5 @@
 import { defaultSettings, type FromView, hasStrings, type PlaySettings, type ToView } from '@quavy/score-view/messages';
-import { hasStrumming } from '@quavy/score-view/musicxml';
+import { hasMelody, hasStrumming } from '@quavy/score-view/musicxml';
 import { useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -69,7 +69,8 @@ export default function PrintScreen() {
 
     if (problem) return <Text style={texts.empty}>{`Could not print. ${problem}`}</Text>;
     if (!piece || xml === null) return null;
-    if (hasStrings(piece.instrument) && !isChosen) {
+    // Of a piece with only chords and words, everything is printed.
+    if (hasStrings(piece.instrument) && !isChosen && !(hasStrumming(xml) && !hasMelody(xml))) {
         return (
             <View style={{ padding: 16, gap: 24 }}>
                 {hasStrumming(xml) ? (

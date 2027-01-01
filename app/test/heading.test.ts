@@ -16,6 +16,11 @@ describe('title and composer above the music', () => {
         const found = names(line('12', 1, 15, 1), line('Les Matelots', 30, 14, 2.4), line('Voice and Piano', 30, 11, 1.8), line('Théophile Gautier', 6, 9), right('Gabriel Fauré (1845-1924)', 9), right('Op. 2, No. 2', 7), line('Allegro', 4, 3, 1.8));
         expect(found).toEqual({ title: 'Les Matelots', composer: 'Gabriel Fauré' });
     });
+    it('finds a title at the left above a song without staves', () => {
+        const lines = [line('Such a Day', 12, 40, 5.8, { left: 2, right: 30 }), line('Words and Music by Ann Lee', 18, 35, 3.6, { left: 2, right: 34 })];
+        expect(namesIn({ width: 100, lines, isSheet: true })).toEqual({ title: 'Such a Day', composer: 'Ann Lee' });
+        expect(namesIn({ width: 100, lines }).title).toBe('');
+    });
     it('tidies names in capitals', () => {
         expect(names(line("MARINER'S GREETING.", 30, 12, 3), right('F.C. FÜCHS.', 8))).toEqual({ title: "Mariner's Greeting", composer: 'F. C. Füchs' });
         expect(names(line('SONATA III', 30, 12, 3), right('L.VAN BEETHOVEN', 8)).title).toBe('Sonata III');

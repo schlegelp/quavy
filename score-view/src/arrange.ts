@@ -4,7 +4,7 @@
  * under one hand fills the space between them.
  */
 import { alterOf, barLength, beamAgain, canBeWritten, closestLength, type Event, type Extra, firstStaff, handOver, hasTie, insert, isRest, keepNotes, lineOf, meanPitch, midiOf, type Place, put, readBar, remove, removeNotation, setLength, setPitch, silence, sounding, stavesIn, unitsOf, type Voice, writeBar } from './bar';
-import { chordsOf, moveChord } from './chords';
+import { chordsOf, moveChord, keyOfChords } from './chords';
 import { findPositions, handFor, LAST_FRET, type Times } from './fingering';
 import { findMode, keyAfter, type Mode, moveChordName, moveKey, soundAsWritten, transpose } from './keys';
 import { linesIn, tidyCurves } from './lines';
@@ -611,7 +611,10 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     const { score, strumming: printed, wasForStrings } = readSource(source, from);
     const isPlayed = (part: Element) => all(part, 'pitch').length > 0;
     const used = score.parts.flatMap((part, p) => (isPlayed(part) ? [p] : []));
-    if (!used.length) throw new Error('There are no notes to arrange.');
+    if (!used.length) {
+        if (!printed || version !== 'strum') throw new Error('There are no notes to arrange.');
+        return arrangeWords(source, instrument, strumming ?? printed, strumming ? semitones : null, semitones, mark, strumming);
+    }
     const parts = used.map(p => score.bars[p]);
     const staves = parts.map(stavesIn);
 
@@ -677,6 +680,16 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     list?.replaceChildren(partEntry(list, part.getAttribute('id') ?? 'P1', instrument));
     if (strummed) addStrumming(score.doc, instrument, { ...strummed, chords: strummed.chords.map(p => ({ ...p, chord: moveChord(p.chord, chosenKey.semitones) })) });
     return { xml: writeScore(score.doc), keys, semitones: chosenKey.semitones, tempo, ...(strumming && strummed && { strumming }) };
+}
+
+/** For a piece with only chords and words. "kept" is the key that the user has settled on, and "wanted" the one to show. */
+function arrangeWords(source: string, instrument: StringInstrument, strummed: Strumming, kept: number | null, wanted: number | null, mark: string, strumming?: Strumming): Arrangement {
+    const { doc, bars } = parseScore(source);
+    const fifths = keyOfChords(strummed.chords);
+    const keys = keysToStrum(strummed, instrument, kept).map(semitones => keyAfter(fifths, semitones, null));
+    const chosen = keys.find(k => wanted !== null && (k.semitones - wanted) % 12 === 0) ?? keys.at(-1)!;
+    addStrumming(doc, instrument, { ...strummed, chords: strummed.chords.map(p => ({ ...p, chord: moveChord(p.chord, chosen.semitones) })) });
+    return { xml: writeScore(doc), keys, semitones: chosen.semitones, tempo: suggestTempo(bars, mark), ...(strumming && { strumming }) };
 }
 
 /** In the space of one staff, most rests would get in the way of other voices. */
