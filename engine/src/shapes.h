@@ -3,6 +3,7 @@
 
 #include <memory>
 #include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 #include <vector>
 
 namespace quavy {
@@ -54,5 +55,10 @@ std::vector<std::vector<cv::Point>> contoursOf(const cv::Mat& mask);
 /** Finds the separate shapes in a 0/1 image. With merge, touching boxes become one. */
 std::vector<Shape> findBoxes(const cv::Mat& mask, const SizeLimits& limits, bool merge);
 std::vector<Shape> findEllipses(const cv::Mat& mask, const SizeLimits& limits);
+
+/** The box around one of the shapes from cv::connectedComponentsWithStats(). */
+inline cv::Rect boxOf(const cv::Mat& stats, int i) {
+    return {stats.at<int>(i, cv::CC_STAT_LEFT), stats.at<int>(i, cv::CC_STAT_TOP), stats.at<int>(i, cv::CC_STAT_WIDTH), stats.at<int>(i, cv::CC_STAT_HEIGHT)};
+}
 
 }  // namespace quavy

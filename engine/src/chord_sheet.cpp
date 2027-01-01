@@ -8,6 +8,7 @@
 #include <set>
 
 #include "maths.h"
+#include "shapes.h"
 #include "xml_writer.h"
 
 namespace quavy {
@@ -256,7 +257,7 @@ Drawn findDrawn(const cv::Mat& image, double height) {
     cv::Mat labels, stats, centres;
     const int count = cv::connectedComponentsWithStats(image < 225, labels, stats, centres);
     for (int i = 1; i < count; i++) {
-        const cv::Rect box(stats.at<int>(i, cv::CC_STAT_LEFT), stats.at<int>(i, cv::CC_STAT_TOP), stats.at<int>(i, cv::CC_STAT_WIDTH), stats.at<int>(i, cv::CC_STAT_HEIGHT));
+        const cv::Rect box = boxOf(stats, i);
         const int area = stats.at<int>(i, cv::CC_STAT_AREA);
         if (box.height > 0.5 * height && box.height < 1.7 * height && box.width < 0.28 * height && box.width < box.height / 3 && area > 0.5 * box.height) result.barLines.emplace_back(box.x + box.width / 2.0, box.y + box.height / 2.0);
         else if (box.width > 0.9 * height && box.width < 5 * height && box.height > 0.9 * height && box.height < 5 * height && area < 0.6 * box.area()) result.diagrams.push_back(box);

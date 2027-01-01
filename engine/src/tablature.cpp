@@ -6,6 +6,7 @@
 
 #include "maths.h"
 #include "repair.h"
+#include "shapes.h"
 
 namespace quavy {
 namespace {
@@ -53,6 +54,19 @@ bool isUneven(const Staff& staff) {
         uneven += widest > 1.6 * narrowest;
     }
     return 2 * uneven > staff.grid.size();
+}
+
+/** A chord diagram has many closed cells. Those of a ukulele are at least 3 by 4. "shape" is not 0 where something is drawn. */
+bool isGrid(const cv::Mat& shape, double unit) {
+    cv::Mat cells, stats, centres;
+    const int count = cv::connectedComponentsWithStats(shape == 0, cells, stats, centres, 4);
+    int closed = 0;
+    for (int i = 1; i < count; i++) {
+        const cv::Rect cell = boxOf(stats, i);
+        const bool isOpen = cell.x == 0 || cell.y == 0 || cell.br().x == shape.cols || cell.br().y == shape.rows;
+        closed += !isOpen && stats.at<int>(i, cv::CC_STAT_AREA) > 0.05 * unit * unit;
+    }
+    return closed >= 6;
 }
 
 }  // namespace
@@ -114,11 +128,11 @@ cv::Mat withoutDiagrams(const cv::Mat& image, const std::vector<System>& systems
         for (const auto& staff : system.staves) units.push_back(staff.unit);
     if (units.empty()) return image;
     const double unit = median(units);
-    cv::Mat ink, labels, stats, centres, result = image.clone();
+    cv::Mat ink, labels, stats, centres, result = image;
     cv::adaptiveThreshold(image, ink, 255, cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY_INV, 2 * static_cast<int>(1.5 * unit) + 1, 8);
     const int count = cv::connectedComponentsWithStats(ink, labels, stats, centres);
     for (int i = 1; i < count; i++) {
-        const cv::Rect box(stats.at<int>(i, cv::CC_STAT_LEFT), stats.at<int>(i, cv::CC_STAT_TOP), stats.at<int>(i, cv::CC_STAT_WIDTH), stats.at<int>(i, cv::CC_STAT_HEIGHT));
+        const cv::Rect box = boxOf(stats, i);
         if (box.width < 2 * unit || box.width > 8 * unit || box.height < 2 * unit || box.height > 9 * unit) continue;
         const double x = box.x + box.width / 2.0;
         const bool isOnStaff = std::any_of(systems.begin(), systems.end(), [&](const System& system) {
@@ -127,20 +141,12 @@ cv::Mat withoutDiagrams(const cv::Mat& image, const std::vector<System>& systems
                 return p && box.y + box.height > p->y.front() - 0.3 * unit && box.y < p->y.back() + 0.3 * unit;
             });
         });
-        if (isOnStaff) continue;
-        // A grid has many closed cells. Those of a ukulele are at least 3 by 4.
-        cv::Mat cells, sizes, middles;
-        const int found = cv::connectedComponentsWithStats(labels(box) != i, cells, sizes, middles, 4);
-        int closed = 0;
-        for (int c = 1; c < found; c++) {
-            const int left = sizes.at<int>(c, cv::CC_STAT_LEFT), top = sizes.at<int>(c, cv::CC_STAT_TOP);
-            const bool isOpen = left == 0 || top == 0 || left + sizes.at<int>(c, cv::CC_STAT_WIDTH) == box.width || top + sizes.at<int>(c, cv::CC_STAT_HEIGHT) == box.height;
-            closed += !isOpen && sizes.at<int>(c, cv::CC_STAT_AREA) > 0.05 * unit * unit;
-        }
-        if (closed < 6) continue;
+        if (isOnStaff || !isGrid(labels(box) == i, unit)) continue;
         // With the signs for open strings above it.
         const int margin = cvRound(0.3 * unit), above = cvRound(1.2 * unit);
         const cv::Rect whole = cv::Rect(box.x - margin, box.y - above, box.width + 2 * margin, box.height + above + margin) & cv::Rect(0, 0, image.cols, image.rows);
+        // Most pages have none, and phones have little memory.
+        if (result.data == image.data) result = image.clone();
         result(whole).setTo(cv::mean(image(box), ink(box) == 0));
     }
     return result;

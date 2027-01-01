@@ -48,7 +48,8 @@ function Form({ piece }: { piece: Piece }) {
         if (save()) next();
     };
     /** Another kind of instrument needs another reading, because printed tablature is left out only for some. */
-    const isReadDifferently = !!piece.scan && !piece.unread && !piece.corrected && hasStrings(instrument) !== hasStrings(piece.instrument);
+    const isOtherKind = hasStrings(instrument) !== hasStrings(piece.instrument);
+    const isReadDifferently = !!piece.scan && !piece.unread && !piece.corrected && isOtherKind;
     const checkPhotos = () => {
         // The score is still the one for the old instrument if the user comes back without reading.
         if (save(isReadDifferently ? { instrument: piece.instrument } : {})) router.push({ pathname: '/scan', params: { id: piece.id, instrument } });
@@ -56,7 +57,7 @@ function Form({ piece }: { piece: Piece }) {
     /** After saving. A change of the instrument can make it worth reading the photos again before that. */
     const leave = async (next: () => void) => {
         // The problem may have been the instrument, as for a page with only words and chords.
-        if (piece.unread?.problem && hasStrings(instrument) !== hasStrings(piece.instrument)) void readAgain(piece.id);
+        if (piece.unread?.problem && isOtherKind) void readAgain(piece.id);
         const text = 'Quavy leaves out printed tablature when it reads music for guitar or ukulele. It is worth reading the photos again if they show tablature.';
         if (isReadDifferently && (await ask('Read the photos again?', text, 'Read again'))) {
             void readAgain(piece.id);
