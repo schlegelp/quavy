@@ -2,7 +2,7 @@
   "expo": {
     "name": "Quavy",
     "slug": "quavy",
-    "version": "0.1.6",
+    "version": "0.1.7",
     "scheme": "quavy",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
@@ -39,7 +39,7 @@
       }
     },
     "android": {
-      "versionCode": 7,
+      "versionCode": 8,
       "package": "app.quavy",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon/foreground.png",
