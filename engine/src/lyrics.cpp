@@ -99,14 +99,14 @@ std::string plain(const std::string& text) {
 
 Meaning meaningOf(const std::string& text) {
     static const std::set<std::string> sure{"p", "pp", "ppp", "mp", "mf", "f", "ff", "fff", "fp", "sf", "sfz", "sfp", "fz", "rf", "rfz", "cresc", "decresc", "rit", "ritard", "rall", "accel", "tr", "ped", "legato", "leggiero", "espr", "stacc", "lh", "rh"};
-    static const std::set<std::string> either{"dim", "ten", "dolce", "simile", "sim", "cantabile", "sonoro", "marcato", "instrumental", "tempo", "rubato", "poco", "sempre", "subito"};
+    static const std::set<std::string> either{"dim", "ten", "dolce", "simile", "sim", "cantabile", "sonoro", "marcato", "instrumental", "tempo", "rubato", "poco", "sempre", "subito", "intro", "verse", "chorus", "bridge", "interlude", "outro", "coda"};
     const std::string word = plain(text);
     return sure.contains(word) ? Meaning::Instruction : either.contains(word) ? Meaning::Either : Meaning::Word;
 }
 
 /** Removes long instructions, also if they are printed in pieces, as in "cre - scen - do". */
 void removeLongInstructions(Line& line) {
-    static const std::set<std::string> names{"crescendo", "decrescendo", "diminuendo", "ritardando", "ritenuto", "rallentando", "accelerando", "espressivo", "smorzando", "morendo", "calando", "sostenuto", "leggero", "staccato", "sforzando"};
+    static const std::set<std::string> names{"crescendo", "decrescendo", "diminuendo", "ritardando", "ritenuto", "rallentando", "accelerando", "espressivo", "smorzando", "morendo", "calando", "sostenuto", "leggero", "staccato", "sforzando", "tocoda", "dsalcoda", "dcalcoda", "dsalfine", "dcalfine", "seeadditionallyrics"};
     for (auto first = line.begin(); first != line.end();) {
         std::string text;
         const auto last = std::find_if(first, first + std::min<std::ptrdiff_t>(5, line.end() - first), [&](const Word& w) { return names.contains(text += plain(w.text)); });

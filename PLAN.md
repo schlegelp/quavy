@@ -217,13 +217,14 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 | Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. The lists show an icon for it. For a guitar, the user can choose nylon or steel strings |
 | Tablature worked out from the notes, shown below them or alone | Built. Positions printed in an imported file are kept |
 | Arranging piano music for guitar or ukulele, and guitar music for ukulele, as a new piece | First version built: melody and bass, as full as one hand can hold, or chords to strum, in the original or an easier key. See [below](#arranging-piano-music-for-guitar-and-ukulele-status-on-25-december-2026) |
-| Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on 60 clean or drawn pages, some altered to look like photos |
+| Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on 60 clean or drawn pages, some altered to look like photos, and on nine photos of ukulele books (1 January 2027): all 72 bars were found, and no tablature or diagram was taken for notes |
+| Pages with only words and chord names | Not yet. A first test went well, see [below](#pages-with-only-words-and-chords-first-test) |
 | Fingering numbers beside the notes, which are read as flats | Not yet |
 | Chord names above the staff | Built, see [below](#printed-chord-names-status-on-26-december-2026) |
-| Pages with tablature only | Not yet, and the app says so. See the [draft plan](#pages-with-tablature-only-draft-plan) |
+| Pages with tablature only | Not yet, and the app says so. See the [draft plan](#pages-with-only-tablature-draft-plan) |
 | Correcting a scan with strings and frets | Not yet. Notes can be corrected as for piano |
 
-Ten first pages of classical guitar music by different composers (Mutopia, clean files, no photos) were compared with their MIDI files. On nine of them, 99.7 to 100% of the notes have the right pitch, although one of these can only be compared by hand because its MIDI file plays the repeats. The tenth has many fingering numbers: 80% right. The rhythm is right for 96 to 100% of the notes on seven of them, and less on the others. No photos of guitar music have been tested, and "Follow me" has been tested with a guitar only on recordings.
+Ten first pages of classical guitar music by different composers (Mutopia, clean files, no photos) were compared with their MIDI files. On nine of them, 99.7 to 100% of the notes have the right pitch, although one of these can only be compared by hand because its MIDI file plays the repeats. The tenth has many fingering numbers: 80% right. The rhythm is right for 96 to 100% of the notes on seven of them, and less on the others. No photos of guitar music have been tested, only some from ukulele books, and "Follow me" has been tested with a guitar only on recordings.
 
 ### Arranging piano music for guitar and ukulele: status on 25 December 2026
 
@@ -266,6 +267,7 @@ The engine reads names such as "Bbm", "D/F#" and "N.C." above the music, finds t
 - **Finding the beat:** from the note below the name. Between two notes, such as over a long one, the time is worked out from the distance and moved to the nearest beat.
 - **What is left out:** letters that mark sections, barre marks for the guitar such as "C5", words in lyrics and headings, and anything read with little certainty, such as pencil marks. Telling a section letter from a real A or B chord is partly a guess. German names, in which H is B and B is B flat, are translated if there is clearly an H.
 - **How often this is right:** on ten photographed pages with 117 names, 115 were found, and all of those were read correctly. The two others are on a page with a coda beside the last bars, where part of the staff was not recognised. In 97% of the beats the right chord is in force, and all 32 changes within a bar are on the right beat. The sizes and limits were chosen with these pages, so other books may do worse. On 20 pages without chords, no name was added.
+- **Above chord diagrams** (1 January 2027): the names stand higher there, so the strip above the music is now 13 spaces of the staff high instead of 8. On nine photos from ukulele books, 89 of 90 names are found instead of 36. Nothing changed on the 28 earlier pages with music.
 - **Other kinds of names:** the ten pages have mostly simple ones. 69 kinds of names, printed in five fonts, were understood in 98% of the cases, but this was clean print and not a photo. The sign "ø" is not known to the model.
 - **Cost:** about 3 seconds per page on a virtual Pixel, and less if there are no names. No more memory than before.
 - **Correcting:** "Chords" on the correction screen, or a tap on a name. A tap on a note goes back to the notes. A name can be changed, removed, added, or moved to another beat, next to the photo. This also works for pieces without any names, so older scans can get theirs by hand.
@@ -300,7 +302,16 @@ The third version of an arrangement has two parts: chords to strum, with their n
 - **Printed names:** if the page has chord names, those are used instead of a guess from the notes.
 - **Not yet:** lyrics, patterns of one's own, a capo, and other shapes for a chord. No guitarist has judged the results yet.
 
-### Pages with tablature only: draft plan
+### Pages with only words and chords: first test
+
+Status on 1 January 2027: a test outside the app. Songbooks for guitar and ukulele often print only the words, with chord names and short bar lines above them, and a row of chord diagrams at the top.
+
+- **Reading:** the two text models that are already in the app are enough. On four photos from one book, they found 162 of 163 chords.
+- **Putting it together:** the tilt of the words shows how the page bends. After straightening, each chord and each bar line goes to the line of words below it. A prototype found practically all of the bar lines. 41 of 55 lines had every chord and every bar line in the right order, and most of the others had one swapped.
+- **What it could become:** a piece with chords to strum and the words below them, which the player, the strumming patterns and "Follow me" already know. The page does not print the time signature or when each word is sung, so the time signature would be 4/4 unless the user changes it, and words would be spread over their bar.
+- **Open:** books without bar lines, other fonts, and how to correct such a piece.
+
+### Pages with only tablature: draft plan
 
 Status on 25 December 2026: a draft with first tests. Nothing of this is in the app yet.
 
@@ -444,8 +455,9 @@ The first version of the correction screen is built. It shows one bar at a time:
 - **The bar check** flags 4 of the 434 bars from the twenty new photos, and all four are real mistakes. The simpler check used before flagged 22. It finds wrong lengths only, not wrong pitches.
 - **Uncertain notes.** The reading model gives a probability for everything it reads. Notes below 0.9 were wrong in 40–45% of cases. On good photos only 0.3% of the notes are marked, on poor ones 14%. The marks find about half of the mistakes, and nearly all bars with the right lengths but something else wrong. Notes that were left out have no probability, and some mistakes are made with full confidence. Clefs, keys and time signatures are not marked. Older scans get marks when they are read again.
 - **Photos that were hard to read.** A page gets a warning if at least 5% of its notes (and at least 8) are uncertain, or half of them. Pages without any notes get a quieter hint, because most are covers. A piece that can be played stays until its new photos have been read. The ten real photos had up to 3.2%, poor test photos 5.6–55%. Sideways pages give only a few notes, mostly uncertain.
-- **Sideways photos.** The first check for them wrongly turned 8 of 30 upright test photos, mostly blurred ones, because faint staff lines got lost while thick stems stayed. It now follows long thin lines that may bend a little, and only turns a photo if at least twice as many of them go down as across. It only looks at the paper, because wood has long thin lines too. No upright page of music was turned among the 30 real photos, 120 test photos (90 of them made only for this test) and 114 other pages. Turned sideways, two of these pages were missed: a blurred one with little on it, and an old scan with broken staff lines. Close-ups, pages on wood and photos held up to 10° askew work too. Covers mostly stay as they are. **Still wrong:** a page that fills only a third of a photo of a strongly striped table, and staff lines that can hardly be seen.
+- **Sideways photos.** The first check for them wrongly turned 8 of 30 upright test photos, mostly blurred ones, because faint staff lines got lost while thick stems stayed. It now follows long thin lines that may bend a little, and only turns a photo if at least twice as many of them go down as across. It only looks at the paper, because wood has long thin lines too. No upright page of music was turned among the 30 real photos, 120 test photos (90 of them made only for this test) and 114 other pages. Turned sideways, two of these pages were missed: a blurred one with little on it, and an old scan with broken staff lines. Close-ups, pages on wood and photos held up to 10° askew work too. Covers mostly stay as they are. Since 1 January 2027 there must also be at least three such lines, because the fold of a book is often the only one on a page without staves. **Still wrong:** a page that fills only a third of a photo of a strongly striped table, and staff lines that can hardly be seen.
 - **Idea for later:** after one photo is replaced, all pages are read again. Keeping the result of each page would save about half a minute for every good one.
+- **Endings and jumps.** First and second endings are often missed: on nine photos from ukulele books, none was found. Jumps such as "D.S. al Coda" and the signs for them are not read at all, so the player goes straight on. The text models read the words of both.
 - **Idea for later:** offer the model's second choice for an uncertain note with one tap. It was right for about 40% of the mistakes.
 - **Testing:** 81 automatic tests, and random button presses on nine scores in two browser engines. On a virtual Pixel, correcting, saving and going back were tried by hand.
 - **Still open:** this milestone is done when a typical page can be fixed faster than typing it in. That needs a trial by a real user.
@@ -573,7 +585,7 @@ Not decided yet, apart from the score previews, which are built. The speed train
 - **Another key.** Move a song to suit a voice. An easier key for piano pieces is built, as part of "Make it easier".
 - **Fingering for piano,** above all in easier versions. Hard to do well, and a pianist has to judge it.
 - **Setlists:** pieces in the order of a lesson or a performance, one straight after the other.
-- **Pages with tablature only.** See the [draft plan](#pages-with-tablature-only-draft-plan).
+- **Pages with tablature only.** See the [draft plan](#pages-with-only-tablature-draft-plan).
 
 **Small conveniences**
 

@@ -125,7 +125,8 @@ bool Engine::isComplete(const PageReading& page) { return page.isComplete; }
 
 std::shared_ptr<const PageReading> Engine::readPage(const Page& page, const Progress& progress, Trace* trace, bool withText) {
     auto result = std::make_shared<PageReading>();
-    const std::vector<System> systems = repairSystems(page.systems);
+    // Divided already here, because the names of chords and the lyrics belong to a system too.
+    const std::vector<System> systems = divideIfUneven(repairSystems(page.systems));
     for (const auto& s : systems) result->staves += static_cast<int>(s.staves.size());
     if (!result->staves) return result;
 

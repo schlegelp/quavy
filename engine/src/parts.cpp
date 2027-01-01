@@ -94,21 +94,23 @@ void closeLastBar(Part& part) {
 
 }  // namespace
 
+std::vector<System> divideIfUneven(std::vector<System> systems) {
+    std::set<size_t> sizes;
+    for (const auto& s : systems) sizes.insert(s.staves.size());
+    if (sizes.size() < 2 || assignSlots(systems)) return systems;
+    std::vector<System> single;
+    for (auto& s : systems)
+        for (auto& staff : s.staves) single.push_back({{std::move(staff)}, false});
+    return single;
+}
+
 std::vector<Part> readParts(std::vector<System> systems, const std::function<Part(const Staff&, const std::vector<System>&, size_t)>& read) {
     if (systems.empty()) return {};
+    systems = divideIfUneven(std::move(systems));
     std::set<size_t> sizes;
     for (const auto& s : systems) sizes.insert(s.staves.size());
     std::vector<Slots> slots;
-    if (sizes.size() > 1) {
-        if (auto assigned = assignSlots(systems)) slots = std::move(*assigned);
-        else {
-            // The layout changes on the page, so read every staff as a line of its own.
-            std::vector<System> single;
-            for (auto& s : systems)
-                for (auto& staff : s.staves) single.push_back({{std::move(staff)}, false});
-            systems = std::move(single);
-        }
-    }
+    if (sizes.size() > 1) slots = assignSlots(systems).value();
     if (slots.empty()) {
         for (const auto& s : systems) {
             Slots all(s.staves.size());

@@ -150,8 +150,8 @@ namespace {
 
 /** Adds the names that can be read at one size, in pixels per space of the staff. "isThorough" also reads long lines of text that were cut in two. */
 void addNames(std::vector<std::vector<PrintedChord>>& result, TextReader& reader, const cv::Mat& page, const std::vector<System>& systems, double size, bool isThorough) {
-    // High notes push the names up, but rarely further than this, in spaces of the staff.
-    constexpr double most = 8, largest = 4;
+    // High notes and the diagrams for guitar or ukulele push the names up, but rarely further than this, in spaces of the staff.
+    constexpr double most = 13, largest = 4;
     // It needs memory for every pixel, so it gets the enlarged strip in pieces. They overlap by more than most names.
     constexpr int pieceWidth = 1600;
     constexpr double overlap = 7;
@@ -231,7 +231,7 @@ void addNames(std::vector<std::vector<PrintedChord>>& result, TextReader& reader
         const double unit = staff.unit;
         for (const auto& f : found) {
             const double height = heightOf(f.corners);
-            if (f.confidence < certain || height > 3 * unit || height < 0.5 * unit || middleOf(f.corners) > rows[i].strip.level) continue;
+            if (f.confidence < certain || height > 3.7 * unit || height < 0.5 * unit || middleOf(f.corners) > rows[i].strip.level) continue;
             // Words such as "A" also stand in lyrics and headings, but then with other words next to them.
             int others = 0, same = 0;
             for (const auto& o : found) {
