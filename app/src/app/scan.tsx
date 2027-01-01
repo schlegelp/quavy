@@ -9,7 +9,7 @@ import { Button } from '../Button';
 import { replaceInOrders } from '../collections';
 import { attempt, messageOf, tell } from '../dialogs';
 import type { Names } from '../heading';
-import { InstrumentField } from '../InstrumentField';
+import { InstrumentField, instrumentNames, InstrumentQuestion } from '../InstrumentField';
 import { addScan, lastInstrument, photosOf, removePiece, usePiece } from '../library';
 import { PagesDialog } from '../PagesDialog';
 import { FEW_PAGES } from '../pdf';
@@ -203,6 +203,7 @@ export default function Scan() {
                 onContentSizeChange={showNewPage}
                 contentContainerStyle={[styles.form, padding, photos.length > 0 && styles.aboveControls]}
             >
+                {!photos.length && <InstrumentQuestion value={instrument} disabled={!!busy} onChange={setInstrument} />}
                 <Text style={texts.hint}>
                     {photos.length
                         ? 'Turn pages that are not upright. All pages together become one piece, in this order.'
@@ -237,7 +238,7 @@ export default function Scan() {
                     </>
                 ) : (
                     <>
-                        <Button kind="main" label="Take a photo" disabled={!!busy} onPress={() => void add('camera')} />
+                        <Button kind="main" label={`Take a photo for ${instrumentNames[instrument].toLowerCase()}`} disabled={!!busy} onPress={() => void add('camera')} />
                         <Button label="Choose existing photos" disabled={!!busy} onPress={() => void add('photos')} />
                         <Button label="Choose a PDF" disabled={!!busy} onPress={() => void choosePdf()} />
                         {/* Not while a PDF is being opened, because the question for its pages may come next. */}
