@@ -12,7 +12,7 @@ import { InstrumentField } from '../../InstrumentField';
 import { changePiece, type Details, hasEmptyPages, isUnclear, keep, type Piece, readScore, restoreOriginal, usePiece } from '../../library';
 import { NameDialog } from '../../NameDialog';
 import { PhotoPreview } from '../../PhotoPreview';
-import { readAgain } from '../../reader';
+import { checkInstrument, readAgain } from '../../reader';
 import { pagesText, ReadingStatus } from '../../ReadingStatus';
 import { usePagePadding, useTexts } from '../../theme';
 
@@ -40,7 +40,9 @@ function Form({ piece }: { piece: Piece }) {
             collections,
             ...more
         };
-        return attempt('Could not save the details', () => changePiece(piece.id, details));
+        const isSaved = attempt('Could not save the details', () => changePiece(piece.id, details));
+        if (isSaved) checkInstrument(piece.id);
+        return isSaved;
     };
     const saveAnd = (next: () => void) => {
         if (save()) next();
@@ -53,6 +55,8 @@ function Form({ piece }: { piece: Piece }) {
     };
     /** After saving. A change of the instrument can make it worth reading the photos again before that. */
     const leave = async (next: () => void) => {
+        // The problem may have been the instrument, as for a page with only words and chords.
+        if (piece.unread?.problem && hasStrings(instrument) !== hasStrings(piece.instrument)) void readAgain(piece.id);
         const text = 'Quavy leaves out printed tablature when it reads music for guitar or ukulele. It is worth reading the photos again if they show tablature.';
         if (isReadDifferently && (await ask('Read the photos again?', text, 'Read again'))) {
             void readAgain(piece.id);

@@ -16,6 +16,9 @@ interface Current {
     tries: number;
     /** Those from the scan screen, some of which may be read already. */
     pages: Ahead[];
+    strings: boolean;
+    /** It is about to start again for another instrument. */
+    isStopped?: boolean;
 }
 
 /** The piece being read now. */
@@ -42,7 +45,7 @@ export function useShareRead(id: string): number | null {
 
 /** Never goes back: the engine starts from 0, but passes the pages that it knows in no time. */
 function advance(share: number) {
-    if (current) show({ ...current, share: Math.max(current.share, share) });
+    if (current && !current.isStopped) show({ ...current, share: Math.max(current.share, share) });
 }
 
 engine?.addListener('progress', ({ share }) => advance(share));
@@ -295,21 +298,22 @@ async function read(piece: Piece) {
     const { id, title } = piece;
     const tries = piece.unread!.tries + 1;
     const strings = hasStrings(piece.instrument);
-    /** The user can choose another instrument meanwhile. Then the photos are read once more. */
+    /** The user can choose another instrument meanwhile, and even change it back. Then the photos are read once more. */
     const isOutdated = () => {
         const now = findPiece(id);
-        return !!now && hasStrings(now.instrument) !== strings;
+        return !!now && (!!current?.isStopped || hasStrings(now.instrument) !== strings);
     };
     try {
         if (tries > MOST_TRIES) throw new Error('The app was closed before it had read all of the music.');
         changePiece(id, { unread: triesNow(tries) });
         // With another instrument, the pages are read again.
         const pages = (scanned.get(id) ?? []).filter(p => p.strings === strings);
-        show({ id, share: shareOf(pages), tries, pages });
+        show({ id, share: shareOf(pages), tries, pages, strings });
         // The page that is being read ahead mostly belongs to this piece.
         await aheadEnds;
         const now = findPiece(id);
         if (!now) return;
+        if (isOutdated()) return mark(id, { tries: 0 });
         // It may have got its title meanwhile.
         const reading = await engine!.read(photosOf(piece), now.title, strings);
         if (isOutdated()) mark(id, { tries: 0 });
@@ -346,6 +350,19 @@ function mark(id: string, unread: Piece['unread']) {
 export function readAgain(id: string): Promise<void> {
     mark(id, { tries: 0 });
     return readWaiting();
+}
+
+/** Call this when the instrument of a piece may have changed. If that needs another reading, the one that is going on ends now. */
+export function checkInstrument(id: string) {
+    const piece = findPiece(id);
+    if (!piece || current?.id !== id || current.isStopped || hasStrings(piece.instrument) === current.strings) return;
+    // A page being read ahead may be for another piece.
+    const page = ahead;
+    const isOurs = !page || current.pages.some(p => isSamePage(p, page));
+    show({ ...current, share: 0, pages: [], isStopped: true });
+    if (!isOurs) return;
+    givenUp = page;
+    engine?.stop();
 }
 
 /** Call this when a piece is deleted, so that the next one need not wait. */

@@ -241,6 +241,36 @@ describe('reading scans in the background', () => {
         expect(started).toHaveLength(2);
         expect(find(id)?.unread).toBeUndefined();
     });
+    it('starts again at once when the instrument is changed on the details screen, even if it is changed back', async () => {
+        const id = await add('Scan');
+        const choose = (instrument: 'piano' | 'guitar' | 'ukulele') => {
+            library.changePiece(id, { instrument });
+            reader.checkInstrument(id);
+        };
+        listeners.progress({ share: 0.6 });
+        choose('piano');
+        expect(stop).not.toHaveBeenCalled();
+        choose('ukulele');
+        // The engine may still report something before it stops.
+        listeners.progress({ share: 0.7 });
+        expect(reader.shareRead(id)).toBe(0);
+        await settle();
+        expect(started.map(s => s.strings)).toEqual([false, true]);
+        listeners.progress({ share: 0.3 });
+        expect(reader.shareRead(id)).toBe(0.3);
+        choose('guitar');
+        expect(stop).toHaveBeenCalledTimes(1);
+        choose('piano');
+        choose('ukulele');
+        await settle();
+        expect(stop).toHaveBeenCalledTimes(2);
+        expect(started.map(s => s.strings)).toEqual([false, true, true]);
+        expect(find(id)?.unread).toEqual({ tries: 1 });
+        started[2].done();
+        await settle();
+        expect(started).toHaveLength(3);
+        expect(find(id)?.unread).toBeUndefined();
+    });
     it('keeps the earlier score when reading a finished scan again fails', async () => {
         const id = await add('Scan');
         started[0].done();
@@ -480,6 +510,32 @@ describe('reading pages while others are being photographed', () => {
         expect(reader.shareRead(id)).toBeCloseTo(0.75);
         listeners.progress({ share: 0.8 });
         expect(reader.shareRead(id)).toBeCloseTo(0.8);
+    });
+    it('gives up the page of a piece that gets another instrument, but not the one of another piece', async () => {
+        reader.readAhead([one], false);
+        const id = await addPages();
+        void reader.readWaiting(id);
+        reader.readAhead([], false);
+        library.changePiece(id, { instrument: 'guitar' });
+        reader.checkInstrument(id);
+        await settle();
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(started.map(s => s.strings)).toEqual([true]);
+        started[0].done();
+        await settle();
+        expect(find(id)?.unread).toBeUndefined();
+
+        reader.readAhead([two], false);
+        await settle();
+        const other = await addPages();
+        void reader.readWaiting();
+        library.changePiece(other, { instrument: 'guitar' });
+        reader.checkInstrument(other);
+        await settle();
+        expect(stop).toHaveBeenCalledTimes(1);
+        ahead.at(-1)!.done();
+        await settle();
+        expect(started.map(s => s.strings)).toEqual([true, true]);
     });
     it('knows the title as soon as the first page tells it, before or after the piece is added', async () => {
         for (const isEarly of [true, false]) {
