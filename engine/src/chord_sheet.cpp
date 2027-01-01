@@ -136,7 +136,7 @@ Text readText(TextReader& reader, const cv::Mat& image) {
             tops.push_back(top);
             strips.push_back(scaled.rowRange(top, std::min(scaled.rows, top + strip)));
         }
-        const auto isWhole = [&](size_t i, const Corners& c) {
+        const auto isWanted = [&](size_t i, const Corners& c) {
             const float top = std::min(c[0].y, c[1].y), bottom = std::max(c[2].y, c[3].y);
             const auto height = static_cast<double>(c[3].y - c[0].y) / scale;
             const auto isSame = [&](const Corners& o) {
@@ -144,9 +144,10 @@ Text readText(TextReader& reader, const cv::Mat& image) {
                 return isClose(0) && isClose(1);
             };
             if (std::any_of(known.begin(), known.begin() + static_cast<std::ptrdiff_t>(before), isSame)) return false;
+            // What is cut off at the edge of this strip is whole in the next one.
             return (tops[i] == 0 || top > 3) && (tops[i] + strips[i].rows == scaled.rows || bottom < static_cast<float>(strips[i].rows - 4));
         };
-        reader.read(strips, isWhole, [&](size_t i, FoundText found) {
+        reader.read(strips, isWanted, [&](size_t i, FoundText found) {
             for (auto& c : found.corners) c = {static_cast<float>(c.x / scale), static_cast<float>((c.y + static_cast<float>(tops[i])) / scale)};
             if (heightOf(found) <= 0) return;
             if (found.confidence > 0.93) known.push_back(found.corners);
@@ -366,7 +367,9 @@ std::optional<ChordSheet> readChordSheet(TextReader& reader, const cv::Mat& imag
                });
     };
     rows.erase(rows.begin(), std::find_if(rows.begin(), rows.end(), isSong));
-    if (rows.empty()) return std::nullopt;
+    size_t count = 0;
+    for (const auto& row : rows) count += row.items.size();
+    if (count < fewest) return std::nullopt;
 
     ChordSheet sheet;
     std::vector<double> places;
@@ -414,9 +417,6 @@ std::optional<ChordSheet> readChordSheet(TextReader& reader, const cv::Mat& imag
     }
     // A bar line can touch the chord after it.
     for (auto& row : sheet.rows) sortBy(row.items, [&](const SheetItem& i) { return i.kind == SheetItem::BarLine ? i.x - 0.1 * height : i.x; });
-    size_t count = 0;
-    for (const auto& row : sheet.rows) count += static_cast<size_t>(std::count_if(row.items.begin(), row.items.end(), [](const SheetItem& i) { return i.kind == SheetItem::Chord; }));
-    if (count < fewest) return std::nullopt;
     std::erase_if(text.lines, [&](const FoundText& f) { return !chordsIn(f).empty() || lettersIn(f.text) < 3; });
     sheet.heading = headingOf(text.lines, flatText, places.front() - 0.5 * height);
     return sheet;
@@ -524,7 +524,7 @@ std::vector<SheetBar> barsOf(const std::vector<std::shared_ptr<const ChordSheet>
                 if (i.kind == SheetItem::Chord) cells.back().chords.push_back(&i);
                 if (i.kind == SheetItem::Word) cells.back().words.push_back(&i);
             }
-            bool isLabelled = row.label.empty();
+            bool isLabelled = false;
             for (size_t c = 0; c < cells.size(); c++) {
                 const Cell& cell = cells[c];
                 const bool isFirst = c == 0, isLast = c + 1 == cells.size();

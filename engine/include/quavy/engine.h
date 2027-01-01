@@ -81,9 +81,9 @@ struct TextLine {
     double slope = 0;
 };
 
-/** The text above the first staff, such as title and composer. */
+/** The text above the music, such as title and composer. */
 struct Heading {
-    /** Length of the staff. */
+    /** Length of the staff, or width of the text on a page without staves. */
     double width = 0;
     std::vector<TextLine> lines;
     /** Whether it is from a page without staves. There, titles often stand at the left. */

@@ -29,10 +29,10 @@ export interface TextLine {
 }
 
 export interface Heading {
-    /** Length of the staff. */
+    /** Length of the staff, or width of the text on a page without staves. */
     width: number;
     lines: TextLine[];
-    /** From a page without staves, with only the words of a song and its chords. Then it is the width of the text. */
+    /** Whether it is from a page without staves, with only the words of a song and its chords. */
     isSheet?: boolean;
 }
 
