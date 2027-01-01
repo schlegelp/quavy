@@ -214,7 +214,7 @@ homr reads notes on a single staff, but no tablature (it was removed from its tr
 
 | Step | State |
 |---|---|
-| Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. The lists show an icon for it. For a guitar, the user can choose nylon or steel strings |
+| Instrument for each piece, with its octave and sound. Imported files set it by themselves | Built. The lists show an icon for it. The scan screen asks for it with large buttons before the first photo, because the setting was easy to miss. For a guitar, the user can choose nylon or steel strings |
 | Tablature worked out from the notes, shown below them or alone | Built. Positions printed in an imported file are kept |
 | Arranging piano music for guitar or ukulele, and guitar music for ukulele, as a new piece | First version built: melody and bass, as full as one hand can hold, or chords to strum, in the original or an easier key. See [below](#arranging-piano-music-for-guitar-and-ukulele-status-on-25-december-2026) |
 | Pages with notes and tablature, or with chord diagrams | Built: the engine skips both, so that they no longer add wrong notes. Tested on 60 clean or drawn pages, some altered to look like photos, and on nine photos of ukulele books (1 January 2027): all 72 bars were found, and no tablature or diagram was taken for notes |
@@ -440,7 +440,7 @@ Someone without Quavy can still open the file in MuseScore and similar apps.
 
 ### Milestone 4: status on 24 December 2026
 
-The first version of the correction screen is built. It shows one bar at a time: the photo on top, the notes below. Tapping a note in either place selects it. If a bar doesn't add up, times in which a voice has nothing are shown as grey rests, which can be deleted or filled.
+The first version of the correction screen is built. It shows one bar at a time: the photo on top, the notes below. Tapping a note in either place selects it. If a bar is wider than the screen, a fade and an arrow show on which side it goes on. If a bar doesn't add up, times in which a voice has nothing are shown as grey rests, which can be deleted or filled.
 
 | Part | State |
 |---|---|

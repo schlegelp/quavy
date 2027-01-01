@@ -129,7 +129,7 @@ cv::Mat withoutDiagrams(const cv::Mat& image, const std::vector<System>& systems
     std::vector<double> units;
     for (const auto& system : systems)
         for (const auto& staff : system.staves)
-            // That of a grand staff would include the gap between the hands.
+            // Not staff.unit, because that of a grand staff includes the gap between the hands.
             for (const auto& p : staff.grid) units.push_back((p.y[4] - p.y[0]) / 4);
     if (units.empty()) return image;
     const double unit = median(units);
