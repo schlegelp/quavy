@@ -128,7 +128,9 @@ void removeTablature(Page& page) {
 cv::Mat withoutDiagrams(const cv::Mat& image, const std::vector<System>& systems) {
     std::vector<double> units;
     for (const auto& system : systems)
-        for (const auto& staff : system.staves) units.push_back(staff.unit);
+        for (const auto& staff : system.staves)
+            // That of a grand staff would include the gap between the hands.
+            for (const auto& p : staff.grid) units.push_back((p.y[4] - p.y[0]) / 4);
     if (units.empty()) return image;
     const double unit = median(units);
     cv::Mat ink, labels, stats, centres, result = image;
@@ -138,22 +140,26 @@ cv::Mat withoutDiagrams(const cv::Mat& image, const std::vector<System>& systems
         const cv::Rect box = boxOf(stats, i);
         if (box.width < 2 * unit || box.width > 8 * unit || box.height < 2 * unit || box.height > 9 * unit) continue;
         const double x = box.x + box.width / 2.0;
-        // Free of the staff above and the notes just below it.
-        double free = 0;
         const bool isOnStaff = std::any_of(systems.begin(), systems.end(), [&](const System& system) {
             return std::any_of(system.staves.begin(), system.staves.end(), [&](const Staff& staff) {
                 const StaffPoint* p = staff.at(x);
-                if (p && p->y.back() < box.y) free = std::max(free, p->y.back() + 1.6 * unit);
                 return p && box.y + box.height > p->y.front() - 0.3 * unit && box.y < p->y.back() + 0.3 * unit;
             });
         });
         if (isOnStaff || !isGrid(labels(box) == i, unit)) continue;
-        // With the signs for open strings above it.
-        const int margin = cvRound(0.3 * unit), top = std::min(box.y, std::max(cvRound(box.y - 1.2 * unit), cvRound(free)));
-        const cv::Rect whole = cv::Rect(box.x - margin, top, box.width + 2 * margin, box.y + box.height + margin - top) & cv::Rect(0, 0, image.cols, image.rows);
         // Most pages have none, and phones have little memory.
         if (result.data == image.data) result = image.clone();
-        result(whole).setTo(cv::mean(image(box), ink(box) == 0));
+        const int margin = cvRound(0.15 * unit);
+        const cv::Scalar paper = cv::mean(image(box), ink(box) == 0);
+        const auto paint = [&](const cv::Rect& drawn) { result((drawn - cv::Point(margin, margin) + cv::Size(2 * margin, 2 * margin)) & cv::Rect(0, 0, image.cols, image.rows)).setTo(paper); };
+        paint(box);
+        // The signs for open strings above it are smaller than notes.
+        for (int k = 1; k < count; k++) {
+            const cv::Rect sign = boxOf(stats, k);
+            const double middle = sign.x + sign.width / 2.0;
+            const bool isAbove = middle > box.x - 0.5 * unit && middle < box.br().x + 0.5 * unit && sign.y > box.y - 1.3 * unit && sign.br().y < box.y + 0.5 * unit;
+            if (isAbove && std::max(sign.width, sign.height) < 0.95 * unit) paint(sign);
+        }
     }
     return result;
 }
