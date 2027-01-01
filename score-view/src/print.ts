@@ -31,7 +31,7 @@ export async function layOut({ xml, mark, title, composer, instrument, settings 
     // Room for the brackets at the left.
     display.display.padding = [6, 2];
     display.notation.elements.set(alphaTab.NotationElement.EffectLyrics, settings.lyrics ?? true);
-    const { score } = loadFor(prepared, instrument, display, settings.staves, !!strummed);
+    const { score } = loadFor(prepared, instrument, display, settings.staves, strummed);
     // Without a melody, the bars would be so narrow that the diagrams cover each other.
     if (isChordsOnly) display.display.barsPerRow = 4;
     // The chords are the first part.

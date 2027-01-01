@@ -113,7 +113,7 @@ export function hasStrumming(xml: string): boolean {
 /** Whether a piece with chords to strum also has a melody. From a page with only words and chords, there is none. */
 export const hasMelody = (xml: string) => xml.slice(xml.lastIndexOf('<part ')).includes('<pitch>');
 
-/** The engine doesn't know for which instrument the chords are, but other apps and phones read it from the name of the part. */
+/** The engine doesn't know for which instrument the chords are and calls their part "Chords", see toMusicXml() in chord_sheet.cpp. Other apps and phones read it from this name. */
 export const nameStrums = (xml: string, instrument: StringInstrument) => xml.replace('<part-name>Chords</part-name>', `<part-name>${instrument === 'guitar' ? 'Guitar' : 'Ukulele'}</part-name>`);
 
 /** Guitar or ukulele, if the file says so. */

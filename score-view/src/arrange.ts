@@ -613,7 +613,7 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     const used = score.parts.flatMap((part, p) => (isPlayed(part) ? [p] : []));
     if (!used.length) {
         if (!printed || version !== 'strum') throw new Error('There are no notes to arrange.');
-        return arrangeWords(source, instrument, strumming ?? printed, strumming ? semitones : null, semitones, mark, strumming);
+        return arrangeWords(source, instrument, printed, semitones, mark, strumming);
     }
     const parts = used.map(p => score.bars[p]);
     const staves = parts.map(stavesIn);
@@ -639,7 +639,7 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     const music = { bars: bars.map(readNotes), wasForStrings };
 
     const keys: Key[] = (strummed ? keysToStrum(strummed, instrument, strumming ? semitones : null) : keysToPick(music, fifths, mode, target)).map(semitones => keyAfter(fifths, semitones, mode));
-    const chosenKey = keys.find(k => semitones !== null && (k.semitones - semitones) % 12 === 0) ?? keys.at(-1)!;
+    const chosenKey = pickKey(keys, semitones);
 
     const pitches = strummed ? moveAll(music, chosenKey.semitones) : choose(music, chosenKey.semitones, target).pitches;
     const part = score.parts[used[0]];
@@ -678,17 +678,24 @@ export function arrange(source: string, instrument: StringInstrument, version: V
     tidyCurves(parts[0], lines);
     const [list] = all(score.doc.documentElement, 'part-list');
     list?.replaceChildren(partEntry(list, part.getAttribute('id') ?? 'P1', instrument));
-    if (strummed) addStrumming(score.doc, instrument, { ...strummed, chords: strummed.chords.map(p => ({ ...p, chord: moveChord(p.chord, chosenKey.semitones) })) });
+    if (strummed) addMoved(score.doc, instrument, strummed, chosenKey.semitones);
     return { xml: writeScore(score.doc), keys, semitones: chosenKey.semitones, tempo, ...(strumming && strummed && { strumming }) };
 }
 
-/** For a piece with only chords and words. "kept" is the key that the user has settled on, and "wanted" the one to show. */
-function arrangeWords(source: string, instrument: StringInstrument, strummed: Strumming, kept: number | null, wanted: number | null, mark: string, strumming?: Strumming): Arrangement {
+/** The key that the user has chosen, or the easiest one. */
+const pickKey = (keys: Key[], semitones: number | null) => keys.find(k => semitones !== null && (k.semitones - semitones) % 12 === 0) ?? keys.at(-1)!;
+
+const addMoved = (doc: Document, instrument: StringInstrument, { pattern, chords }: Strumming, semitones: number) =>
+    addStrumming(doc, instrument, { pattern, chords: chords.map(p => ({ ...p, chord: moveChord(p.chord, semitones) })) });
+
+/** The same as arrange(), for a piece with only chords and words. */
+function arrangeWords(source: string, instrument: StringInstrument, printed: Strumming, semitones: number | null, mark: string, strumming?: Strumming): Arrangement {
     const { doc, bars } = parseScore(source);
+    const strummed = strumming ?? printed;
     const fifths = keyOfChords(strummed.chords);
-    const keys = keysToStrum(strummed, instrument, kept).map(semitones => keyAfter(fifths, semitones, null));
-    const chosen = keys.find(k => wanted !== null && (k.semitones - wanted) % 12 === 0) ?? keys.at(-1)!;
-    addStrumming(doc, instrument, { ...strummed, chords: strummed.chords.map(p => ({ ...p, chord: moveChord(p.chord, chosen.semitones) })) });
+    const keys = keysToStrum(strummed, instrument, strumming ? semitones : null).map(semitones => keyAfter(fifths, semitones, null));
+    const chosen = pickKey(keys, semitones);
+    addMoved(doc, instrument, strummed, chosen.semitones);
     return { xml: writeScore(doc), keys, semitones: chosen.semitones, tempo: suggestTempo(bars, mark), ...(strumming && { strumming }) };
 }
 

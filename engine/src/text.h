@@ -33,6 +33,15 @@ std::vector<std::pair<size_t, std::string>> wordsOf(const std::string& text, con
 /** Whether a byte belongs to a letter, also to one with an accent. */
 inline bool isLetter(unsigned char c) { return std::isalpha(c) || c >= 0x80; }
 
+/** How many bytes of a text belong to letters. */
+size_t lettersIn(const std::string& text);
+
+/** Only the letters, as small ones. */
+std::string lettersOf(const std::string& text);
+
+/** With all kinds of dashes as hyphens between spaces. It has as many bytes, so that the places of letters stay right. */
+std::string withPlainDashes(std::string text);
+
 /** Loads its two models when they are needed first, and keeps them. They are small. */
 class TextReader {
 public:

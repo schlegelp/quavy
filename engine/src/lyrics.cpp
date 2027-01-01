@@ -89,18 +89,10 @@ bool isLatin(const std::string& text) {
 /** Instructions for playing also stand below a staff. Some of them can be words of a song too. */
 enum class Meaning { Word, Either, Instruction };
 
-/** Only the letters, as small ones. */
-std::string plain(const std::string& text) {
-    std::string result;
-    for (char c : text)
-        if (isLetter(static_cast<unsigned char>(c))) result += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return result;
-}
-
 Meaning meaningOf(const std::string& text) {
     static const std::set<std::string> sure{"p", "pp", "ppp", "mp", "mf", "f", "ff", "fff", "fp", "sf", "sfz", "sfp", "fz", "rf", "rfz", "cresc", "decresc", "rit", "ritard", "rall", "accel", "tr", "ped", "legato", "leggiero", "espr", "stacc", "lh", "rh"};
     static const std::set<std::string> either{"dim", "ten", "dolce", "simile", "sim", "cantabile", "sonoro", "marcato", "instrumental", "tempo", "rubato", "poco", "sempre", "subito", "intro", "verse", "chorus", "bridge", "interlude", "outro", "coda"};
-    const std::string word = plain(text);
+    const std::string word = lettersOf(text);
     return sure.contains(word) ? Meaning::Instruction : either.contains(word) ? Meaning::Either : Meaning::Word;
 }
 
@@ -109,7 +101,7 @@ void removeLongInstructions(Line& line) {
     static const std::set<std::string> names{"crescendo", "decrescendo", "diminuendo", "ritardando", "ritenuto", "rallentando", "accelerando", "espressivo", "smorzando", "morendo", "calando", "sostenuto", "leggero", "staccato", "sforzando", "tocoda", "dsalcoda", "dcalcoda", "dsalfine", "dcalfine", "seeadditionallyrics"};
     for (auto first = line.begin(); first != line.end();) {
         std::string text;
-        const auto last = std::find_if(first, first + std::min<std::ptrdiff_t>(5, line.end() - first), [&](const Word& w) { return names.contains(text += plain(w.text)); });
+        const auto last = std::find_if(first, first + std::min<std::ptrdiff_t>(5, line.end() - first), [&](const Word& w) { return names.contains(text += lettersOf(w.text)); });
         first = names.contains(text) ? line.erase(first, last + 1) : first + 1;
     }
 }
@@ -117,17 +109,14 @@ void removeLongInstructions(Line& line) {
 /** Whether this is the small print at the foot of a page. */
 bool isSmallPrint(const Line& line) {
     static const std::set<std::string> signs{"copyright", "copyrighted", "reserved", "publishing", "publishers", "publications", "edition", "verlag"};
-    return std::any_of(line.begin(), line.end(), [](const Word& w) { return signs.contains(plain(w.text)); });
+    return std::any_of(line.begin(), line.end(), [](const Word& w) { return signs.contains(lettersOf(w.text)); });
 }
 
 /** Cuts a line of text into syllables. Everything that is no word is left out. "start" is the column of the strip where the picture begins. */
 void addWords(Line& to, const FoundText& found, double scale, int start) {
     const auto& c = found.corners;
     const double left = start + c[0].x / scale, width = (c[1].x - c[0].x) / scale, middle = (c[0].y + c[3].y) / 2 / scale, slope = (c[1].y - c[0].y) / std::max(1.f, c[1].x - c[0].x);
-    std::string text = found.text;
-    // As many bytes, so that the places stay right.
-    for (const char* dash : {"–", "—", "−"})
-        for (size_t at; (at = text.find(dash)) != std::string::npos;) text.replace(at, 3, " - ");
+    const std::string text = withPlainDashes(found.text);
     for (const auto& [at, whole] : wordsOf(text, " -_")) {
         // The number of a verse.
         const size_t first = std::min(whole.find_first_not_of("0123456789.,"), whole.size()), end = at + whole.size();
@@ -221,7 +210,7 @@ void keepLyrics(std::vector<Line>& lines, const Row& row) {
             // The end of a word, as in "Spi-rit".
             const bool isEnd = i > 0 && line[i - 1].goesOn && meanings[i - 1] == Meaning::Word;
             meanings.push_back(isEnd ? Meaning::Word : meaningOf(line[i].text));
-            const size_t letters = plain(line[i].text).size();
+            const size_t letters = lettersOf(line[i].text).size();
             all += letters;
             if (meanings[i] != Meaning::Word) instructed += letters;
         }
@@ -229,7 +218,7 @@ void keepLyrics(std::vector<Line>& lines, const Row& row) {
         for (size_t i = line.size(); i-- > 0;)
             if (meanings[i] >= least) line.erase(line.begin() + static_cast<std::ptrdiff_t>(i));
         // Notes can look like this.
-        if (line.size() == 1 && plain(line.front().text) == "ho") line.clear();
+        if (line.size() == 1 && lettersOf(line.front().text) == "ho") line.clear();
         const auto chords = std::count_if(line.begin(), line.end(), [](const Word& w) { return parseChordName(w.text).has_value(); });
         // Stains and noteheads look like single letters.
         size_t letters = 0;

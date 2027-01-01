@@ -23,17 +23,6 @@ double middleAt(const FoundText& f, double x) {
 }
 double middleOf(const FoundText& f) { return middleAt(f, (leftOf(f) + rightOf(f)) / 2); }
 
-size_t lettersIn(const std::string& text) {
-    return static_cast<size_t>(std::count_if(text.begin(), text.end(), [](char c) { return isLetter(static_cast<unsigned char>(c)); }));
-}
-
-std::string plain(const std::string& text) {
-    std::string result;
-    for (char c : text)
-        if (isLetter(static_cast<unsigned char>(c))) result += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return result;
-}
-
 // ------------------------------------------------------------- Kinds of text
 
 /** How many letters of a text name a section, such as "[Verse 2]" or "Intro:". 0 if it begins with something else. */
@@ -43,7 +32,7 @@ size_t labelAt(const std::string& text) {
     if (end == std::string::npos) return 0;
     const size_t start = end;
     while (end < text.size() && (isLetter(static_cast<unsigned char>(text[end])) || text[end] == '-')) end++;
-    if (!names.contains(plain(text.substr(start, end - start)))) return 0;
+    if (!names.contains(lettersOf(text.substr(start, end - start)))) return 0;
     while (end < text.size() && std::string(" 0123456789.:])").find(text[end]) != std::string::npos) end++;
     return end;
 }
@@ -83,7 +72,7 @@ std::vector<NamedPlace> chordsIn(const FoundText& found, size_t from = 0) {
     // A bar line may have been read as part of the name.
     for (char& c : text)
         if (c == '|' || c == '[' || c == ']' || c == '_' || c == ';') c = ' ';
-    // In this print, a lone small "c" is a large one.
+    // A large C alone is easily taken for a small one.
     if (text == "c") text = "C";
     size_t strange = 0, others = 0;
     for (const auto& [at, word] : wordsOf(text)) {
@@ -100,7 +89,7 @@ std::vector<NamedPlace> chordsIn(const FoundText& found, size_t from = 0) {
 }
 
 bool isSmallPrint(const FoundText& f) {
-    const std::string text = plain(f.text);
+    const std::string text = lettersOf(f.text);
     return f.text.find("©") != std::string::npos || text.find("copyright") != std::string::npos || text.find("rightsreserved") != std::string::npos;
 }
 
@@ -136,6 +125,8 @@ Text readText(TextReader& reader, const cv::Mat& image) {
     std::vector<Corners> known;
     // At each size, the model misses a few single letters that it finds at another one.
     for (const double scale : {0.75, 1.0, 0.6}) {
+        // Most pages without staves are covers.
+        if (scale == 0.6 && result.chords.empty()) break;
         const size_t before = known.size();
         cv::Mat scaled;
         cv::resize(image, scaled, {}, scale, scale, cv::INTER_AREA);
@@ -163,9 +154,9 @@ Text readText(TextReader& reader, const cv::Mat& image) {
             auto chords = found.confidence < 0.5 ? std::vector<NamedPlace>{} : chordsIn(found, labelAt(found.text));
             const double height = heightOf(found);
             for (auto& c : chords) {
-                const auto known = std::find_if(result.chords.begin(), result.chords.end(), [&](const NamedPlace& o) { return std::abs(o.x - c.x) < (o.name.root == c.name.root ? 1.4 : 0.9) * height && std::abs(o.y - c.y) < 0.6 * height; });
-                if (known == result.chords.end()) result.chords.push_back(std::move(c));
-                else if (c.confidence > known->confidence) *known = std::move(c);
+                const auto same = std::find_if(result.chords.begin(), result.chords.end(), [&](const NamedPlace& o) { return std::abs(o.x - c.x) < (o.name.root == c.name.root ? 1.4 : 0.9) * height && std::abs(o.y - c.y) < 0.6 * height; });
+                if (same == result.chords.end()) result.chords.push_back(std::move(c));
+                else if (c.confidence > same->confidence) *same = std::move(c);
             }
             if ((chords.empty() || labelAt(found.text)) && found.confidence > 0.75 && lettersIn(found.text) > 0) addText(result.lines, std::move(found));
         });
@@ -287,15 +278,12 @@ bool areStringSigns(const FoundText& f, double height) {
 
 /** Cuts a line of text into words and syllables. */
 void addWords(std::vector<SheetItem>& to, const FoundText& found, int verse, const std::vector<cv::Point2d>& barLines) {
-    std::string text = found.text;
+    std::string text = withPlainDashes(found.text);
     // The lower end of a bar line looks like one.
     for (size_t i = 0; i < text.size(); i++) {
         const double x = leftOf(found) + (rightOf(found) - leftOf(found)) * found.places[i], height = heightOf(found);
         if (text[i] == '\'' && std::any_of(barLines.begin(), barLines.end(), [&](const cv::Point2d& p) { return std::abs(p.x - x) < 0.3 * height && p.y < middleAt(found, x) && p.y > middleAt(found, x) - 1.6 * height; })) text[i] = ' ';
     }
-    // As many bytes, so that the places stay right.
-    for (const char* dash : {"–", "—", "−"})
-        for (size_t at; (at = text.find(dash)) != std::string::npos;) text.replace(at, 3, " - ");
     for (char& c : text)
         if (c == '|') c = ' ';
     for (const auto& [at, whole] : wordsOf(text, " -_")) {
@@ -305,7 +293,7 @@ void addWords(std::vector<SheetItem>& to, const FoundText& found, int verse, con
         if (!lettersIn(word)) continue;
         const double x = leftOf(found) + (rightOf(found) - leftOf(found)) * found.places[at + first];
         const size_t next = text.find_first_not_of(' ', at + whole.size());
-        to.push_back({.kind = SheetItem::Word, .x = x, .place = {x, middleAt(found, x)}, .text = word, .goesOn = next != std::string::npos && text[next] == '-', .verse = verse});
+        to.push_back({.kind = SheetItem::Word, .x = x, .text = word, .goesOn = next != std::string::npos && text[next] == '-', .verse = verse});
     }
 }
 
@@ -352,7 +340,7 @@ std::optional<ChordSheet> readChordSheet(TextReader& reader, const cv::Mat& imag
     std::vector<FoundText> words;
     for (const auto& f : text.lines) {
         // The number of a fret beside a diagram, and the signs above it.
-        if (flatText(f) > foot || plain(f.text) == "fr" || areStringSigns(f, height)) continue;
+        if (flatText(f) > foot || lettersOf(f.text) == "fr" || areStringSigns(f, height)) continue;
         const size_t length = labelAt(f.text);
         if (length && (length == f.text.size() || !chordsIn(f, length).empty())) {
             const size_t first = f.text.find_first_not_of(" [("), last = f.text.find_last_not_of(" :.])", length - 1);
@@ -404,19 +392,18 @@ std::optional<ChordSheet> readChordSheet(TextReader& reader, const cv::Mat& imag
         size_t letters = 0;
         for (const auto& f : line.items) letters += lettersIn(f.text);
         if (letters < 4) continue;
-        const auto at = std::upper_bound(places.begin(), places.begin() + static_cast<std::ptrdiff_t>(rows.size()), line.y()) - places.begin();
+        const auto at = std::upper_bound(places.begin(), places.end(), line.y()) - places.begin();
         SheetRow extra;
         for (const auto& f : line.items) addWords(extra.items, f, 1, drawn.barLines);
         sheet.rows.insert(sheet.rows.begin() + at, std::move(extra));
         places.insert(places.begin() + at, line.y());
-        rows.insert(rows.begin() + at, Level<NamedPlace>{{}, {line.y()}});
     }
     for (const auto& p : drawn.barLines) {
         const double y = tilt.flat(p.x, p.y);
         const auto closest = std::min_element(places.begin(), places.end(), [&](double a, double b) { return std::abs(a - y) < std::abs(b - y); });
         auto& row = sheet.rows[static_cast<size_t>(closest - places.begin())];
         const bool hasChords = std::any_of(row.items.begin(), row.items.end(), [](const SheetItem& i) { return i.kind == SheetItem::Chord; });
-        if (hasChords && std::abs(*closest - y) < 0.55 * height) row.items.push_back({.kind = SheetItem::BarLine, .x = p.x, .place = p});
+        if (hasChords && std::abs(*closest - y) < 0.55 * height) row.items.push_back({.kind = SheetItem::BarLine, .x = p.x});
     }
     for (const auto& [y, label] : labels) {
         for (size_t i = 0; i < places.size(); i++) {
@@ -462,7 +449,6 @@ struct SheetBar {
     /** Whether its end is marked, so that nothing more belongs to it. */
     bool isClosed = false;
 
-    bool isEmpty() const { return chords.empty() && words.empty(); }
     void add(const std::vector<std::pair<double, const SheetItem*>>& timed, int from);
 };
 
@@ -480,10 +466,6 @@ void SheetBar::add(const std::vector<std::pair<double, const SheetItem*>>& timed
         const auto& all = verses[v];
         const int start = std::max(from, line.empty() ? 0 : line.back().time + 1), room = full - start, count = static_cast<int>(all.size());
         if (!count) continue;
-        if (room <= 0) {
-            for (const auto& [_, w] : all) line.back().text += (line.back().goesOn ? "-" : " ") + w->text, line.back().goesOn = w->goesOn;
-            continue;
-        }
         const int step = 2 * count <= room && start % 2 == 0 ? 2 : 1;
         int last = start - step;
         for (int i = 0; i < count; i++) {
@@ -491,6 +473,7 @@ void SheetBar::add(const std::vector<std::pair<double, const SheetItem*>>& timed
             // The others need room too.
             const int latest = full - step * (count - i), wanted = step * static_cast<int>(std::lround(time / step));
             const int at = std::max(last + step, std::min(latest, wanted));
+            // Without room, they join the last one.
             if (at >= full) line.back().text += (line.back().goesOn ? "-" : " ") + word->text, line.back().goesOn = word->goesOn;
             else line.push_back({last = at, word->text, word->goesOn});
         }
@@ -606,8 +589,6 @@ std::vector<int> lengthsFor(int from, int to) {
     return result;
 }
 
-const char* typeOf(int length) { return length == 16 ? "whole" : length == 8 ? "half" : length == 4 ? "quarter" : length == 2 ? "eighth" : "16th"; }
-
 void writeStart(xml::Writer& out) {
     out.element("attributes", {}, [&] {
         out.value("divisions", full / 4);
@@ -649,7 +630,7 @@ void writeChords(xml::Writer& out, const SheetBar& bar, std::optional<SheetBar::
                 });
                 out.value("duration", length);
                 out.value("voice", 1);
-                out.value("type", typeOf(length));
+                out.value("type", xml::nameOf(full / length));
                 xml::writePlace(out, cv::Point(cvRound(c.place.x), cvRound(c.place.y)), c.page);
             });
         }
@@ -670,7 +651,7 @@ void writeWords(xml::Writer& out, const SheetBar& bar, std::vector<bool>& isOpen
                 out.empty("rest");
                 out.value("duration", length);
                 out.value("voice", 1);
-                out.value("type", typeOf(length));
+                out.value("type", xml::nameOf(full / length));
                 for (size_t v = 0; isFirst && v < bar.words.size(); v++) {
                     const auto word = std::find_if(bar.words[v].begin(), bar.words[v].end(), [&](const TimedWord& w) { return w.time == *at; });
                     if (word == bar.words[v].end()) continue;

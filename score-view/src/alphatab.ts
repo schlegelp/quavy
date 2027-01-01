@@ -59,6 +59,7 @@ function hideNameRests(score: alphaTab.model.Score, named: { part: number; bar: 
     }
 }
 
+/** It still takes its room, and what is above or below it stays. */
 export function hideRest(beat: alphaTab.model.Beat) {
     const { BeatStyle, BeatSubElement, Color } = alphaTab.model;
     beat.style = new BeatStyle();

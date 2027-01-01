@@ -16,8 +16,9 @@ namespace quavy {
 /** What stands in a line of chords or in the words below it. */
 struct SheetItem {
     enum Kind { BarLine, Chord, Word } kind = Word;
-    /** Where it begins, and the place on the page. */
+    /** The column where it begins, in the picture that was read. */
     double x = 0;
+    /** Of a chord: first in the same picture, and on the photo once the page has been read. */
     cv::Point2d place;
     ChordName name{};
     /** For words. */

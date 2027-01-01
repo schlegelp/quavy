@@ -69,11 +69,13 @@ export default function PrintScreen() {
 
     if (problem) return <Text style={texts.empty}>{`Could not print. ${problem}`}</Text>;
     if (!piece || xml === null) return null;
+    const isStrummed = hasStrumming(xml);
     // Of a piece with only chords and words, everything is printed.
-    if (hasStrings(piece.instrument) && !isChosen && !(hasStrumming(xml) && !hasMelody(xml))) {
+    const hasChoice = hasStrings(piece.instrument) && (!isStrummed || hasMelody(xml));
+    if (hasChoice && !isChosen) {
         return (
             <View style={{ padding: 16, gap: 24 }}>
-                {hasStrumming(xml) ? (
+                {isStrummed ? (
                     <ChoiceField label="What to print" options={parts} chosen={settings.melody ?? true} onChoose={melody => setSettings({ ...settings, melody })} />
                 ) : (
                     <ChoiceField label="What to print" options={staves} chosen={settings.staves ?? 'both'} onChoose={staves => setSettings({ ...settings, staves })} />

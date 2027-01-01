@@ -9,7 +9,7 @@ export interface Word {
     goesOn: boolean;
 }
 
-const verseOf = (lyric: Element) => Number(lyric.getAttribute('number')) || 1;
+export const verseOf = (lyric: Element) => Number(lyric.getAttribute('number')) || 1;
 const goesOn = (lyric: Element) => ['begin', 'middle'].includes(textOf(lyric, 'syllabic'));
 
 /** The words below a note, by verse. A line that only shows how long a word is held has no text. */

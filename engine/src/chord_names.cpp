@@ -78,10 +78,6 @@ std::optional<ChordName::Tone> takeTone(std::string& text) {
 double middleOf(const Corners& c) { return (c[0].y + c[2].y) / 2; }
 double heightOf(const Corners& c) { return c[3].y - c[0].y; }
 
-int lettersIn(const std::string& text) {
-    return static_cast<int>(std::count_if(text.begin(), text.end(), isLetter));
-}
-
 struct Word {
     ChordName name;
     double x;

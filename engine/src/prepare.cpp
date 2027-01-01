@@ -245,15 +245,8 @@ cv::Mat scaleToModelWidth(const cv::Mat& image) {
 
 namespace {
 
-struct LongLines {
-    /** How many points of the picture are on them. */
-    int points = 0;
-    /** How many separate lines there are. Short pieces don't count. */
-    int lines = 0;
-};
-
-/** Finds long thin dark lines that go down. They may be bent or tilted a little. */
-LongLines findLongLines(const cv::Mat& grey) {
+/** The points on long thin dark lines that go down. The lines may be bent or tilted a little. */
+cv::Mat findLongLines(const cv::Mat& grey) {
     constexpr int smooth = 16, widest = 11, faintest = 8, shortest = 100;
     cv::Mat flat, thin;
     // Makes faint lines stand out from the grain of the photo.
@@ -276,12 +269,16 @@ LongLines findLongLines(const cv::Mat& grey) {
     };
     for (int y = 0; y < height; y++) follow(above, y, y - 1);
     for (int y = height - 1; y >= 0; y--) follow(below, y, y + 1);
-    const cv::Mat found = above + below > shortest;
+    return above + below > shortest;
+}
+
+/** How many separate lines there are. Short pieces don't count. */
+int countLines(const cv::Mat& points) {
     cv::Mat labels, stats, centres;
-    LongLines result{cv::countNonZero(found)};
-    const int count = cv::connectedComponentsWithStats(found, labels, stats, centres);
-    for (int i = 1; i < count; i++) result.lines += stats.at<int>(i, cv::CC_STAT_HEIGHT) > 60;
-    return result;
+    const int count = cv::connectedComponentsWithStats(points, labels, stats, centres);
+    int lines = 0;
+    for (int i = 1; i < count; i++) lines += stats.at<int>(i, cv::CC_STAT_HEIGHT) > 60;
+    return lines;
 }
 
 }  // namespace
@@ -299,13 +296,14 @@ bool isSideways(const cv::Mat& photo) {
     cv::cvtColor(cropToPaper(shrink(photo), origin), grey, cv::COLOR_BGR2GRAY);
     grey = shrink(grey);
     cv::transpose(grey, turned);
-    const LongLines down = findLongLines(grey), across = findLongLines(turned);
+    const cv::Mat down = findLongLines(grey);
+    const int points = cv::countNonZero(down), across = cv::countNonZero(findLongLines(turned));
     // Staff lines are by far the most common long thin lines on a page of music.
     // Covers have about as many in both directions, and should stay as they are.
     // If there are hardly any, a fold in the paper would decide. On a page with only words and
     // chords, the fold of the book can be the only line, but a long one.
     constexpr int fewestPoints = 500, fewestLines = 3;
-    return down.points >= fewestPoints && down.lines >= fewestLines && down.points > 2 * across.points;
+    return points >= fewestPoints && points > 2 * across && countLines(down) >= fewestLines;
 }
 
 cv::Mat removeFaintMarks(const cv::Mat& photo) {

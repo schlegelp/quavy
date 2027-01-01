@@ -154,6 +154,23 @@ std::vector<std::pair<size_t, std::string>> wordsOf(const std::string& text, con
     return result;
 }
 
+size_t lettersIn(const std::string& text) {
+    return static_cast<size_t>(std::count_if(text.begin(), text.end(), [](char c) { return isLetter(static_cast<unsigned char>(c)); }));
+}
+
+std::string lettersOf(const std::string& text) {
+    std::string result;
+    for (char c : text)
+        if (isLetter(static_cast<unsigned char>(c))) result += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return result;
+}
+
+std::string withPlainDashes(std::string text) {
+    for (const char* dash : {"–", "—", "−"})
+        for (size_t at; (at = text.find(dash)) != std::string::npos;) text.replace(at, 3, " - ");
+    return text;
+}
+
 void TextReader::read(const std::vector<cv::Mat>& images, const std::function<bool(size_t, const Corners&)>& isWanted, const std::function<void(size_t, FoundText)>& onFound) {
     if (!finder) finder.emplace(load("text_finder"));
     std::vector<std::vector<Corners>> lines;

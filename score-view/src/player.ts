@@ -544,16 +544,16 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         stopFollowing();
         api.stop();
         const strummed = hasStrings(instrument) ? openStrummed(what.score.xml, instrument) : null;
-        state.strumming = strummed && strummed.strumming;
+        state.strumming = strummed?.strumming ?? null;
         const withRepeats = playSettings.repeats ?? playsRepeats;
         const { xml, order, numbers, hasRepeats, tempo: suggested } = unfold(strummed?.xml ?? what.score.xml, mark, withRepeats);
         Object.assign(state, { order, numbers });
         showRepeats(withRepeats ? 'play' : 'skip');
         $('repeats-option').hidden = !hasRepeats;
-        const { score, xml: prepared } = loadFor(xml, instrument, settings, playSettings.staves, !!state.strumming);
+        const { score, xml: prepared } = loadFor(xml, instrument, settings, playSettings.staves, strummed);
         // Strummed on steel, the chords stand out from the piano. A ukulele always has nylon strings.
-        const strings = instrument === 'ukulele' ? 'nylon' : (playSettings.strings ?? (state.strumming ? 'steel' : 'nylon'));
-        if (hasStrings(instrument)) setStringSound(score, strings, !!state.strumming);
+        const strings = instrument === 'ukulele' ? 'nylon' : (playSettings.strings ?? (strummed ? 'steel' : 'nylon'));
+        if (hasStrings(instrument)) setStringSound(score, strings, !!strummed);
         showStrings(strings);
         $('strings-option').hidden = instrument !== 'guitar';
         // A page with only words and chords doesn't tell it.
@@ -561,13 +561,13 @@ function show(what: typeof opened, place?: { tick: number } | { bar: number }) {
         const { timeSignatureNumerator, timeSignatureDenominator } = score.masterBars[0];
         showTime(`${timeSignatureNumerator}/${timeSignatureDenominator}` as TimeChoice);
         $('melody-option').hidden = !strummed?.hasMelody;
-        document.body.classList.toggle('strummed', !!state.strumming);
-        $('change-chords').hidden = !state.strumming;
+        document.body.classList.toggle('strummed', !!strummed);
+        $('change-chords').hidden = !strummed;
         // The preview has more room for it, and the user does not know it yet.
         $('change-chords').querySelector('span')!.textContent = what.asked ? 'Change chords and strumming' : 'Chords';
         // Also when it is shown for piano, because the next change of a chord would write all strums again.
         $('correct').hidden = hasStrumming(what.score.xml);
-        $('staves-option').hidden = !hasStrings(instrument) || !!state.strumming;
+        $('staves-option').hidden = !hasStrings(instrument) || !!strummed;
         showStaves(playSettings.staves ?? 'both');
         $('lyrics-option').hidden = !prepared.includes('<lyric');
         applyLyrics(playSettings.lyrics ?? true);

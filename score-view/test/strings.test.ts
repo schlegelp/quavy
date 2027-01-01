@@ -171,7 +171,7 @@ describe('sounds', () => {
     it('changes the strings, but not the piano of the melody next to them', () => {
         const strummed = load('strum');
         setInstrument(strummed, 'guitar');
-        setStrumming(strummed);
+        setStrumming(strummed, true);
         setStringSound(strummed, 'steel', true);
         expect(programsOf(strummed)).toEqual([[25, 25], [0, 0]]);
         const picked = load('simple');

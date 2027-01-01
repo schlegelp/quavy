@@ -51,6 +51,20 @@ private:
     }
 };
 
+/** The name of a note by its part of a whole one: 4 for a quarter. */
+inline const char* nameOf(int kind) {
+    switch (kind) {
+        case 1: return "whole";
+        case 2: return "half";
+        case 4: return "quarter";
+        case 8: return "eighth";
+        case 16: return "16th";
+        case 32: return "32nd";
+        case 64: return "64th";
+        default: return "128th";
+    }
+}
+
 /** Lets the app find a note on the photo. Pages count from 0. */
 inline void writePlace(Writer& out, const cv::Point& place, int page) {
     out.text += "<!-- imgpos: " + std::to_string(place.x) + ", " + std::to_string(place.y) + (page ? " page: " + std::to_string(page + 1) : "") + " -->";

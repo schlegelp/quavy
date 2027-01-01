@@ -177,20 +177,14 @@ std::shared_ptr<const PageReading> Engine::readPage(const Page& page, const Prog
             result->isComplete = false;
         }
     }
-    // For each staff in the order on the page, because the systems may be divided below.
-    std::vector<std::vector<PrintedChord>> above;
-    for (size_t s = 0; s < names.size(); s++) {
-        above.push_back(std::move(names[s]));
-        above.resize(above.size() + systems[s].staves.size() - 1);
-    }
-
     Model encoder = models->load("reading_encoder"), decoder = models->load("reading_decoder"), numbers = models->load("numbers");
     size_t staves = 0;
     result->parts = readParts(systems, [&](const Staff& staff, const std::vector<System>& all, size_t row) {
         result->rows = static_cast<int>(row) + 1;
         const size_t n = staves++;
-        if (n < above.size()) {
-            for (auto& chord : above[n]) {
+        // They stand above the top staff.
+        if (row < names.size() && &staff == &all[row].staves.front()) {
+            for (auto& chord : names[row]) {
                 chord.x = page.photoX(chord.x);
                 chord.left = page.photoX(chord.left);
                 chord.right = page.photoX(chord.right);

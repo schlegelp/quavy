@@ -2,7 +2,8 @@
 import { barLength, beamAgain, closestLength, type Event, insert, isRest, midiOfLine, put, QUARTER, readBar, setLength, setPitch, silence, steps, unitsOf, writeBar } from './bar';
 import { beatOf, chordAt, kinds, moveChord, printedChords, spell, tidy } from './chords';
 import { type Chord, type Kind, type Pattern, type Placed, type StringInstrument, STRUMMING, type Strumming } from './messages';
-import { hasStrumming } from './musicxml';
+import { verseOf } from './lyrics';
+import { hasMelody, hasStrumming } from './musicxml';
 import { isStrummed, parseScore, type Score, strummingField, writeScore } from './score';
 import { beamBeatIn, fifthsIn, readTime, type State, statesIn, trebleClef } from './signs';
 import { instruments, partEntry, setProgram } from './strings';
@@ -293,7 +294,7 @@ export function openStrummed(source: string, instrument: StringInstrument): Open
     if (!strumming) return null;
     const [entry] = all(score.doc.documentElement, 'score-part');
     const isReady = textOf(entry, 'part-name') === instruments[instrument].name && all(score.parts[0], 'frame').length > 0;
-    const opened = { strumming, hasMelody: all(score.parts[1], 'pitch').length > 0 };
+    const opened = { strumming, hasMelody: hasMelody(source) };
     if (isReady) return { ...opened, xml: source };
     addStrumming(score.doc, instrument, strumming);
     return { ...opened, xml: writeScore(score.doc) };
@@ -309,10 +310,10 @@ export function changeTime(source: string, instrument: StringInstrument, time: T
     const [, words] = score.bars;
     const length = (QUARTER * 4 * time.beats) / time.beatType;
     const unit = QUARTER / 4;
-    const before = words.map(measure => barLength(readBar(measure)));
+    const bars = words.map(readBar);
+    const before = bars.map(barLength);
     for (const [i, measure] of words.entries()) {
-        const bar = readBar(measure);
-        const sung = bar.voices.flatMap(v => v.events).filter(e => e.notes.some(n => child(n, 'lyric')));
+        const sung = bars[i].voices.flatMap(v => v.events).filter(e => e.notes.some(n => child(n, 'lyric')));
         const placed: { at: number; lyrics: Element[] }[] = [];
         for (const [k, { start, notes }] of sung.entries()) {
             const next = placed.length ? placed.at(-1)!.at + unit : 0;
@@ -323,7 +324,7 @@ export function changeTime(source: string, instrument: StringInstrument, time: T
             if (at < length) placed.push({ at, lyrics });
             // In a very full bar, the last ones share a place.
             else for (const lyric of lyrics) {
-                const last = placed.at(-1)!.lyrics.find(l => l.getAttribute('number') === lyric.getAttribute('number'));
+                const last = placed.at(-1)!.lyrics.find(l => verseOf(l) === verseOf(lyric));
                 if (last) child(last, 'text')!.append(` ${textOf(lyric, 'text')}`);
             }
         }
@@ -333,7 +334,7 @@ export function changeTime(source: string, instrument: StringInstrument, time: T
             for (const lyric of lyrics) insert(rests[0].notes[0], lyric);
             return rests;
         });
-        writeBar(measure, { voices: [{ name: '1', events }], extras: bar.extras });
+        writeBar(measure, { voices: [{ name: '1', events }], extras: bars[i].extras });
     }
     for (const el of all(words[0], 'time')) {
         child(el, 'beats')!.textContent = String(time.beats);

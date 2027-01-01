@@ -12,19 +12,6 @@ namespace quavy {
 namespace xml {
 namespace {
 
-const char* nameOf(int kind) {
-    switch (kind) {
-        case 1: return "whole";
-        case 2: return "half";
-        case 4: return "quarter";
-        case 8: return "eighth";
-        case 16: return "16th";
-        case 32: return "32nd";
-        case 64: return "64th";
-        default: return "128th";
-    }
-}
-
 const char* accidentalName(int alter) {
     switch (alter) {
         case 1: return "sharp";
