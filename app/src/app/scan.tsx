@@ -203,7 +203,7 @@ export default function Scan() {
                 onContentSizeChange={showNewPage}
                 contentContainerStyle={[styles.form, padding, photos.length > 0 && styles.aboveControls]}
             >
-                {!photos.length && <InstrumentField isLarge value={instrument} disabled={!!busy} onChange={setInstrument} />}
+                {!photos.length && <InstrumentField isLarge value={instrument} disabled={isSaving} onChange={setInstrument} />}
                 <Text style={texts.hint}>
                     {photos.length
                         ? 'Turn pages that are not upright. All pages together become one piece, in this order.'

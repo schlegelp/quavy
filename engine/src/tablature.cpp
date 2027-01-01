@@ -56,21 +56,30 @@ bool isUneven(const Staff& staff) {
     return 2 * uneven > staff.grid.size();
 }
 
-/** A chord diagram has many closed cells, which fill much of it. Those of a ukulele are at least 3 by 4. Whole notes on ledger lines have small ones. "shape" is not 0 where something is drawn. */
-bool isGrid(const cv::Mat& shape, double unit) {
+struct Cells {
+    int count = 0;
+    /** How much of the box they fill, from 0 to 1. */
+    double share = 0;
+};
+
+/** The closed cells in a drawing. "shape" is not 0 where something is drawn. */
+Cells cellsOf(const cv::Mat& shape, double unit) {
     cv::Mat cells, stats, centres;
     const int count = cv::connectedComponentsWithStats(shape == 0, cells, stats, centres, 4);
-    int closed = 0, filled = 0;
+    Cells result;
     for (int i = 1; i < count; i++) {
         const cv::Rect cell = boxOf(stats, i);
-        const bool isOpen = cell.x == 0 || cell.y == 0 || cell.br().x == shape.cols || cell.br().y == shape.rows;
         const int area = stats.at<int>(i, cv::CC_STAT_AREA);
+        const bool isOpen = cell.x == 0 || cell.y == 0 || cell.br().x == shape.cols || cell.br().y == shape.rows;
         if (isOpen || area < 0.05 * unit * unit) continue;
-        closed++;
-        filled += area;
+        result.count++;
+        result.share += area / static_cast<double>(shape.total());
     }
-    return closed >= 6 && filled > 0.2 * static_cast<double>(shape.total());
+    return result;
 }
+
+/** A chord diagram has many closed cells, which fill much of it. Those of a ukulele are at least 3 by 4. Whole notes on ledger lines have small ones. */
+bool isGrid(const Cells& cells) { return cells.count >= 6 && cells.share > 0.2; }
 
 }  // namespace
 
@@ -150,7 +159,7 @@ cv::Mat withoutDiagrams(const cv::Mat& image, const std::vector<System>& systems
     for (int i = 1; i < count; i++) {
         const cv::Rect box = boxOf(stats, i);
         if (box.width < 2 * unit || box.width > 8 * unit || box.height < 2 * unit || box.height > 9 * unit) continue;
-        if (isOnStaff(box, 0.3) || !isGrid(labels(box) == i, unit)) continue;
+        if (isOnStaff(box, 0.3) || !isGrid(cellsOf(labels(box) == i, unit))) continue;
         // Most pages have none, and phones have little memory.
         if (result.data == image.data) result = image.clone();
         const cv::Scalar paper = cv::mean(image(box), ink(box) == 0);
@@ -164,9 +173,11 @@ cv::Mat withoutDiagrams(const cv::Mat& image, const std::vector<System>& systems
         for (int k = 1; k < count; k++) {
             const cv::Rect sign = boxOf(stats, k);
             const double middle = sign.x + sign.width / 2.0;
-            const bool isAbove = middle > box.x - 0.5 * unit && middle < box.br().x + 0.5 * unit && sign.y > box.y - 1.3 * unit && sign.br().y < box.y + 0.5 * unit;
+            const bool isAbove = middle > box.x - 0.5 * unit && middle < box.br().x + 0.5 * unit && sign.y > box.y - largest - 0.5 * unit && sign.br().y < box.y + 0.5 * unit;
             // A dot of the staff above looks the same.
-            if (isAbove && std::max(sign.width, sign.height) < largest && !isOnStaff(sign, 1.6)) paint(sign);
+            if (!isAbove || sign.height >= largest || sign.width > box.width || isOnStaff(sign, 1.6)) continue;
+            // In a blurred photo, circles next to each other can touch.
+            if (sign.width < largest || cellsOf(labels(sign) == k, unit).count > 1) paint(sign);
         }
     }
     return result;
