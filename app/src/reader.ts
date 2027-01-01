@@ -45,7 +45,9 @@ export function useShareRead(id: string): number | null {
 
 /** Never goes back: the engine starts from 0, but passes the pages that it knows in no time. */
 function advance(share: number) {
-    if (current && !current.isStopped) show({ ...current, share: Math.max(current.share, share) });
+    // The engine may have missed it, if it was only just beginning.
+    if (current?.isStopped) engine?.stop();
+    else if (current) show({ ...current, share: Math.max(current.share, share) });
 }
 
 engine?.addListener('progress', ({ share }) => advance(share));
@@ -295,6 +297,8 @@ async function lookForMark({ id, title, instrument, scan }: Piece): Promise<bool
 
 /** Never fails, so that the next piece gets its turn. */
 async function read(piece: Piece) {
+    // The reading before may have been stopped, and this one was not.
+    if (current?.isStopped) show(null);
     const { id, title } = piece;
     const tries = piece.unread!.tries + 1;
     const strings = hasStrings(piece.instrument);

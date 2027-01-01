@@ -56,17 +56,20 @@ bool isUneven(const Staff& staff) {
     return 2 * uneven > staff.grid.size();
 }
 
-/** A chord diagram has many closed cells. Those of a ukulele are at least 3 by 4. "shape" is not 0 where something is drawn. */
+/** A chord diagram has many closed cells, which fill much of it. Those of a ukulele are at least 3 by 4. Whole notes on ledger lines have small ones. "shape" is not 0 where something is drawn. */
 bool isGrid(const cv::Mat& shape, double unit) {
     cv::Mat cells, stats, centres;
     const int count = cv::connectedComponentsWithStats(shape == 0, cells, stats, centres, 4);
-    int closed = 0;
+    int closed = 0, filled = 0;
     for (int i = 1; i < count; i++) {
         const cv::Rect cell = boxOf(stats, i);
         const bool isOpen = cell.x == 0 || cell.y == 0 || cell.br().x == shape.cols || cell.br().y == shape.rows;
-        closed += !isOpen && stats.at<int>(i, cv::CC_STAT_AREA) > 0.05 * unit * unit;
+        const int area = stats.at<int>(i, cv::CC_STAT_AREA);
+        if (isOpen || area < 0.05 * unit * unit) continue;
+        closed++;
+        filled += area;
     }
-    return closed >= 6;
+    return closed >= 6 && filled > 0.2 * static_cast<double>(shape.total());
 }
 
 }  // namespace
@@ -135,16 +138,19 @@ cv::Mat withoutDiagrams(const cv::Mat& image, const std::vector<System>& systems
         const cv::Rect box = boxOf(stats, i);
         if (box.width < 2 * unit || box.width > 8 * unit || box.height < 2 * unit || box.height > 9 * unit) continue;
         const double x = box.x + box.width / 2.0;
+        // Free of the staff above and the notes just below it.
+        double free = 0;
         const bool isOnStaff = std::any_of(systems.begin(), systems.end(), [&](const System& system) {
             return std::any_of(system.staves.begin(), system.staves.end(), [&](const Staff& staff) {
                 const StaffPoint* p = staff.at(x);
+                if (p && p->y.back() < box.y) free = std::max(free, p->y.back() + 1.6 * unit);
                 return p && box.y + box.height > p->y.front() - 0.3 * unit && box.y < p->y.back() + 0.3 * unit;
             });
         });
         if (isOnStaff || !isGrid(labels(box) == i, unit)) continue;
         // With the signs for open strings above it.
-        const int margin = cvRound(0.3 * unit), above = cvRound(1.2 * unit);
-        const cv::Rect whole = cv::Rect(box.x - margin, box.y - above, box.width + 2 * margin, box.height + above + margin) & cv::Rect(0, 0, image.cols, image.rows);
+        const int margin = cvRound(0.3 * unit), top = std::min(box.y, std::max(cvRound(box.y - 1.2 * unit), cvRound(free)));
+        const cv::Rect whole = cv::Rect(box.x - margin, top, box.width + 2 * margin, box.y + box.height + margin - top) & cv::Rect(0, 0, image.cols, image.rows);
         // Most pages have none, and phones have little memory.
         if (result.data == image.data) result = image.clone();
         result(whole).setTo(cv::mean(image(box), ink(box) == 0));

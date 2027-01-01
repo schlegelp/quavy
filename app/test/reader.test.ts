@@ -251,25 +251,37 @@ describe('reading scans in the background', () => {
         choose('piano');
         expect(stop).not.toHaveBeenCalled();
         choose('ukulele');
-        // The engine may still report something before it stops.
+        // The engine may still report something before it stops, or has missed it.
         listeners.progress({ share: 0.7 });
+        expect(stop).toHaveBeenCalledTimes(2);
         expect(reader.shareRead(id)).toBe(0);
         await settle();
         expect(started.map(s => s.strings)).toEqual([false, true]);
         listeners.progress({ share: 0.3 });
         expect(reader.shareRead(id)).toBe(0.3);
+        stop.mockClear();
         choose('guitar');
-        expect(stop).toHaveBeenCalledTimes(1);
+        expect(stop).not.toHaveBeenCalled();
         choose('piano');
         choose('ukulele');
         await settle();
-        expect(stop).toHaveBeenCalledTimes(2);
+        expect(stop).toHaveBeenCalledTimes(1);
         expect(started.map(s => s.strings)).toEqual([false, true, true]);
         expect(find(id)?.unread).toEqual({ tries: 1 });
         started[2].done();
         await settle();
         expect(started).toHaveLength(3);
         expect(find(id)?.unread).toBeUndefined();
+    });
+    it('reports a phone that is full when the reading should start again', async () => {
+        const id = await add('Scan');
+        library.changePiece(id, { instrument: 'guitar' });
+        const full = fillPhone();
+        reader.checkInstrument(id);
+        await settle();
+        full.mockRestore();
+        expect(started).toHaveLength(1);
+        expect(find(id)?.unread?.problem).toBe('No space left.');
     });
     it('keeps the earlier score when reading a finished scan again fails', async () => {
         const id = await add('Scan');
