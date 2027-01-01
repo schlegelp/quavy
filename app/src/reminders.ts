@@ -11,16 +11,20 @@ export const reminders = {
     scan: { seen: 'scan-reminder-seen', title: 'Before you scan', request: 'Please only scan music that you are allowed to copy.' }
 };
 
+function markSeen(file: string) {
+    try {
+        storage.write(file, 'yes');
+    } catch {
+        // On a full phone, it simply comes again.
+    }
+}
+
 /** Returns whether to go on. */
 export async function remind(of: keyof typeof reminders): Promise<boolean> {
     const { seen, title, request } = reminders[of];
     if (await storage.read(seen)) return true;
     const agreed = await ask(title, `Much sheet music is protected by copyright. ${request}`, 'Continue');
-    try {
-        if (agreed) storage.write(seen, 'yes');
-    } catch {
-        // On a full phone, it simply comes again.
-    }
+    if (agreed) markSeen(seen);
     return agreed;
 }
 
@@ -28,11 +32,5 @@ const tipsSeen = 'photo-tips-seen';
 
 export const photoTips = {
     areNew: () => storage.readTextNow(tipsSeen) === null,
-    markSeen() {
-        try {
-            storage.write(tipsSeen, 'yes');
-        } catch {
-            // On a full phone, they simply come again.
-        }
-    }
+    markSeen: () => markSeen(tipsSeen)
 };

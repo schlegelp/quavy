@@ -19,8 +19,10 @@ export function PhotoTips({ onClose }: { onClose(): void }) {
     const styles = useStyles();
     const texts = useTexts();
     const { top, bottom } = useSafeAreaInsets();
+    // Clear of the system bars. The 24 is the space at the edge, which the dialog has only at the other sides, because it makes room for the keyboard below.
+    const style = { flexShrink: 1, marginTop: top, marginBottom: 24 + bottom };
     return (
-        <Dialog title="Tips for good photos" closeLabel="Close the tips" style={{ flexShrink: 1, marginTop: top, marginBottom: 24 + bottom }} onClose={onClose}>
+        <Dialog title="Tips for good photos" closeLabel="Close the tips" style={style} onClose={onClose}>
             {/* On its side, or with large text, a phone doesn't have room for all. */}
             <ScrollView style={styles.scroll} contentContainerStyle={styles.tips}>
                 {tips.map(({ mistake, title, text }) => (
@@ -42,7 +44,7 @@ export function PhotoTips({ onClose }: { onClose(): void }) {
 function Drawing({ of: mistake }: { of: Mistake }) {
     const styles = useStyles();
     return (
-        <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <View>
             <View style={styles.photo}>
                 <Sheet style={places[mistake]} />
                 {mistake === 'neighbour' && <Sheet style={{ left: 42 }} />}
